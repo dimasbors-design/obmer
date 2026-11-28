@@ -727,6 +727,8 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
       fresh = true; full = RL.w===2 ? RL.start : 0; vp = [];
       if(RL.w>=10) for(var b=0;b<VIN_D.length;b++) if((RL.w-10)&(1<<b)) vp.push([VIN_D[b], RL.start]);
     }
+    // полоса — только для Винницкого района или всей области; другие районы видны на втором экране
+    var allvp=vp; vp=[]; for(var q=0;q<allvp.length;q++) if(/^В[иі]нниц/.test(allvp[q][0])) vp.push(allvp[q]);
     var part = !full && vp.length;
     var on = !!(fresh && (full || part));
     // тонкая полоса внизу главного экрана
@@ -744,7 +746,7 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
     else s='<div class="abig ok">Спокойно<small>Винницкая область</small></div>';
     if(fresh){ var nl=[]; for(var k2 in a) if(a.hasOwnProperty(k2) && REG_RU[k2]) nl.push(REG_RU[k2]);
       s+='<div class="asm">'+(AL&&AL.u&&now-AL.u<40*60*1000?(n?'Тревога: '+nl.join(', '):'Тревог нет нигде')+'<br>':'')+
-        (fast?'Винницкая область: мгновенно, через домашний ноутбук':'данные от '+hhmm(AL.u)+' (опоздание до 15 мин)')+'</div>'; }
+        (!full&&allvp.length>vp.length?'Тревога в районах области: '+names2(allvp)+'<br>':'')+(fast?'Винницкая область: мгновенно, через домашний ноутбук':'данные от '+hhmm(AL.u)+' (опоздание до 15 мин)')+'</div>'; }
     s+='<div class="asm" id="rls" style="color:#8cc8ff">Ноутбук: '+(RELAY?RELAY.replace(/^https?:\/\//,'')+(fast?' — на связи':' — не отвечает'):'не подключён')+' (нажмите, чтобы изменить)</div>';
     $('aside').innerHTML=s;
     // начало тревоги: на минуту показать карту и пикнуть (ночью без звука)
