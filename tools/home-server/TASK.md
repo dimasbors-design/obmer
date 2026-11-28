@@ -65,6 +65,9 @@
   отформатировать в ext4 (всё на нём сотрётся). Только после «да».
 - Создай папки: `/mnt/media/Фильмы`, `/mnt/media/Сериалы`, `/mnt/media/Торренты`, `/mnt/media/Общая`.
 - Проверь `sudo mount -a` без ошибок.
+- Docker должен стартовать только после подключения диска: drop-in
+  `/etc/systemd/system/docker.service.d/media.conf` с `[Unit]` `Wants=mnt-media.mount` и `After=mnt-media.mount`
+  (создать после установки Docker в шаге 6), `sudo systemctl daemon-reload`.
 
 ### 6. Docker
 - `sudo apt install -y docker.io docker-compose-v2` (из репозитория Ubuntu, этого достаточно),
