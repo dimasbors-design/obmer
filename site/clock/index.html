@@ -745,6 +745,7 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
     if(fresh){ var nl=[]; for(var k2 in a) if(a.hasOwnProperty(k2) && REG_RU[k2]) nl.push(REG_RU[k2]);
       s+='<div class="asm">'+(AL&&AL.u&&now-AL.u<40*60*1000?(n?'Тревога: '+nl.join(', '):'Тревог нет нигде')+'<br>':'')+
         (fast?'Винницкая область: мгновенно, через домашний ноутбук':'данные от '+hhmm(AL.u)+' (опоздание до 15 мин)')+'</div>'; }
+    s+='<div class="asm" id="rls" style="color:#8cc8ff">Ноутбук: '+(RELAY?RELAY.replace(/^https?:\/\//,'')+(fast?' — на связи':' — не отвечает'):'не подключён')+' (нажмите, чтобы изменить)</div>';
     $('aside').innerHTML=s;
     // начало тревоги: на минуту показать карту и пикнуть (ночью без звука)
     var start = (wasAlarm===false && on);
@@ -776,9 +777,11 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
   var RELAY=null, RL=null;
   try{
     var rm=location.search.match(/[?&]relay=([^&]+)/);
-    if(rm){ RELAY=decodeURIComponent(rm[1]); if(RELAY==='off'){ RELAY=null; localStorage.removeItem('clockRelay'); } else localStorage.setItem('clockRelay',RELAY); }
+    if(rm){ RELAY=decodeURIComponent(rm[1]); localStorage.setItem('clockRelay',RELAY); }
     else RELAY=localStorage.getItem('clockRelay');
   }catch(e){}
+  if(!RELAY) RELAY='http://maks-HP.local:8088';   // домашний ноутбук (по умолчанию)
+  if(RELAY==='off') RELAY=null;
   function noRelay(){ if(!RL){ RL={w:4,start:0,t:new Date().getTime()}; drawAlerts(); } }
   function pollRelay(){
     var im=new Image(), done=false;
@@ -791,7 +794,23 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
     im.onerror=function(){ if(done) return; done=true; clearTimeout(to); noRelay(); };
     im.src=RELAY.replace(/\/+$/,'')+'/s.bmp?t='+new Date().getTime();
   }
-  if(RELAY){ pollRelay(); setInterval(pollRelay, 10*1000); setInterval(drawAlerts, 30*1000); }
+  var rlStarted=false;
+  function startRelay(){ if(rlStarted||!RELAY) return; rlStarted=true; pollRelay(); setInterval(function(){ if(RELAY) pollRelay(); }, 10*1000); setInterval(drawAlerts, 30*1000); }
+  startRelay();
+  // адрес ноутбука можно ввести прямо в часах (у значка на экране «Домой» своя память, отдельная от Safari)
+  $('aside').addEventListener('click', function(e){
+    var t=e.target; if(!t || t.id!=='rls') return;
+    e.stopPropagation();
+    var v=window.prompt('Адрес ноутбука, например http://probook.local:8088 (пусто — отключить)', RELAY||'http://');
+    if(v===null) return;
+    v=v.replace(/\s/g,'').replace(/\/+$/,'');
+    if(v && !/^https?:\/\//.test(v)) v='http://'+v;
+    if(v && !/:\d+$/.test(v)) v+=':8088';
+    RELAY = (v && v!=='http:') ? v : null; RL=null;
+    try{ localStorage.setItem('clockRelay',RELAY||'off'); }catch(er){}
+    if(rlStarted && RELAY) pollRelay(); else startRelay();
+    drawAlerts();
+  }, false);
 
   // ===== Погода =====
   // Без параметров: файл weather.json с этого же сайта (его раз в час обновляет GitHub, Винница).
