@@ -884,7 +884,9 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
   }
   var rlStarted=false;
   function startRelay(){ if(rlStarted||!RELAY) return; rlStarted=true; pollRelay(); setInterval(function(){ if(RELAY) pollRelay(); }, 10*1000); setInterval(drawAlerts, 30*1000); }
-  startRelay();
+  // запускаем после полной загрузки страницы: если ноутбук выключен, Safari не «висит» в загрузке
+  if(document.readyState==='complete') setTimeout(startRelay, 2000);
+  else window.addEventListener('load', function(){ setTimeout(startRelay, 2000); }, false);
   // адрес ноутбука можно ввести прямо в часах (у значка на экране «Домой» своя память, отдельная от Safari)
   $('aside').addEventListener('click', function(e){
     var t=e.target; if(!t || t.id!=='rls') return;
