@@ -132,19 +132,22 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
   -webkit-box-sizing:border-box;box-sizing:border-box;}
 #pg3.on{display:block;}
 #pg3 h2{margin:0 0 1vh;font-size:3vw;font-weight:300;color:#f0b060;}
-#ltab{width:100%;border-collapse:collapse;table-layout:fixed;}
-#ltab th{font-size:2.6vw;font-weight:400;color:#aaa;padding:0.6vh 0;border-bottom:1px solid #333;}
-#ltab th.n{width:6%;}
-#ltab td{font-size:2.6vw;text-align:center;padding:0.25vh 0;height:auto;color:#eee;border-bottom:1px solid #1a1a1a;}
-#ltab td.n{color:#777;font-size:2vw;}
+#ltab{border-collapse:collapse;}
+#ltab th{font-size:2.4vw;font-weight:400;color:#aaa;padding:0.5vh 1.2vw;border-bottom:1px solid #333;text-align:left;}
+#ltab td{font-size:2.5vw;text-align:left;padding:0.2vh 1.2vw;height:auto;color:#eee;border-bottom:1px solid #1a1a1a;white-space:nowrap;}
+#ltab td.n,#ltab th.n{color:#777;font-size:2vw;text-align:right;padding-right:0.6vw;}
+#ltab td.t,#ltab th.t{color:#8a8a8a;font-size:1.8vw;font-weight:300;}
+#ltab td.tw{color:#f0b060;}
 #ltab td.e{color:#444;}
 #ltab td.nm{color:#8cc8ff;font-size:2.1vw;}
 #ltab th.today{color:#000;background:#ffb84d;border-radius:0.6vw 0.6vw 0 0;}
 #ltab td.today{background:#1c1c1c;}
+#ltab td.cur{background:#3a2a00;outline:2px solid #ffb84d;}
 #ltab tr.sh td{border-top:2px solid #444;}
+#linfo{font-size:0.75em;color:#8cc8ff;margin-left:3vw;}
 #pg3 .hint{position:absolute;bottom:1vh;left:3vw;right:3vw;font-size:1.6vw;color:#555;text-align:center;}
 .night #pg3 h2,.night #ltab td,.night #ltab th{color:#4a6282;} .night #ltab th.today{background:#4a6282;color:#000;} .night #ltab td.today{background:#0c1018;}
-@media (orientation:portrait){ #pg3 h2{font-size:5vw;} #ltab th{font-size:4vw;} #ltab td{font-size:4vw;padding:0.8vh 0;} #ltab td.n{font-size:3.2vw;} #ltab td.nm{font-size:2.7vw;} #pg3 .hint{font-size:2.4vw;} }
+@media (orientation:portrait){ #pg3 h2{font-size:4.6vw;} #linfo{display:block;margin:0.5vh 0 0;} #ltab th{font-size:3vw;padding:0.6vh 0.8vw;} #ltab td{font-size:3.4vw;padding:0.75vh 0.8vw;} #ltab td.n{font-size:2.8vw;} #ltab td.t,#ltab th.t{font-size:2.3vw;} #ltab td.nm{font-size:2.5vw;} #pg3 .hint{font-size:2.4vw;} }
 /* ---- ночь ---- */
 .night #time{color:#7090b4;} .night #sec{color:#2e3c50;}
 .night #dow,.night #date,.night #mon,.night td,.night #weather{color:#4a6282;}
@@ -200,7 +203,7 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
     <div class="hint">смахните или нажмите, чтобы вернуться к часам · данные: siren.pp.ua, Світлобот</div>
   </div>
   <div id="pg3">
-    <h2>Розклад уроків</h2>
+    <h2>Розклад уроків<span id="linfo"></span></h2>
     <table id="ltab"></table>
     <div class="hint">смахните или нажмите, чтобы вернуться к часам</div>
   </div>
@@ -647,15 +650,35 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
   };
   var LDAYS=['Пн','Вт','Ср','Чт','Пт'];
   var pg3=$('pg3'), pg3T=null;
+  // время уроков (35 минут); в среду с 8-го урока своё
+  var LT=['08:00-08:35','08:40-09:15','09:20-09:55','10:10-10:45','11:00-11:35','11:40-12:15','12:20-12:55',
+          '13:00-13:35','13:40-14:15','14:25-15:00','15:15-15:50','15:55-16:30','16:35-17:10'];
+  var LTW=LT.slice(0,7).concat(['13:15-13:50','13:55-14:30','14:40-15:15','15:25-16:00','16:05-16:40','16:45-17:20']);
+  function mins(t){ return +t.substr(0,2)*60 + +t.substr(3,2); }
   function drawPg3(){
-    var wd=new Date().getDay(), h='<tr><th class="n">№</th>';
-    for(var d=1;d<=5;d++) h+='<th'+(d===wd?' class="today"':'')+'>'+LDAYS[d-1]+'</th>';
+    var now=new Date(), wd=now.getDay(), m=now.getHours()*60+now.getMinutes(), cur=0, info='';
+    if(wd>=1 && wd<=5){
+      var T=(wd===3?LTW:LT);
+      for(var i=0;i<T.length;i++){
+        var s0=mins(T[i]), e0=mins(T[i].substr(6));
+        if(m>=s0 && m<e0){ cur=i+1; info=(i+1)+'-й урок · до звонка '+(e0-m)+' мин'; break; }
+        if(m<s0){ info=(i===0?'Уроки с ':'Перемена · следующий '+(i+1)+'-й в ')+T[i].substr(0,5); break; }
+      }
+    }
+    $('linfo').innerHTML=info;
+    var h='<tr><th class="n">№</th><th class="t">Час</th>';
+    for(var d=1;d<=5;d++){
+      if(d===3) h+='<th class="t">Час (ср)</th>';
+      h+='<th'+(d===wd?' class="today"':'')+'>'+LDAYS[d-1]+'</th>';
+    }
     h+='</tr>';
     for(var n=1;n<=13;n++){
-      h+='<tr'+(n===7?' class="sh"':'')+'><td class="n">'+n+'</td>';
+      h+='<tr'+(n===7?' class="sh"':'')+'><td class="n">'+n+'</td><td class="t">'+LT[n-1].replace('-','–')+'</td>';
       for(var d2=1;d2<=5;d2++){
+        if(d2===3) h+='<td class="t'+(LTW[n-1]!==LT[n-1]?' tw':'')+'">'+LTW[n-1].replace('-','–')+'</td>';
         var v=LESSONS[d2][n], c=[];
         if(d2===wd) c.push('today');
+        if(d2===wd && n===cur) c.push('cur');
         if(!v) c.push('e'); else if(!/^\d/.test(v)) c.push('nm');
         h+='<td'+(c.length?' class="'+c.join(' ')+'"':'')+'>'+(v||'—')+'</td>';
       }
@@ -668,6 +691,7 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
     if(pg3T){ clearTimeout(pg3T); pg3T=null; }
     if(on){ drawPg3(); pg3T=setTimeout(function(){ showPg3(false); }, 2*60*1000); }
   }
+  setInterval(function(){ if(pg3.className==='on') drawPg3(); }, 20*1000);
   pg3.addEventListener('click', function(){ showPg3(false); }, false);
   $('power').addEventListener('click', function(e){ e.stopPropagation(); showPg2(true); }, false);
   $('alarm').addEventListener('click', function(e){ e.stopPropagation(); showPg2(true); }, false);
