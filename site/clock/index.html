@@ -127,6 +127,24 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
   #aside{left:3vw;right:3vw;top:2vh;} .abig{font-size:5vw;} .asm{font-size:3vw;}
   #pnow{left:3vw;right:3vw;width:auto;top:20vh;} .pst{font-size:8vw;} .prow{font-size:3.4vw;}
   #ppow{top:36vh;} #alarm{top:80vh;font-size:13vw;padding-top:1.6vh;} }
+/* ---- третий экран: расписание уроков (смахнуть вправо) ---- */
+#pg3{display:none;position:absolute;top:0;left:0;right:0;bottom:0;background:#000;z-index:9;padding:2vh 2vw;
+  -webkit-box-sizing:border-box;box-sizing:border-box;}
+#pg3.on{display:block;}
+#pg3 h2{margin:0 0 1vh;font-size:3vw;font-weight:300;color:#f0b060;}
+#ltab{width:100%;border-collapse:collapse;table-layout:fixed;}
+#ltab th{font-size:2.6vw;font-weight:400;color:#aaa;padding:0.6vh 0;border-bottom:1px solid #333;}
+#ltab th.n{width:6%;}
+#ltab td{font-size:2.6vw;text-align:center;padding:0.25vh 0;height:auto;color:#eee;border-bottom:1px solid #1a1a1a;}
+#ltab td.n{color:#777;font-size:2vw;}
+#ltab td.e{color:#444;}
+#ltab td.nm{color:#8cc8ff;font-size:2.1vw;}
+#ltab th.today{color:#000;background:#ffb84d;border-radius:0.6vw 0.6vw 0 0;}
+#ltab td.today{background:#1c1c1c;}
+#ltab tr.sh td{border-top:2px solid #444;}
+#pg3 .hint{position:absolute;bottom:1vh;left:3vw;right:3vw;font-size:1.6vw;color:#555;text-align:center;}
+.night #pg3 h2,.night #ltab td,.night #ltab th{color:#4a6282;} .night #ltab th.today{background:#4a6282;color:#000;} .night #ltab td.today{background:#0c1018;}
+@media (orientation:portrait){ #pg3 h2{font-size:5vw;} #ltab th{font-size:4vw;} #ltab td{font-size:4vw;padding:0.8vh 0;} #ltab td.n{font-size:3.2vw;} #ltab td.nm{font-size:2.7vw;} #pg3 .hint{font-size:2.4vw;} }
 /* ---- ночь ---- */
 .night #time{color:#7090b4;} .night #sec{color:#2e3c50;}
 .night #dow,.night #date,.night #mon,.night td,.night #weather{color:#4a6282;}
@@ -180,6 +198,11 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
       <div id="pdays"></div>
     </div>
     <div class="hint">смахните или нажмите, чтобы вернуться к часам · данные: siren.pp.ua, Світлобот</div>
+  </div>
+  <div id="pg3">
+    <h2>Расписание уроков</h2>
+    <table id="ltab"></table>
+    <div class="hint">смахните или нажмите, чтобы вернуться к часам</div>
   </div>
   <div id="rov">
     <h3 id="rovt">Что включить?</h3>
@@ -604,9 +627,48 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
   document.addEventListener('touchstart', function(e){ var t=e.touches[0]; tx=t.clientX; ty=t.clientY; }, false);
   document.addEventListener('touchend', function(e){
     var t=e.changedTouches[0], dx=t.clientX-tx, dy=t.clientY-ty;
-    if(Math.abs(dx)>60 && Math.abs(dx)>Math.abs(dy)*1.5 && $('ov').className.indexOf('on')<0 && $('rov').className!=='on') showPg2(pg2.className!=='on');
+    if(!(Math.abs(dx)>60 && Math.abs(dx)>Math.abs(dy)*1.5 && $('ov').className.indexOf('on')<0 && $('rov').className!=='on')) return;
+    // часы: влево — свет и тревоги, вправо — уроки; с любого экрана смахивание возвращает к часам
+    if(pg2.className==='on') showPg2(false);
+    else if(pg3.className==='on') showPg3(false);
+    else if(dx<0) showPg2(true);
+    else showPg3(true);
   }, false);
   pg2.addEventListener('click', function(){ showPg2(false); }, false);
+
+  // ===== Расписание уроков (третий экран) =====
+  // По дням: номер урока — класс. Пусто — «—». Уроки 1–6 первая смена, 7–13 вторая.
+  var LESSONS = {
+    1: {3:'9-Ж', 4:'9-Є', 5:'9-В', 12:'6-Е', 13:'6-Е'},
+    2: {1:'9-Г', 2:'9-Д', 3:'9-Є', 5:'9-Е', 6:'9-Е', 7:'6-Д'},
+    3: {1:'9-Д', 2:'9-Є', 4:'9-Б', 5:'9-Ж', 6:'9-Б', 7:'Г.С.'},
+    4: {2:'9-Г', 5:'9-В', 6:'9-Д', 7:'6-Д', 8:'Кравчук', 9:'Мушіманський', 10:'6-Є', 11:'6-Є', 12:'6-Д'},
+    5: {1:'9-Г', 2:'9-Е', 3:'9-Ж', 5:'9-Б', 6:'9-В', 7:'Олійник', 10:'6-Є', 11:'6-Е'}
+  };
+  var LDAYS=['Пн','Вт','Ср','Чт','Пт'];
+  var pg3=$('pg3'), pg3T=null;
+  function drawPg3(){
+    var wd=new Date().getDay(), h='<tr><th class="n">№</th>';
+    for(var d=1;d<=5;d++) h+='<th'+(d===wd?' class="today"':'')+'>'+LDAYS[d-1]+'</th>';
+    h+='</tr>';
+    for(var n=1;n<=13;n++){
+      h+='<tr'+(n===7?' class="sh"':'')+'><td class="n">'+n+'</td>';
+      for(var d2=1;d2<=5;d2++){
+        var v=LESSONS[d2][n], c=[];
+        if(d2===wd) c.push('today');
+        if(!v) c.push('e'); else if(!/^\d/.test(v)) c.push('nm');
+        h+='<td'+(c.length?' class="'+c.join(' ')+'"':'')+'>'+(v||'—')+'</td>';
+      }
+      h+='</tr>';
+    }
+    $('ltab').innerHTML=h;
+  }
+  function showPg3(on){
+    pg3.className = on ? 'on' : '';
+    if(pg3T){ clearTimeout(pg3T); pg3T=null; }
+    if(on){ drawPg3(); pg3T=setTimeout(function(){ showPg3(false); }, 2*60*1000); }
+  }
+  pg3.addEventListener('click', function(){ showPg3(false); }, false);
   $('power').addEventListener('click', function(e){ e.stopPropagation(); showPg2(true); }, false);
   $('alarm').addEventListener('click', function(e){ e.stopPropagation(); showPg2(true); }, false);
 
