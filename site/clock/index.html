@@ -136,17 +136,19 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
 #ltab th{font-size:2.4vw;font-weight:400;color:#aaa;padding:0.5vh 1.2vw;border-bottom:1px solid #333;text-align:left;}
 #ltab td{font-size:2.5vw;text-align:left;padding:0.2vh 1.2vw;height:auto;color:#eee;border-bottom:1px solid #1a1a1a;white-space:nowrap;}
 #ltab td.n,#ltab th.n{color:#ffb84d;font-size:2.2vw;font-weight:500;text-align:right;padding-right:0.6vw;}
-#ltab td.t,#ltab th.t{color:#8a8a8a;font-size:1.8vw;font-weight:300;}
+#ltab td.t,#ltab th.t{color:#d8d8d8;font-size:1.9vw;font-weight:400;}
+#ltab tr.ev td{background:#15202c;}
+#ltab tr.ev td.today{background:#24303c;}
 #ltab td.tw{color:#f0b060;}
 #ltab td.e{color:#444;}
 #ltab td.nm{color:#8cc8ff;font-size:2.1vw;}
 #ltab th.today{color:#000;background:#ffb84d;border-radius:0.6vw 0.6vw 0 0;}
 #ltab td.today{background:#1c1c1c;}
-#ltab td.cur{background:#3a2a00;outline:2px solid #ffb84d;}
+#ltab tr td.cur,#ltab tr.ev td.cur{background:#3a2a00;outline:2px solid #ffb84d;}
 #ltab tr.sh td{border-top:2px solid #444;}
 #linfo{font-size:0.75em;color:#8cc8ff;margin-left:3vw;}
 #pg3 .hint{position:absolute;bottom:1vh;left:3vw;right:3vw;font-size:1.6vw;color:#555;text-align:center;}
-.night #pg3 h2,.night #ltab td,.night #ltab th{color:#4a6282;} .night #ltab th.today{background:#4a6282;color:#000;} .night #ltab td.today{background:#0c1018;}
+.night #pg3 h2,.night #ltab td,.night #ltab th{color:#4a6282;} .night #ltab th.today{background:#4a6282;color:#000;} .night #ltab td.today{background:#0c1018;} .night #ltab tr.ev td{background:#080b10;}
 @media (orientation:portrait){ #pg3 h2{font-size:4.6vw;} #linfo{display:block;margin:0.5vh 0 0;} #ltab th{font-size:3vw;padding:0.6vh 0.8vw;} #ltab td{font-size:3.4vw;padding:0.75vh 0.8vw;} #ltab td.n{font-size:2.8vw;} #ltab td.t,#ltab th.t{font-size:2.3vw;} #ltab td.nm{font-size:2.5vw;} #pg3 .hint{font-size:2.4vw;} }
 /* ---- ночь ---- */
 .night #time{color:#7090b4;} .night #sec{color:#2e3c50;}
@@ -673,7 +675,7 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
     }
     h+='</tr>';
     for(var n=1;n<=13;n++){
-      h+='<tr'+(n===7?' class="sh"':'')+'><td class="n">'+n+'</td><td class="t">'+LT[n-1].replace('-','–')+'</td>';
+      h+='<tr class="'+(n===7?'sh ':'')+(n%2===0?'ev':'')+'"><td class="n">'+n+'</td><td class="t">'+LT[n-1].replace('-','–')+'</td>';
       for(var d2=1;d2<=5;d2++){
         var v=LESSONS[d2][n], c=[];
         if(d2===wd) c.push('today');
