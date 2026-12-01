@@ -125,8 +125,9 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
 .night #power,.night #pg2 h2,.night .plab,.night .pst,.night .prow{color:#4a6282;} .night .prow.cur{background:#0c1018;outline-color:#4a6282;}
 @media (orientation:portrait){ #power{font-size:4.8vw;margin-top:0.4vw;} #pg2 h2{font-size:5vw;} .plab{font-size:4vw;} #pg2 .hint{font-size:2.4vw;}
   #aside{left:3vw;right:3vw;top:2vh;} .abig{font-size:5vw;} .asm{font-size:3vw;}
-  #pnow{left:3vw;right:3vw;width:auto;top:20vh;} .pst{font-size:8vw;} .prow{font-size:3.4vw;}
-  #ppow{top:36vh;} #alarm{top:80vh;font-size:13vw;padding-top:1.6vh;} }
+  /* вертикально блоки идут друг под другом, чтобы не наезжали при любой длине текста */
+  #aside,#pnow,#ppow{position:static;width:auto;margin-bottom:2vh;} .pst{font-size:8vw;} .prow{font-size:3.2vw;margin-bottom:0.3vh;}
+  #ppow{overflow:hidden;} #alarm{top:80vh;font-size:13vw;padding-top:1.6vh;} }
 /* ---- третий экран: расписание уроков (смахнуть вправо) ---- */
 #pg3{display:none;position:absolute;top:0;left:0;right:0;bottom:0;background:#000;z-index:9;padding:2vh 2vw;
   -webkit-box-sizing:border-box;box-sizing:border-box;}
@@ -835,7 +836,7 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
     if(fresh){ var nl=[]; for(var k2 in a) if(a.hasOwnProperty(k2) && REG_RU[k2]) nl.push(REG_RU[k2]);
       s+='<div class="asm">'+(AL&&AL.u&&now-AL.u<40*60*1000?(n?'Тревога: '+nl.join(', '):'Тревог нет нигде')+'<br>':'')+
         (!full&&allvp.length>vp.length?'Тревога в районах области: '+names2(allvp)+'<br>':'')+(fast?'Винницкая область: мгновенно, через домашний ноутбук':'данные от '+hhmm(AL.u)+' (опоздание до 15 мин)')+'</div>'; }
-    s+='<div class="asm" id="rls" style="color:#8cc8ff">Ноутбук: '+(RELAY?RELAY.replace(/^https?:\/\//,'')+(fast?' — на связи':' — не отвечает'):'не подключён')+' (нажмите, чтобы изменить)</div>';
+    s+='<div class="asm" id="rls" style="color:#8cc8ff">Ноутбук: '+(RELAY?((RELAY===RDEF&&rlAlt&&fast)?RALT:RELAY).replace(/^https?:\/\//,'')+(fast?' — на связи':' — не отвечает'):'не подключён')+' (нажмите, чтобы изменить)</div>';
     $('aside').innerHTML=s;
     // начало тревоги: на минуту показать карту и пикнуть (ночью без звука)
     var start = (wasAlarm===false && on);
@@ -870,19 +871,21 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
     if(rm){ RELAY=decodeURIComponent(rm[1]); localStorage.setItem('clockRelay',RELAY); }
     else RELAY=localStorage.getItem('clockRelay');
   }catch(e){}
-  if(!RELAY) RELAY='http://maks-HP.local:8088';   // домашний ноутбук (по умолчанию)
+  var RDEF='http://maks-HP.local:8088', RALT='http://10.0.1.69:8088', rlAlt=false;   // домашний ноутбук: по имени, запасной — по адресу
+  if(!RELAY) RELAY=RDEF;
   if(RELAY==='off') RELAY=null;
   function noRelay(){ if(!RL){ RL={w:4,start:0,t:new Date().getTime()}; drawAlerts(); } }
+  function relayFail(){ if(RELAY===RDEF) rlAlt=!rlAlt; noRelay(); }   // по умолчанию пробуем по очереди имя и адрес
   function pollRelay(){
-    var im=new Image(), done=false;
-    var to=setTimeout(function(){ done=true; im.onload=im.onerror=null; noRelay(); }, 8000);
+    var im=new Image(), done=false, base=(RELAY===RDEF && rlAlt) ? RALT : RELAY;
+    var to=setTimeout(function(){ done=true; im.onload=im.onerror=null; relayFail(); }, 8000);
     im.onload=function(){
       if(done) return; done=true; clearTimeout(to);
       var w=im.naturalWidth||im.width, h=im.naturalHeight||im.height, t=new Date().getTime();
       RL={w:w, start:t-(h-1)*60000, t:t}; drawAlerts();
     };
-    im.onerror=function(){ if(done) return; done=true; clearTimeout(to); noRelay(); };
-    im.src=RELAY.replace(/\/+$/,'')+'/s.bmp?t='+new Date().getTime();
+    im.onerror=function(){ if(done) return; done=true; clearTimeout(to); relayFail(); };
+    im.src=base.replace(/\/+$/,'')+'/s.bmp?t='+new Date().getTime();
   }
   var rlStarted=false;
   function startRelay(){ if(rlStarted||!RELAY) return; rlStarted=true; pollRelay(); setInterval(function(){ if(RELAY) pollRelay(); }, 10*1000); setInterval(drawAlerts, 30*1000); }
