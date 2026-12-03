@@ -143,7 +143,7 @@
           if (o.depth != null) parts.push('глуб. ' + f(o.depth));
           if (o.to) parts.push('→ ' + esc(o.to));
           if (o.note) parts.push(esc(o.note));
-          h += '<div class="orow t-' + o.type + '" data-act="op" data-i="' + i + '" data-k="' + kk + '" data-o="' + (isO ? 1 : 0) + '"><span class="wn">' + O.TYPE_RU[o.type] + (isO ? ' ' + O.opNo(w.openings, o) : '') + '</span>' + parts.join(', ') + '<button class="x" data-act="delop" data-i="' + i + '" data-k="' + kk + '" data-o="' + (isO ? 1 : 0) + '">×</button></div>';
+          h += '<div class="orow t-' + o.type + (isO && O.opError(o, w.length, room.height) ? ' bad' : '') + '" data-act="op" data-i="' + i + '" data-k="' + kk + '" data-o="' + (isO ? 1 : 0) + '"><span class="wn">' + O.TYPE_RU[o.type] + (isO ? ' ' + O.opNo(w.openings, o) : '') + '</span>' + parts.join(', ') + (isO && O.opError(o, w.length, room.height) ? '<div class="operr">⚠ Ошибка: ' + esc(O.opError(o, w.length, room.height)) + '</div>' : '') + '<button class="x" data-act="delop" data-i="' + i + '" data-k="' + kk + '" data-o="' + (isO ? 1 : 0) + '">×</button></div>';
         });
         h += '</div>';
       });
@@ -162,7 +162,7 @@
       $('#tot').innerHTML = totalsTable(c);
     }
     var logFull = $('#log').classList.contains('full');
-    $('#log').innerHTML = (st.workMode ? '<div class="wmode">📝 Список работ — говорите работы по одной. «Готово» — закончить</div>' : '') + (logFull ? '<div class="more">▲ свернуть</div>' : '') + log.slice(0, logFull ? 30 : 6).map(function (e, ei) { return '<div class="' + (e.ok ? 'ok' : 'bad') + (ei ? '' : ' cur') + '"><span class="heard">«' + esc(e.t) + '»</span> ' + esc(e.msg) + '</div>'; }).join('');
+    $('#log').innerHTML = (st.workMode ? '<div class="wmode">📝 Список работ — говорите работы по одной. «Готово» — закончить</div>' : '') + (logFull ? '<div class="more">▲ свернуть</div>' : '') + log.slice(0, logFull ? 30 : 6).map(function (e, ei) { return '<div class="' + (e.ok && !/ОШИБКА/.test(e.msg) ? 'ok' : 'bad') + (ei ? '' : ' cur') + '"><span class="heard">«' + esc(e.t) + '»</span> ' + esc(e.msg) + '</div>'; }).join('');
     $('#tts').textContent = ttsOn ? '🔊' : '🔇';
     renderAll();
   }
