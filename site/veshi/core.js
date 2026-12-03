@@ -118,8 +118,11 @@
   }
 
   // поиск вещей: возвращает отсортированный список {item, place, room, score}
+  // похоже на прилагательное («синяя», «зимний», «крестообразную»)
+  function isAdj(w) { return w.length > 4 && /(ая|яя|ый|ий|ой|ое|ее|ые|ие|ую|юю|ого|его|ому|ему|ым|им|ых|их|ой)$/.test(w); }
   function search(data, query) {
-    var q = stems(query);
+    var raw = keyWords(query), q = raw.map(stem);
+    var hasNoun = raw.some(function (w) { return !isAdj(w); });
     if (!q.length) return {items: [], places: [], rooms: [], q: q};
     var P = byId(data.places), R = byId(data.rooms);
     var out = [];
@@ -127,14 +130,15 @@
       var pl = P[it.placeId] || {name: '?'}, rm = R[pl.roomId] || {name: '?'};
       var nameT = stems(it.name), aliasT = stems((it.aliases || []).join(' ')), noteT = stems(it.note || '');
       var locT = stems(rm.name + ' ' + pl.name);
-      var sum = 0, nameHit = 0, used = {};
-      q.forEach(function (w) {
+      var sum = 0, nameHit = 0, nounHit = 0, used = {};
+      q.forEach(function (w, k) {
         var sName = Math.max(best(w, nameT, 1), best(w, aliasT, 1));
         var s = Math.max(sName, best(w, noteT, 0.6), best(w, locT, 0.5));
-        if (sName >= 0.6) { nameHit++; nameT.forEach(function (t, i) { if (tokScore(w, t) >= 0.6) used[i] = 1; }); }
+        if (sName >= 0.6) { nameHit++; if (!isAdj(raw[k])) nounHit++; nameT.forEach(function (t, i) { if (tokScore(w, t) >= 0.6) used[i] = 1; }); }
         sum += s;
       });
       if (!nameHit) return;
+      if (hasNoun && !nounHit) return;   // «синяя кепка» не должна находить «синюю рубашку»
       var score = sum / q.length + 0.1 * (Object.keys(used).length / Math.max(1, nameT.length));
       if (score >= 0.45) out.push({item: it, place: pl, room: rm, score: score});
     });
