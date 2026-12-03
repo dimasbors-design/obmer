@@ -84,6 +84,7 @@ label{display:block;font-size:14px;color:var(--muted);margin:12px 0 4px}
   <div class="status" id="stFind"></div>
   <div id="answer"></div>
   <div id="results"></div>
+  <div id="wanted"></div>
   <div class="hint" id="findHint">Скажите или напишите, что ищете. Можно и командой: «переложил отвёртку в гараж на полку», «положил фонарик в подвал на стеллаж», «выбросил старую куртку».</div>
 </section>
 
@@ -237,7 +238,9 @@ label{display:block;font-size:14px;color:var(--muted);margin:12px 0 4px}
   }
   function addItem(pid, name) {
     var it = {id: GL.uid(), placeId: pid, name: GL.cap(name), aliases: [], note: '', created: Date.now(), updated: Date.now()};
-    data.items.push(it); return it;
+    data.items.push(it);
+    if (data.wanted) data.wanted = data.wanted.filter(function (w) { return !same(w.name, name); });  // нашлась — убираем из «Ищу»
+    return it;
   }
   function whereText(pid) { var p = place(pid), r = p && room(p.roomId); return r ? r.name + ' → ' + p.name : '?'; }
   function plural(n, a, b, c) { var m = n % 10, h = n % 100; return n + ' ' + (m === 1 && h !== 11 ? a : m >= 2 && m <= 4 && (h < 10 || h >= 20) ? b : c); }
@@ -291,7 +294,7 @@ label{display:block;font-size:14px;color:var(--muted);margin:12px 0 4px}
   function openRoom(id) { curRoom = id; go('room'); }
   function openPlace(id, from) { curPlace = id; placeFrom = from || 'room'; var p = place(id); if (p) curRoom = p.roomId; go('place'); }
   function refresh() {
-    if (view === 'find') renderBanner();
+    if (view === 'find') { renderBanner(); renderWanted(); }
     if (view === 'add') renderAdd();
     if (view === 'rooms') renderRooms();
     if (view === 'room') renderRoom();
@@ -325,10 +328,20 @@ label{display:block;font-size:14px;color:var(--muted);margin:12px 0 4px}
         '<button class="small" data-act="move" data-id="' + r.item.id + '">Переложить</button>' +
         '<button class="small" data-place="' + r.place.id + '">Открыть место</button></div></div>';
     });
+    var newName = GL.cap(GL.keyWords(text).join(' '));
+    var qs = GL.stems(text);
+    var wHit = (data.wanted || []).filter(function (w) { var t = GL.stems(w.name); return qs.length && qs.every(function (q) { return t.some(function (x) { return GL.tokScore(q, x) >= 0.6; }); }); });
+    if (!res.items.length && wHit.length) {
+      say = '«' + wHit[0].name + '» в списке «Ищу», место пока не указано.';
+      $('#answer').innerHTML = '<div class="say">' + esc(say) + '</div>'; $('#results').innerHTML = ''; renderWanted(); speak(say); return;
+    }
+    var offerBig = !res.items.length && newName && !res.rooms.length && !(res.places.length && !res.places[0].roomOnly);
+    if (offerBig) { say = '«' + newName + '» пока нет в записях. Куда записать?'; $('#answer').innerHTML = '<div class="say">' + esc(say) + '</div>'; h += offerHtml(newName); }
     if (!res.items.length) {
       res.places.forEach(function (p) { h += '<div class="card"><ul class="list"><li class="link" data-place="' + p.place.id + '"><div class="grow"><b>' + esc(p.room.name) + ' → ' + esc(p.place.name) + '</b></div><span class="count">' + nItems(itemsOf(p.place.id).length) + ' ›</span></li></ul></div>'; });
       res.rooms.forEach(function (r) { h += '<div class="card"><ul class="list"><li class="link" data-room="' + r.room.id + '"><div class="grow"><b>' + esc(r.room.name) + '</b></div><span class="count">' + nItems(itemsInRoom(r.room.id).length) + ' ›</span></li></ul></div>'; });
     }
+    if (!offerBig && newName) h += '<button class="wide" data-new="1" style="margin-top:6px">Нет нужной? Записать «' + esc(newName) + '» как новую вещь</button>';
     $('#results').innerHTML = h;
     showThumbs($('#results'));
     speak(say);
@@ -341,7 +354,61 @@ label{display:block;font-size:14px;color:var(--muted);margin:12px 0 4px}
   }
   $('#q').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); $('#q').blur(); doFind($('#q').value); } });
   $('#q').addEventListener('search', function () { if (!$('#q').value) { $('#answer').innerHTML = ''; $('#results').innerHTML = ''; } });
+  // ---------- вещи ещё нет: предложить, куда записать ----------
+  // подсказки: последнее место из «Записать», места с похожими вещами, недавние места
+  function suggestPlaces(name) {
+    var out = [], seen = {};
+    function add(pid, why) { if (pid && place(pid) && !seen[pid] && out.length < 5) { seen[pid] = 1; out.push({id: pid, why: why}); } }
+    var q = GL.stems(name);
+    var sim = data.items.map(function (it) {
+      var t = GL.stems(it.name + ' ' + (it.aliases || []).join(' ')), sc = 0;
+      q.forEach(function (w) { t.forEach(function (x) { var v = GL.tokScore(w, x); if (v > sc) sc = v; }); });
+      return {it: it, sc: sc};
+    }).filter(function (r) { return r.sc >= 0.55; }).sort(function (a, b) { return b.sc - a.sc; });
+    sim.forEach(function (r) { add(r.it.placeId, 'там «' + r.it.name + '»'); });
+    add(addPlace, 'последнее место');
+    data.items.slice().sort(function (a, b) { return (b.updated || 0) - (a.updated || 0); }).forEach(function (it) { add(it.placeId, 'недавно'); });
+    return out;
+  }
+  function offerHtml(name) {
+    var sug = suggestPlaces(name);
+    return '<div class="card"><label style="margin-top:0">Название</label><input id="newName" value="' + esc(name) + '">' +
+      '<label>Куда записать</label>' +
+      (sug.length ? '<ul class="list">' + sug.map(function (s) { return '<li class="link" data-newto="' + s.id + '"><div class="grow"><b>' + esc(whereText(s.id)) + '</b><div class="muted">' + esc(s.why) + '</div></div><span class="count">＋</span></li>'; }).join('') + '</ul>' : '') +
+      '<div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="main grow" data-newsay="1">🎤 Сказать куда</button><button class="grow" data-newpick="1">Выбрать место…</button></div>' +
+      '<button class="wide" data-newwant="1" style="margin-top:8px">Пока не знаю где — запомнить в «Ищу»</button>' +
+      '<div class="status" id="stNew"></div></div>';
+  }
+  function newName() { var el = $('#newName'); return el ? el.value.trim() : GL.cap(GL.keyWords(lastQuery).join(' ')); }
+  function addNew(name, pid) {
+    if (!name) return;
+    var before = snapshot(); addItem(pid, name); save();
+    toast('Записал: ' + name + ' — ' + whereText(pid), before);
+    say2('Записал. ' + GL.cap(name) + ' — ' + whereText(pid) + '.');
+  }
+  // поле для голосового ответа «куда» (в шторке, чтобы работала и диктовка с клавиатуры)
+  function askWhere(name, done) {
+    done = done || function (pid) { addNew(name, pid); };
+    var sug = suggestPlaces(name);
+    openSheet('<h2>Где лежит «' + esc(name) + '»?</h2>' +
+      (sug.length ? '<div class="chips">' + sug.map(function (x) { return '<button class="chip" data-pick="' + x.id + '">' + esc(whereText(x.id)) + '</button>'; }).join('') + '</div>' : '') +
+      '<div class="row"><input class="grow" id="whereIn" placeholder="Например: гараж, полка верхняя" enterkeyhint="done"><button class="mic" id="whereMic">🎤</button></div><div class="status" id="stWhere"></div><div class="row" style="margin-top:12px"><button class="main grow" id="whereOk">Готово</button><button class="grow" id="wherePick">Из списка…</button><button data-close>Отмена</button></div>', function (box) {
+      var inp = $('#whereIn');
+      box.querySelectorAll('[data-pick]').forEach(function (b) { b.onclick = function () { closeSheet(); done(b.dataset.pick); }; });
+      $('#wherePick').onclick = function () { closeSheet(); choosePlace('Где лежит «' + name + '»?', done); };
+      function ok() { var v = inp.value.trim().replace(/[.!?]+$/, ''); if (!v) return; closeSheet(); resolvePlace(v, done); }
+      $('#whereOk').onclick = ok; inp.onkeydown = function (e) { if (e.key === 'Enter') ok(); };
+      $('#whereMic').onclick = function () { listen(inp, $('#whereMic'), $('#stWhere'), 'free', ok); };
+      listen(inp, $('#whereMic'), $('#stWhere'), 'free', ok);
+    });
+  }
+
   $('#results').addEventListener('click', function (e) {
+    var to = e.target.closest('[data-newto]'); if (to) return addNew(newName(), to.dataset.newto);
+    if (e.target.closest('[data-newsay]')) { var n = newName(); if (n) askWhere(n); return; }
+    if (e.target.closest('[data-newpick]')) { var n2 = newName(); if (n2) choosePlace('Куда записать «' + n2 + '»?', function (pid) { addNew(n2, pid); }); return; }
+    if (e.target.closest('[data-newwant]')) { var n4 = newName(); if (n4) addWanted(n4); return; }
+    if (e.target.closest('[data-new]')) { var n3 = GL.cap(GL.keyWords(lastQuery).join(' ')); $('#answer').innerHTML = '<div class="say">Куда записать «' + esc(n3) + '»?</div>'; $('#results').innerHTML = offerHtml(n3); return; }
     var b = e.target.closest('[data-act]'); if (!b) return;
     var it = data.items.find(function (i) { return i.id === b.dataset.id; }); if (!it) return;
     if (b.dataset.act === 'speak') speak(it.name + ' — ' + whereText(it.placeId));
@@ -407,6 +474,34 @@ label{display:block;font-size:14px;color:var(--muted);margin:12px 0 4px}
     });
   }
   function removeItem(it) { var before = snapshot(); data.items = data.items.filter(function (i) { return i !== it; }); save(); toast('Удалено «' + it.name + '»', before); }
+
+  // ---------- «Ищу»: вещь записана, а место пока неизвестно ----------
+  function addWanted(name) {
+    data.wanted = data.wanted || [];
+    if (!data.wanted.some(function (w) { return same(w.name, name); })) data.wanted.push({id: GL.uid(), name: GL.cap(name), created: Date.now()});
+    save(); say2('Запомнил «' + GL.cap(name) + '» в списке «Ищу». Когда найдёте, нажмите «Нашёл» и скажите где.'); renderWanted();
+  }
+  function foundWanted(w) {
+    askWhere(w.name, function (pid) {
+      var before = snapshot();
+      addItem(pid, w.name);  // сама убирает из «Ищу»
+      save(); toast('Записал: ' + w.name + ' — ' + whereText(pid), before);
+      say2('Записал. ' + w.name + ' — ' + whereText(pid) + '.'); renderWanted();
+    });
+  }
+  function renderWanted() {
+    var ws = data.wanted || [];
+    $('#wanted').innerHTML = ws.length ? '<h2>Ищу</h2><div class="card"><ul class="list">' + ws.map(function (w) {
+      return '<li><div class="grow"><b>' + esc(w.name) + '</b><div class="muted">с ' + new Date(w.created).toLocaleDateString('ru-RU') + ', место не указано</div></div><button class="small main" data-found="' + w.id + '">Нашёл</button><button class="small bad" data-unwant="' + w.id + '">✕</button></li>';
+    }).join('') + '</ul></div>' : '';
+  }
+  $('#wanted').addEventListener('click', function (e) {
+    var f = e.target.closest('[data-found]'), u = e.target.closest('[data-unwant]');
+    var id = (f || u || {}).dataset; if (!id) return;
+    var w = (data.wanted || []).find(function (x) { return x.id === (f ? id.found : id.unwant); }); if (!w) return;
+    if (f) foundWanted(w);
+    else { var before = snapshot(); data.wanted = data.wanted.filter(function (x) { return x !== w; }); save(); renderWanted(); toast('Убрано из «Ищу»', before); }
+  });
 
   // напоминание о копии раз в месяц
   function renderBanner() {
@@ -663,7 +758,7 @@ label{display:block;font-size:14px;color:var(--muted);margin:12px 0 4px}
     $('#backupInfo').textContent = l ? 'Последняя копия: ' + new Date(l).toLocaleString('ru-RU', {dateStyle: 'medium', timeStyle: 'short'}) : 'Копия ещё не сохранялась.';
     $('#speakOn').checked = localStorage.getItem('gl-speak') !== '0';
     $('#engine').value = localStorage.getItem('gl-engine') || 'auto';
-    $('#stats').textContent = data.rooms.length + ' помещ. · ' + plural(data.places.length, 'место', 'места', 'мест') + ' · ' + nItems(data.items.length) + ' · версия 1';
+    $('#stats').textContent = data.rooms.length + ' помещ. · ' + plural(data.places.length, 'место', 'места', 'мест') + ' · ' + nItems(data.items.length) + ' · версия 2';
   }
   $('#speakOn').onchange = function () { localStorage.setItem('gl-speak', this.checked ? '1' : '0'); };
   $('#engine').onchange = function () { localStorage.setItem('gl-engine', this.value); };
