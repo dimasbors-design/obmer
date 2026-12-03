@@ -57,6 +57,16 @@
 
   // ---------- выбор работы ----------
   var modalCtx = null;
+  // большое окно правки текста (вместо маленького системного prompt)
+  function editBox(title, value, hint, onOk) {
+    var h = '<div class="mbox ebox"><div class="etitle">' + esc(title) + '</div><textarea id="etext" rows="4" autocapitalize="none" autocomplete="off" spellcheck="false"></textarea>' + (hint ? '<div class="said">' + esc(hint) + '</div>' : '') + '<div class="ebtns"><button class="mclose" id="ecancel">Отмена</button><button class="esave" id="esave">Сохранить</button></div></div>';
+    var M = $('#modal'); M.innerHTML = h; M.classList.add('open', 'top');
+    var ta = $('#etext'); ta.value = value || ''; setTimeout(function () { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 50);
+    function close() { M.classList.remove('open', 'top'); M.innerHTML = ''; }
+    $('#ecancel').onclick = close;
+    $('#esave').onclick = function () { var v = ta.value.replace(/\s+/g, ' ').trim(); if (!v) { close(); return; } if (onOk(v) !== false) close(); };
+    ta.onkeydown = function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#esave').onclick(); } };
+  }
   function closeModal() { $('#modal').classList.remove('open'); $('#modal').innerHTML = ''; modalCtx = null; }
 
   // ---------- чертёж ----------
@@ -181,12 +191,12 @@
     else if (a === 'delroom') { if (confirm('Удалить помещение «' + room.name + '»?')) mutate('удаление помещения', function () { P.rooms.splice(st.room, 1); st.room = Math.min(st.room, P.rooms.length - 1); }); }
     else if (a === 'height') { var hv = prompt('Высота, м', room.height ? n(room.height) : ''); if (hv != null) { var c = O.parse('высота ' + hv); if (c.cmd === 'height') mutate('высота', function () { room.height = c.value; }); } }
     else if (a === 'wall') { var w = room.walls[i]; var lv = prompt('Стена ' + (i + 1) + ': длина в метрах. Угол после стены: «внутренний», «прямой» или «угол 135»', n(w.length)); if (lv != null) { var t = lv.trim().toLowerCase(), ct = O.parse(/^\d/.test(t) ? 'стена ' + t : t); if (ct.cmd === 'turn') mutate('угол', function () { w.turn = ct.turn; }); else { var cw = O.parse('стена ' + t); if (cw.cmd === 'wall') mutate('стена', function () { w.length = cw.length; }); else alert('Не понял'); } } }
-    else if (a === 'op') { var arr = b.dataset.o === '1' ? room.walls[i].openings : room.walls[i].items, o = arr[k]; var ph = prompt('Исправьте фразу', phrase(o)); if (ph) { var co = O.parse(ph); if (co.cmd === 'opening' || co.cmd === 'item') mutate('правка', function () { delete co.item.wall; if (co.item.rel) { O.relOffset(arr.filter(function (x) { return x !== o; }), co.item, co.item.rel); delete co.item.rel; } arr[k] = co.item; }); else alert(co.msg || 'Не понял'); } }
+    else if (a === 'op') { var arr = b.dataset.o === '1' ? room.walls[i].openings : room.walls[i].items, o = arr[k]; editBox(O.TYPE_RU[o.type] + (b.dataset.o === '1' ? ' ' + O.opNo(arr, o) : '') + ' на стене ' + (i + 1) + ' — исправьте фразу', phrase(o), 'Например: окно отступ 0,8 ширина 1,1 высота 1,5 подоконник 0,85 откос 0,45. Можно «отступ от окна 0,4».', function (ph) { var co = O.parse(ph); if (co.cmd === 'opening' || co.cmd === 'item') mutate('правка', function () { delete co.item.wall; if (co.item.rel) { O.relOffset(arr.filter(function (x) { return x !== o; }), co.item, co.item.rel); delete co.item.rel; } arr[k] = co.item; }); else { alert(co.msg || 'Не понял'); return false; } }); }
     else if (a === 'delwall') { if (confirm('Удалить стену ' + (i + 1) + ' со всеми проёмами?')) mutate('удаление стены', function () { room.walls.splice(i, 1); }); }
     else if (a === 'delop') { mutate('удаление', function () { (b.dataset.o === '1' ? room.walls[i].openings : room.walls[i].items).splice(k, 1); }); }
     else if (a === 'deldiag') mutate('диагональ', function () { room.diagonals = []; });
     else if (a === 'delwork') mutate('работа', function () { room.works.splice(i, 1); });
-    else if (a === 'work') { var wv = prompt('Работа', room.works[i].name); if (wv != null && wv.trim()) mutate('работа', function () { room.works[i].name = wv.trim(); }); }
+    else if (a === 'work') { editBox('Работа ' + (i + 1), room.works[i].name, '', function (wv) { mutate('работа', function () { room.works[i].name = wv; }); }); }
     else if (a === 'wclose') closeModal();
     else if (a === 'delnote') mutate('заметка', function () { room.notes.splice(i, 1); });
     else if (a === 'undo') run('отмена');
