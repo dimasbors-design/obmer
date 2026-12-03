@@ -284,6 +284,16 @@
     if (self) return {v: v, m: m};
     it.offset = v; return m;
   }
+  // «отступ восемь» на стене 3,20 — явно 0,80: целое число до 10, которое не помещается на стене, делим на 10
+  function fitWall(o, L) {
+    var m = '';
+    ['offset', 'width'].forEach(function (k) {
+      var v = o[k];
+      if (v != null && L && v >= 1 && v < 10 && v === Math.round(v) && v > L) { o[k] = v / 10; m += ' (' + ({offset: 'отступ', width: 'ширину'}[k]) + ' ' + v + ' понял как ' + fmt(v / 10) + ')'; }
+    });
+    if (o.offset != null && L && o.offset + (o.width || 0) > L + 0.005) m += '. Внимание: выходит за стену (' + fmt(L) + ' м) — проверьте отступ';
+    return m;
+  }
   function opNo(list, o) { var n = 0; for (var k = 0; k < list.length; k++) { if (list[k].type === o.type) n++; if (list[k] === o) return n; } return n + 1; }
   function overlap(list, it) {
     if (it.offset == null || it.width == null) return '';
@@ -457,9 +467,11 @@
         if (it.to) parts.push('в ' + it.to);
         var warn = '';
         if (c.cmd === 'opening' && (it.type === 'window' || it.type === 'door' || it.type === 'opening') && (it.width == null || it.height == null)) warn = (parts.length ? ' — ' : '') + 'говорите размеры: отступ, ширина, высота…';
+        var fitm = fitWall(it, w.length);
+        if (fitm) { parts = []; if (it.offset != null) parts.push('отступ ' + fmt(it.offset)); if (it.width != null) parts.push('ширина ' + fmt(it.width)); if (it.height != null) parts.push('высота ' + fmt(it.height)); if (it.sill != null) parts.push('подоконник ' + fmt(it.sill)); if (it.reveal != null) parts.push('откос ' + fmt(it.reveal)); }
         var ov = c.cmd === 'opening' ? overlap(w.openings, it) : '';
         var nlab = c.cmd === 'opening' ? ' ' + opNo(w.openings, it) : '';
-        return {ok: true, msg: TYPE_RU[it.type] + nlab + ' на стене ' + wn + ': ' + parts.join(', ') + relMsg + warn + ov, speak: TYPE_RU[it.type] + nlab + (ov ? ', накладывается на другой проём, проверьте' : warn ? ', говорите размеры' : ', записал')};
+        return {ok: true, msg: TYPE_RU[it.type] + nlab + ' на стене ' + wn + ': ' + parts.join(', ') + (fitm || '') + relMsg + warn + ov, speak: TYPE_RU[it.type] + nlab + (ov ? ', накладывается на другой проём, проверьте' : warn ? ', говорите размеры' : ', записал')};
       case 'fix':
         if (!room || !room.walls.length) return {ok: false, msg: 'Пока нечего исправлять'};
         var fi = c.item, fwn = fi.wall != null ? fi.wall : (st.lastOp && st.lastOp.room === st.room ? st.lastOp.wall : (st.curWall || room.walls.length));
@@ -499,9 +511,11 @@
         for (var k in c.fields) { if (k === 'to') { o.to = c.fields.to; done.push('в ' + o.to); } else if (RU[k] && c.fields[k] != null) { o[k] = c.fields[k]; done.push(RU[k] + ' ' + fmt(o[k])); } }
         if (!done.length) return {ok: false, msg: 'Не расслышал размер', speak: 'Не расслышал'};
         if ((c.fields.width != null && c.fields.width < 0.2) || (c.fields.height != null && c.fields.height < 0.2) || (c.fields.reveal != null && c.fields.reveal > 1)) return {ok: true, msg: TYPE_RU[o.type] + ' ' + opNo(room.walls[st.lastOp.wall - 1][st.lastOp.list], o) + ' (стена ' + st.lastOp.wall + '): ' + done.join(', ') + ' — странный размер, проверьте', speak: done.join(', ') + '. Проверьте размер'};
+        var fitm2 = st.lastOp.list === 'openings' ? fitWall(o, room.walls[st.lastOp.wall - 1].length) : '';
+        if (fitm2 && /понял/.test(fitm2)) done = done.map(function (d) { return d.replace(/^(отступ|ширина) .*/, function (x, k) { return k + ' ' + fmt(k === 'отступ' ? o.offset : o.width); }); });
         var ov2 = overlap(room.walls[st.lastOp.wall - 1].openings, o);
         var olab = st.lastOp.list === 'openings' ? ' ' + opNo(room.walls[st.lastOp.wall - 1].openings, o) : '';
-        return {ok: true, msg: TYPE_RU[o.type] + olab + ' (стена ' + st.lastOp.wall + '): ' + done.join(', ') + (relMsg2 || '') + ov2, speak: done.join(', ') + (ov2 ? '. Накладывается, проверьте' : '')};
+        return {ok: true, msg: TYPE_RU[o.type] + olab + ' (стена ' + st.lastOp.wall + '): ' + done.join(', ') + (fitm2 || '') + (relMsg2 || '') + ov2, speak: done.join(', ') + (ov2 ? '. Накладывается, проверьте' : '')};
       case 'diag':
         needRoom().diagonals = [{from: c.from, to: c.to, length: c.length}];
         return {ok: true, msg: 'Диагональ ' + c.from + '–' + c.to + ': ' + fmt(c.length) + ' м', speak: 'Диагональ ' + say(c.length)};

@@ -76,8 +76,10 @@
       s += '<line x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '" stroke="#333" stroke-width="' + sw * 2 + '" stroke-linecap="square"/>';
       wl.openings.forEach(function (o) {
         if (o.offset == null || o.width == null) return;
-        var p1 = {x: a.x + dx * o.offset, y: a.y + dy * o.offset}, p2 = {x: a.x + dx * (o.offset + o.width), y: a.y + dy * (o.offset + o.width)};
-        var col = {window: '#2b7de9', door: '#b5651d', opening: '#999', niche: '#8a5', box: '#a58'}[o.type] || '#666';
+        var oo = o.offset, ow = Math.min(o.width, wl.length), bad = o.offset + o.width > wl.length + 0.005;
+        if (bad) oo = Math.max(0, wl.length - ow);   // не помещается — рисуем у конца стены красным, чтобы было видно
+        var p1 = {x: a.x + dx * oo, y: a.y + dy * oo}, p2 = {x: a.x + dx * (oo + ow), y: a.y + dy * (oo + ow)};
+        var col = bad ? '#e02020' : ({window: '#2b7de9', door: '#b5651d', opening: '#8e44ad', niche: '#8a5', box: '#a58'}[o.type] || '#666');
         if (o.type === 'niche' || o.type === 'box') {
           var d = (o.depth || 0.2) * (o.type === 'niche' ? -1 : 1);
           s += '<polyline points="' + p1.x + ',' + p1.y + ' ' + (p1.x + nx * d) + ',' + (p1.y + ny * d) + ' ' + (p2.x + nx * d) + ',' + (p2.y + ny * d) + ' ' + p2.x + ',' + p2.y + '" fill="none" stroke="' + col + '" stroke-width="' + sw + '"/>';
