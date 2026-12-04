@@ -15,14 +15,21 @@ function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.remove
 // Порядок вкладок — просто порядок в этом списке.
 const TABS = [
   { id: 'net', name: 'Интернет и браузер', ico: '🌐', soon: true,
-    plan: ['Кто подключён к вашему Wi-Fi', 'Скорость интернета и проверка роутера', 'Сохранение открытых вкладок браузера', 'Сохранение паролей браузера в надёжное место'] },
-  { id: 'master', name: 'Мастерская очистки', ico: '🧰', ver: 'master' },
-  { id: 'opt', name: 'Оптимизатор', ico: '⚙️', ver: 'opt' },
-  { id: 'files', name: 'Мои файлы', ico: '🗂️', ver: 'files' },
-  { id: 'foto', name: 'Фото-укладчик', ico: '📷', ver: 'foto' },
+    desc: ['Кто подключён к вашему Wi-Fi', 'Скорость интернета, проверка роутера', 'Сохранение вкладок и паролей браузера'],
+    plan: ['Сеть: кто подключён к вашему Wi-Fi', 'Скорость интернета и проверка роутера', 'Сохранение открытых вкладок браузера', 'Сохранение паролей браузера в надёжное место'] },
+  { id: 'master', name: 'Мастерская очистки', ico: '🧰', ver: 'master',
+    desc: ['Мастер по шагам чистит Windows', 'Мусор, кэши, обновления, корзина', 'Ремонт системных ошибок'] },
+  { id: 'opt', name: 'Оптимизатор', ico: '⚙️', ver: 'opt',
+    desc: ['Ускорение игр и настройки Windows', 'Автозагрузка: что отключить', 'Что занимает место на дисках'] },
+  { id: 'files', name: 'Мои файлы', ico: '🗂️', ver: 'files',
+    desc: ['Копии важных файлов в разные места', 'Документы, таблицы, архивы — любые', 'Копии обновляются сами при изменении'] },
+  { id: 'foto', name: 'Фото-укладчик', ico: '📷', ver: 'foto',
+    desc: ['Порядок в фотоархиве', 'Дубликаты, раскладка по датам', 'Пополнение и сверка архивов'] },
   { id: 'health', name: 'Здоровье и драйверы', ico: '🩺', soon: true,
+    desc: ['Температура, состояние дисков', 'Устаревшие драйверы', 'Копия драйверов'],
     plan: ['Температура процессора и видеокарты', 'Состояние дисков: сколько осталось жить SSD и HDD', 'Какие драйверы устарели и где взять свежие', 'Копия всех драйверов перед переустановкой Windows'] },
   { id: 'move', name: 'Переезд и установка', ico: '📦', soon: true,
+    desc: ['Перенос на новый ПК', 'Переустановка Windows без потерь', 'Установка программ одной кнопкой'],
     plan: ['Собрать всё нужное перед заменой ПК или переустановкой', 'Разложить программы, настройки и файлы на новом месте', 'Поставить или обновить нужные программы одной кнопкой'] },
 ];
 let INFO = {};
@@ -39,7 +46,9 @@ function renderTabs() {
 }
 function renderTiles() {
   $('#tiles').innerHTML = TABS.map((t, i) =>
-    `<div class="tile ${t.soon ? 'soon' : ''}" data-tab="${t.id}"><div class="tnum">${i + 1}</div><div class="ico">${t.ico}</div><div class="tname">${esc(t.name)}</div></div>`).join('');
+    `<div class="tile ${t.soon ? 'soon' : ''}" data-tab="${t.id}"><div class="tnum">${i + 1}</div><div class="ico">${t.ico}</div>
+      <div class="tname">${esc(t.name)}</div><div class="tver">${t.soon ? 'скоро' : (t.ver && INFO[t.ver] ? 'версия ' + esc(INFO[t.ver]) : '')}</div>
+      <ul class="tdesc">${(t.desc || []).map(d => `<li>${esc(d)}</li>`).join('')}</ul></div>`).join('');
 }
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-tab]');
@@ -159,6 +168,10 @@ const Files = {
     if (/^xls/.test(ext) || ext === 'csv' || ext === 'ods') return ['x', 'X'];
     if (/^doc/.test(ext) || ext === 'odt' || ext === 'rtf') return ['w', 'W'];
     if (ext === 'pdf') return ['p', 'PDF'];
+    if (/^(zip|rar|7z|tar|gz|bz2|xz|cab|iso)$/.test(ext)) return ['a', ext.toUpperCase()];
+    if (/^(jpe?g|png|gif|bmp|webp|heic|tiff?)$/.test(ext)) return ['i', 'IMG'];
+    if (/^(txt|md|ini|cfg|json|xml|log|csv)$/.test(ext)) return ['t', ext.toUpperCase()];
+    if (/^(ppt|pptx|odp)$/.test(ext)) return ['pp', 'P'];
     return ['o', (ext || '?').slice(0, 3).toUpperCase()];
   },
   draw() {
@@ -169,7 +182,7 @@ const Files = {
     let h = `<div class="phead"><h1>Мои файлы</h1>${stat}${d.pause ? '<span class="attn">· пауза</span>' : ''}<span class="sp"></span>
       <button class="btn" data-f="settings">⚙ Настройки</button><button class="btn or" data-f="add">+ Добавить файлы</button></div>`;
     if (!files.length) {
-      h += `<div class="sect empty"><div style="font-size:60px">🗂️</div><p>Сюда кладутся файлы, с которыми вы работаете каждый день: таблицы, документы.</p>
+      h += `<div class="sect empty"><div style="font-size:60px">🗂️</div><p>Сюда кладутся файлы, с которыми вы работаете каждый день: таблицы, документы, маленькие архивы и любые другие.</p>
         <p>Для каждого выберите, <b>куда делать копии</b> — другой диск, флешку или облако. Когда вы сохраните файл, копии обновятся сами.</p>
         <p><button class="btn or big" data-f="add">+ Добавить файлы</button></p></div>`;
     }
@@ -246,7 +259,7 @@ document.addEventListener('click', e => {
 (async () => {
   renderTabs(); renderTiles();
   try { INFO = await api('/api/info'); } catch (e) { }
-  renderTabs();
+  renderTabs(); renderTiles();
   setInterval(() => api('/api/ping', {}).catch(() => { }), 5000);
   api('/api/ping', {}).catch(() => { });
 })();
