@@ -3,13 +3,14 @@
 # Всё, что делается, пишется в журнал в папке Logs.
 
 $ErrorActionPreference = 'Continue'
-$AppVersion = '1.6'
+$AppVersion = '1.7'
 
 # ---------- Права администратора ----------
 $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     try {
-        Start-Process -FilePath 'powershell.exe' -Verb RunAs -WindowStyle Hidden -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$PSCommandPath`"")
+        # ShellExecute с окном 0: консоль администратора создаётся сразу невидимой
+        (New-Object -ComObject Shell.Application).ShellExecute('powershell.exe', ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $PSCommandPath + '"'), (Split-Path -Parent $PSCommandPath), 'runas', 0)
     } catch {
         Add-Type -AssemblyName System.Windows.Forms
         [System.Windows.Forms.MessageBox]::Show('Без прав администратора мастер не сможет чистить системные папки. Запустите START.bat ещё раз и нажмите «Да».', 'Мастер очистки') | Out-Null
@@ -1356,15 +1357,16 @@ $form.Add_Shown({
     # Ярлык на рабочем столе со значком (создаётся, если его ещё нет или папка мастера переехала)
     try {
         $lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Мастерская очистки.lnk'
-        $bat = Join-Path $Root 'START.bat'
+        $vbs = Join-Path $Root 'START.vbs'
+        $wsh = Join-Path $env:windir 'System32\wscript.exe'
         $ico = Join-Path $Root 'assets\master.ico'
         $ws = New-Object -ComObject WScript.Shell
         $need = $true
-        if (Test-Path -LiteralPath $lnk) { $need = ($ws.CreateShortcut($lnk).TargetPath -ne $bat) }
-        if ($need -and (Test-Path -LiteralPath $ico)) {
+        if (Test-Path -LiteralPath $lnk) { $old = $ws.CreateShortcut($lnk); $need = ($old.TargetPath -ne $wsh) -or ($old.Arguments -ne ('"' + $vbs + '"')) }
+        if ($need -and (Test-Path -LiteralPath $ico) -and (Test-Path -LiteralPath $vbs)) {
             $sc = $ws.CreateShortcut($lnk)
-            $sc.TargetPath = $bat; $sc.WorkingDirectory = $Root; $sc.IconLocation = "$ico,0"
-            $sc.Description = 'Мастер очистки и ускорения Windows'; $sc.WindowStyle = 7
+            $sc.TargetPath = $wsh; $sc.Arguments = ('"' + $vbs + '"'); $sc.WorkingDirectory = $Root; $sc.IconLocation = "$ico,0"
+            $sc.Description = 'Мастер очистки и ускорения Windows'; $sc.WindowStyle = 1
             $sc.Save()
             Write-Log ('Создан ярлык на рабочем столе: ' + $lnk)
         }
