@@ -24,7 +24,7 @@ import (
 //go:embed hub
 var hubFS embed.FS
 
-const hubVersion = "1.3"
+const hubVersion = "1.4"
 const hubPort = 47800
 
 type Hub struct {
@@ -238,8 +238,18 @@ func (h *Hub) routes() http.Handler {
 		})
 	}
 	api("/api/ping", func(w http.ResponseWriter, r *http.Request) { h.lastPing.Store(time.Now().Unix()); hubJSON(w, "ok") })
+	api("/api/lang", func(w http.ResponseWriter, r *http.Request) {
+		var q struct{ Lang string }
+		json.NewDecoder(r.Body).Decode(&q)
+		if q.Lang == "uk" || q.Lang == "ru" {
+			os.WriteFile(filepath.Join(h.dataDir, "lang.txt"), []byte(q.Lang), 0o644)
+		}
+		hubJSON(w, "ok")
+	})
 	api("/api/info", func(w http.ResponseWriter, r *http.Request) {
+		lang, _ := os.ReadFile(filepath.Join(h.dataDir, "lang.txt"))
 		hubJSON(w, map[string]any{
+			"lang":   strings.TrimSpace(string(lang)),
 			"hub":    hubVersion,
 			"foto":   appVersion,
 			"files":  myFilesVersion,

@@ -1404,6 +1404,9 @@ namespace MODock { public static class W {
   [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] public static extern IntPtr SetOwner(IntPtr h, int i, IntPtr v);
   [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr h);
   public static int[] Origin(IntPtr h) { PT p = new PT(); ClientToScreen(h, ref p); return new int[] { p.X, p.Y }; }
+  [StructLayout(LayoutKind.Sequential)] struct RC { public int L; public int T; public int R; public int B; }
+  [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h, out RC r);
+  public static int ClientWidth(IntPtr h) { RC r; GetClientRect(h, out r); return r.R - r.L; }
   public static double Scale(IntPtr h) { try { uint d = GetDpiForWindow(h); return d > 0 ? d / 96.0 : 1.0; } catch { return 1.0; } }
 } }
 '@ -ErrorAction Stop
@@ -1433,7 +1436,11 @@ namespace MODock { public static class W {
                 $ok = ($hub -ne [IntPtr]::Zero) -and [MODock.W]::IsWindow($hub)
                 if ($ok -and $hub -ne $script:DockOwner) { [void][MODock.W]::SetOwner($form.Handle, -8, $hub); $script:DockOwner = $hub }
                 if ($ok -and $a[1] -eq '1' -and -not [MODock.W]::IsIconic($hub)) {
-                    $f = [MODock.W]::Scale($form.Handle); $o = [MODock.W]::Origin($hub)
+                    # масштаб: ширина окна комплекса в наших точках / ширина страницы в точках CSS
+                    $f = 0.0
+                    if ($a.Count -ge 7 -and [double]$a[6] -gt 0) { $f = [MODock.W]::ClientWidth($hub) / [double]$a[6] }
+                    if ($f -le 0.3 -or $f -gt 5) { $f = [MODock.W]::Scale($form.Handle) }
+                    $o = [MODock.W]::Origin($hub)
                     $x = $o[0] + [int]([double]$a[2] * $f); $y = $o[1] + [int]([double]$a[3] * $f)
                     $w = [int]([double]$a[4] * $f); $h = [int]([double]$a[5] * $f)
                     $key = "$x $y $w $h"

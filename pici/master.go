@@ -101,7 +101,7 @@ func (h *Hub) masterRoutes(api func(string, func(http.ResponseWriter, *http.Requ
 	api("/api/master/dock", func(w http.ResponseWriter, r *http.Request) {
 		var q struct {
 			Show       bool
-			X, Y, W, H float64
+			X, Y, W, H, VW float64
 		}
 		json.NewDecoder(r.Body).Decode(&q)
 		m.mu.Lock()
@@ -114,7 +114,7 @@ func (h *Hub) masterRoutes(api func(string, func(http.ResponseWriter, *http.Requ
 		if q.Show {
 			show = 1
 		}
-		h.masterWrite(fmt.Sprintf("%d %d %d %d %d %d", hubWindow(), show, int(q.X+.5), int(q.Y+.5), int(q.W+.5), int(q.H+.5)))
+		h.masterWrite(fmt.Sprintf("%d %d %d %d %d %d %d", hubWindow(), show, int(q.X+.5), int(q.Y+.5), int(q.W+.5), int(q.H+.5), int(q.VW+.5)))
 		hubJSON(w, "ok")
 	})
 	api("/api/master/close", func(w http.ResponseWriter, r *http.Request) {

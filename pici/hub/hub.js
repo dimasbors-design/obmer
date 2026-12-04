@@ -200,7 +200,7 @@ const Master = {
   },
   dock(on) {
     const r = $('#mhole').getBoundingClientRect();
-    return api('/api/master/dock', { show: on, x: r.left, y: r.top, w: r.width, h: r.height }).catch(() => { });
+    return api('/api/master/dock', { show: on, x: r.left, y: r.top, w: r.width, h: r.height, vw: document.documentElement.clientWidth }).catch(() => { });
   },
 };
 window.addEventListener('resize', () => { if (current === 'master' && Master.docked) Master.dock(true); });
@@ -311,12 +311,24 @@ document.addEventListener('click', e => {
 // ---------- старт ----------
 (async () => {
   renderTabs(); renderTiles();
+  I18N.start();
   try { INFO = await api('/api/info'); } catch (e) { }
+  if (INFO.lang === 'uk') I18N.set('uk');
+  langBtn();
   if (INFO.hub) $('#hver').textContent = 'версия ' + INFO.hub;
   renderTabs(); renderTiles();
   setInterval(() => api('/api/ping', {}).catch(() => { }), 5000);
   api('/api/ping', {}).catch(() => { });
 })();
+
+// переключатель языка: УКР / РУС
+function langBtn() { const b = $('#lang'); b.textContent = I18N.lang === 'uk' ? 'РУС' : 'УКР'; b.__ru = undefined; }
+$('#lang').addEventListener('click', () => {
+  const l = I18N.lang === 'uk' ? 'ru' : 'uk';
+  I18N.set(l); langBtn();
+  api('/api/lang', { lang: l }).catch(() => { });
+  if (current !== 'home') show(current);
+});
 
 // кнопка «Выход»: закрывает программу, Оптимизатор и ФОТО-укладчик
 document.getElementById('quit').addEventListener('click', async () => {

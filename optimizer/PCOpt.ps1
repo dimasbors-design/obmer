@@ -8,7 +8,7 @@
 param([string]$Embed = '', [int]$HubPid = 0)  # запуск из комплекса «Чистка PiCi»: адрес пишется в файл, окно не открывается
 $ErrorActionPreference = 'SilentlyContinue'
 $ProgressPreference = 'SilentlyContinue'
-$VER = '0.7.1'
+$VER = '0.7.2'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 if (-not $here) { $here = (Get-Location).Path }
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -912,6 +912,7 @@ td.r{text-align:right;white-space:nowrap}td.bt{white-space:nowrap;width:1%}
 .hole{position:absolute;inset:18px;border-radius:50%;background:#2f3339;display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:inset 0 3px 6px #000}
 .hole b{font:900 24px "Arial Black",Impact,sans-serif;color:#fff}.hole small{font-size:12px;color:#b9b2a5}
 .dt{margin-top:12px;font-weight:600;color:#f5c66b;font-size:14px}
+.card.mem{border-color:#3fa9f5;box-shadow:inset 0 4px 0 #3fa9f5,0 4px 0 #15171a;background:#28313b}.card.mem .dt{color:#7cc4ff}
 @keyframes pop{from{transform:scale(.6) rotate(-90deg);opacity:0}}
 .kpi{min-width:170px;display:flex;flex-direction:column;justify-content:center;gap:6px}
 .kpi b{font:900 34px "Arial Black",Impact,sans-serif;color:#f5a623;text-shadow:0 3px 0 #111}.kpi span{color:#b9b2a5;font-size:14px}
@@ -1203,8 +1204,8 @@ function ReportPage {
   $safeLeft = [int64](($CLEAN | Where-Object { $_.Kind -eq 'safe' -and -not $_.Done } | Measure-Object Size -Sum).Sum)
   $o += "<div class='dash viz'>"
   foreach ($v in $volObjs) { $u = 1 - $v.Pct / 100; $col = if ($v.Pct -lt 10) { $RED } elseif ($v.Pct -lt 20) { $YEL } else { $GRN }; $o += "<div class='card'>" + (Donut $u $col ("{0}%" -f (100 - $v.Pct)) ("свободно " + (GB $v.Free)) ("Диск " + $v.Id)) + "</div>" }
-  $mcol = if ($usedPct -gt 80) { $RED } elseif ($usedPct -gt 60) { $YEL } else { $GRN }
-  $o += "<div class='card'>" + (Donut ($usedPct / 100) $mcol "$usedPct%" ("из " + (GB $ramTotalB)) 'Память') + "</div>"
+  $mcol = if ($usedPct -gt 85) { $RED } elseif ($usedPct -gt 70) { $YEL } else { '#3fa9f5' }
+  $o += "<div class='card mem'>" + (Donut ($usedPct / 100) $mcol "$usedPct%" ("занято из " + (GB $ramTotalB)) 'Оперативная память') + "</div>"
   $o += "<div class='card kpi'><b>$(SizeStr $safeLeft)</b><span>можно освободить безопасно</span><b style='color:$(if ($nHigh) { $RED } elseif ($nMid) { $YEL } else { $GRN })'>$($nHigh + $nMid)</b><span>важных и желательных советов</span></div>"
   $o += "</div>"
 
