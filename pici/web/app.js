@@ -305,7 +305,7 @@ $('#delBtn').onclick = async () => {
   const r = await api('/api/dupes/marked');
   if (!r.count) return;
   let warn = '';
-  if (r.allGone) warn = `<p style="color:#b91c1c"><b>Внимание:</b> в ${fmtN(r.allGone)} групп(ах) отмечены <b>все</b> файлы — от них не останется ни одной копии.</p>`;
+  if (r.allGone) warn = `<p style="color:#ef4444"><b>Внимание:</b> в ${fmtN(r.allGone)} групп(ах) отмечены <b>все</b> файлы — от них не останется ни одной копии.</p>`;
   const ok = await modal(`<h3>Удалить ${fmtN(r.count)} файлов (${esc(r.size)})?</h3>
     <p>Файлы уйдут в <b>корзину Windows</b> вместе с их .xmp. Их можно будет восстановить из корзины. Все действия записываются в журнал.</p>${warn}`,
     [{ text: 'Отмена', value: false }, { text: 'Удалить в корзину', cls: 'danger', value: true }]);
@@ -380,7 +380,7 @@ async function showPlan(kind) {
   const todo = kind === 'sync' ? (c.scopy || 0) + (c.smove || 0) + (c.sdel || 0) : kind === 'sort' ? (c.move || 0) + (c.nodate || 0) + (c.rename || 0) + (p.move ? 0 : (c.placed || 0)) : (c.new || 0) + (c.nodate || 0);
   box.innerHTML = `<div class="chips">${chips.filter(([k]) => c[k] || k === chips[0][0]).map(([k, t]) => `<button class="chip c-${k}" data-st="${k}"><b>${fmtN(c[k])}</b>${t}</button>`).join('')}
       <button class="chip active" data-st=""><b>${fmtN(Object.keys(stName).reduce((s, k) => s + (c[k] || 0), 0))}</b>Все</button></div>
-    ${kind === 'sync' ? `<div class="muted">Совпадает: ${fmtN(c.same)}</div>` : ''}${p.danger ? '<div class="hint" style="border-color:#dc2626;color:#991b1b"><b>Внимание:</b> из копии уйдёт в корзину много файлов. Проверьте, что главный архив выбран правильно и полностью доступен.</div>' : ''}
+    ${kind === 'sync' ? `<div class="muted">Совпадает: ${fmtN(c.same)}</div>` : ''}${p.danger ? '<div class="hint" style="border-color:#dc2626;color:#ef4444"><b>Внимание:</b> из копии уйдёт в корзину много файлов. Проверьте, что главный архив выбран правильно и полностью доступен.</div>' : ''}
     <div class="muted">${kinds}${c.filedate ? ` · по дате файла (ненадёжно): ${fmtN(c.filedate)}` : ''}${c.newfolder ? ` · новых папок событий: ${fmtN(c.newfolder)}` : ''}${c.renamed ? ` · получат новое имя: ${fmtN(c.renamed)}` : ''}</div>
     ${todo ? `<div class="applyRow"><span>${kind === 'sync' ? 'Изменений в копии' : kind === 'sort' ? (p.move ? 'Будет перемещено или переименовано' : 'Будет скопировано') : 'Будет скопировано в архив'}: <b>${fmtN(todo)}</b> файлов (${fmtB(p.bytes)}).</span>
       <button class="btn primary" id="applyBtn">Выполнить</button></div>` : `<div class="hint">Делать ничего не нужно — всё уже на месте.${kind === 'sort' && p.move ? ' Если нужна копия в другую папку — отметьте «Скопировать в другую папку».' : ''}</div>`}
