@@ -7,12 +7,13 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
 )
 
-const healthVersion = "0.1"
+const healthVersion = "0.2"
 
 const healthPS = `param([string]$Out = '')
 $ErrorActionPreference = 'SilentlyContinue'
@@ -43,7 +44,7 @@ foreach ($e in (Get-CimInstance Win32_PnPEntity | Where-Object { $_.ConfigManage
 $drv = @()
 foreach ($x in (Get-CimInstance Win32_PnPSignedDriver | Where-Object { $_.DeviceName -and $_.DriverProviderName -and $_.DriverProviderName -notmatch '^Microsoft' -and $_.DeviceClass -notmatch '^(VOLUME|VOLUMESNAPSHOT|LEGACYDRIVER|SOFTWAREDEVICE)$' })) {
   $dt = ''; if ($x.DriverDate) { $dt = ([datetime]$x.DriverDate).ToString('yyyy-MM-dd') }
-  $drv += [pscustomobject]@{ name = $x.DeviceName; ver = $x.DriverVersion; date = $dt; prov = $x.DriverProviderName; cls = [string]$x.DeviceClass }
+  $drv += [pscustomobject]@{ id = $x.DeviceID; name = $x.DeviceName; ver = $x.DriverVersion; date = $dt; prov = $x.DriverProviderName; cls = [string]$x.DeviceClass }
 }
 $os = Get-CimInstance Win32_OperatingSystem
 $cs = Get-CimInstance Win32_ComputerSystem
@@ -56,7 +57,61 @@ $j = $res | ConvertTo-Json -Depth 4 -Compress
 if ($Out) { [IO.File]::WriteAllText($Out, $j, (New-Object Text.UTF8Encoding $false)) } else { $j }
 `
 
+// Поиск более свежих драйверов в Windows Update (то же, что «Необязательные обновления»).
+const drvCheckPS = `$ErrorActionPreference = 'SilentlyContinue'
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+$ids = @{}
+foreach ($e in (Get-CimInstance Win32_PnPEntity)) { foreach ($h in @($e.HardwareID) + @($e.CompatibleID)) { if ($h) { $k = ([string]$h).ToUpper(); if (-not $ids.ContainsKey($k)) { $ids[$k] = $e.DeviceID } } } }
+$ups = @(); $ok = $true
+try {
+  $s = New-Object -ComObject Microsoft.Update.Session
+  $q = $s.CreateUpdateSearcher(); $q.Online = $true
+  $r = $q.Search("IsInstalled=0 and Type='Driver' and IsHidden=0")
+  foreach ($u in $r.Updates) {
+    $dev = ''; if ($u.DriverHardwareID) { $dev = $ids[([string]$u.DriverHardwareID).ToUpper()] }
+    $dt = ''; if ($u.DriverVerDate) { $dt = ([datetime]$u.DriverVerDate).ToString('yyyy-MM-dd') }
+    $ups += [pscustomobject]@{ id = $u.Identity.UpdateID; title = $u.Title; model = $u.DriverModel; date = $dt; dev = $dev; mb = [math]::Round($u.MaxDownloadSize / 1MB, 1) }
+  }
+} catch { $ok = $false }
+[pscustomobject]@{ ok = $ok; ups = $ups } | ConvertTo-Json -Depth 3 -Compress
+`
+
+// Установка выбранных драйверов из Windows Update, в видимом окне с правами администратора.
+const drvInstallPS = `param([string]$Ids = '')
+$ErrorActionPreference = 'SilentlyContinue'
+$Host.UI.RawUI.WindowTitle = 'Чистка PiCi - установка драйверов'
+$want = $Ids -split ','
+Write-Host 'Ищу драйверы в Windows Update...' -ForegroundColor Yellow
+$s = New-Object -ComObject Microsoft.Update.Session
+$q = $s.CreateUpdateSearcher(); $q.Online = $true
+$r = $q.Search("IsInstalled=0 and Type='Driver' and IsHidden=0")
+$col = New-Object -ComObject Microsoft.Update.UpdateColl
+foreach ($u in $r.Updates) { if ($want -contains $u.Identity.UpdateID) { if (-not $u.EulaAccepted) { $u.AcceptEula() }; [void]$col.Add($u); Write-Host (' + ' + $u.Title) } }
+if ($col.Count -eq 0) { Write-Host 'Нечего устанавливать: драйверы уже стоят или Windows Update их больше не предлагает.' -ForegroundColor Green }
+else {
+  Write-Host ('Скачиваю (' + $col.Count + ')...') -ForegroundColor Yellow
+  $d = $s.CreateUpdateDownloader(); $d.Updates = $col; [void]$d.Download()
+  Write-Host 'Устанавливаю... не выключайте компьютер.' -ForegroundColor Yellow
+  $i = $s.CreateUpdateInstaller(); $i.Updates = $col; $res = $i.Install()
+  for ($k = 0; $k -lt $col.Count; $k++) {
+    $c = $res.GetUpdateResult($k).ResultCode
+    if ($c -eq 2) { Write-Host (' OK  ' + $col.Item($k).Title) -ForegroundColor Green } else { Write-Host (' ОШИБКА  ' + $col.Item($k).Title) -ForegroundColor Red }
+  }
+  if ($res.RebootRequired) { Write-Host ''; Write-Host 'Чтобы драйверы заработали, перезагрузите компьютер.' -ForegroundColor Cyan }
+}
+Write-Host ''; Write-Host 'Готово. Вернитесь в Чистка PiCi и нажмите «Проверить обновления» ещё раз.'
+Read-Host 'Нажмите Enter, чтобы закрыть окно'
+`
+
+type drvCheck struct {
+	running bool
+	data    json.RawMessage
+	at      time.Time
+	err     string
+}
+
 type healthState struct {
+	chk     drvCheck
 	mu      sync.Mutex
 	running bool
 	data    json.RawMessage
@@ -66,10 +121,41 @@ type healthState struct {
 	elevAt  time.Time
 }
 
-func (h *Hub) healthScript() string {
-	p := filepath.Join(h.dataDir, "здоровье.ps1")
-	os.WriteFile(p, append([]byte{0xEF, 0xBB, 0xBF}, []byte(strings.ReplaceAll(healthPS, "\n", "\r\n"))...), 0o644)
+func (h *Hub) healthScript() string { return h.psFile("здоровье.ps1", healthPS) }
+
+func (h *Hub) psFile(name, body string) string {
+	p := filepath.Join(h.dataDir, name)
+	os.WriteFile(p, append([]byte{0xEF, 0xBB, 0xBF}, []byte(strings.ReplaceAll(body, "\n", "\r\n"))...), 0o644)
 	return p
+}
+
+func (h *Hub) drvCheckRun() {
+	s := &h.health
+	s.mu.Lock()
+	if s.chk.running {
+		s.mu.Unlock()
+		return
+	}
+	s.chk.running = true
+	s.mu.Unlock()
+	go func() {
+		var out []byte
+		var err error
+		if os.Getenv("PICI_DEMO") != "" {
+			time.Sleep(2500 * time.Millisecond)
+			out = []byte(demoDrvCheck)
+		} else {
+			out, err = runPS("& '"+h.psFile("драйверы-проверка.ps1", drvCheckPS)+"'", 6*time.Minute)
+		}
+		s.mu.Lock()
+		s.chk.running = false
+		if err != nil || len(out) == 0 || out[0] != '{' {
+			s.chk.err = "Windows Update не ответил. Проверьте интернет и попробуйте ещё раз."
+		} else {
+			s.chk.data, s.chk.err, s.chk.at = json.RawMessage(out), "", time.Now()
+		}
+		s.mu.Unlock()
+	}()
 }
 
 func (h *Hub) healthRun() {
@@ -116,7 +202,13 @@ func (h *Hub) healthRoutes(api func(string, func(http.ResponseWriter, *http.Requ
 			}
 		}
 		need := s.data == nil && !s.running && s.err == ""
-		v := map[string]any{"running": s.running || s.elevOut != "", "data": s.data, "err": s.err}
+		v := map[string]any{"running": s.running || s.elevOut != "", "data": s.data, "err": s.err,
+			"chk": map[string]any{"running": s.chk.running, "data": s.chk.data, "err": s.chk.err, "at": func() string {
+				if s.chk.at.IsZero() {
+					return ""
+				}
+				return s.chk.at.Format("15:04")
+			}()}}
 		if !s.at.IsZero() {
 			v["at"] = s.at.Format("15:04")
 		}
@@ -139,6 +231,27 @@ func (h *Hub) healthRoutes(api func(string, func(http.ResponseWriter, *http.Requ
 		s.mu.Lock()
 		s.elevOut, s.elevAt = out, time.Now()
 		s.mu.Unlock()
+		hubJSON(w, "ok")
+	})
+	api("/api/health/drvcheck", func(w http.ResponseWriter, r *http.Request) { h.drvCheckRun(); hubJSON(w, "ok") })
+	api("/api/health/drvinstall", func(w http.ResponseWriter, r *http.Request) {
+		var q struct{ IDs []string }
+		json.NewDecoder(r.Body).Decode(&q)
+		var ids []string
+		for _, id := range q.IDs {
+			if regexp.MustCompile(`^[0-9a-fA-F-]{36}$`).MatchString(id) {
+				ids = append(ids, id)
+			}
+		}
+		if len(ids) == 0 {
+			hubErr(w, "Не выбрано ни одного драйвера.")
+			return
+		}
+		args := `-NoProfile -ExecutionPolicy Bypass -File "` + h.psFile("драйверы-установка.ps1", drvInstallPS) + `" -Ids "` + strings.Join(ids, ",") + `"`
+		if err := shellRun("runas", "powershell.exe", args, h.dataDir, true); err != nil {
+			hubErr(w, err.Error())
+			return
+		}
 		hubJSON(w, "ok")
 	})
 	api("/api/health/drvbackup", func(w http.ResponseWriter, r *http.Request) {
@@ -181,7 +294,10 @@ const demoHealth = `{"admin":false,"cpu":"Intel(R) Core(TM) i5-3570K CPU @ 3.40G
 "disks":[{"name":"Samsung SSD 860 EVO 500GB","media":"SSD","bus":"SATA","gb":466,"health":"Healthy","op":"OK","temp":null,"tempMax":null,"wear":null,"hours":null,"rerr":null,"werr":null},
 {"name":"WDC WD20EZRZ-00Z5HB0","media":"HDD","bus":"SATA","gb":1863,"health":"Warning","op":"Predictive Failure","temp":null,"tempMax":null,"wear":null,"hours":null,"rerr":null,"werr":null}],
 "bad":[{"name":"PCI-устройство","code":28,"text":"нет драйвера","cls":""}],
-"drivers":[{"name":"NVIDIA GeForce GTX 1060 6GB","ver":"31.0.15.3623","date":"2023-06-14","prov":"NVIDIA","cls":"DISPLAY"},
-{"name":"Realtek High Definition Audio","ver":"6.0.1.8036","date":"2016-12-07","prov":"Realtek Semiconductor Corp.","cls":"MEDIA"},
-{"name":"Intel(R) 7 Series/C216 Chipset Family SMBus Host Controller","ver":"10.1.1.38","date":"2016-10-04","prov":"INTEL","cls":"SYSTEM"},
-{"name":"Realtek PCIe GbE Family Controller","ver":"10.38.1.2019","date":"2019-08-06","prov":"Realtek","cls":"NET"}]}`
+"drivers":[{"id":"D1","name":"NVIDIA GeForce GTX 1060 6GB","ver":"31.0.15.3623","date":"2023-06-14","prov":"NVIDIA","cls":"DISPLAY"},
+{"id":"D2","name":"Realtek High Definition Audio","ver":"6.0.1.8036","date":"2016-12-07","prov":"Realtek Semiconductor Corp.","cls":"MEDIA"},
+{"id":"D3","name":"Intel(R) 7 Series/C216 Chipset Family SMBus Host Controller","ver":"10.1.1.38","date":"2016-10-04","prov":"INTEL","cls":"SYSTEM"},
+{"id":"D4","name":"Realtek PCIe GbE Family Controller","ver":"10.38.1.2019","date":"2019-08-06","prov":"Realtek","cls":"NET"}]}`
+
+const demoDrvCheck = `{"ok":true,"ups":[{"id":"6a1b2c3d-0000-4000-8000-000000000001","title":"Realtek - Audio - 6.0.9235.1","model":"Realtek High Definition Audio","date":"2021-09-14","dev":"D2","mb":42.5},
+{"id":"6a1b2c3d-0000-4000-8000-000000000002","title":"Intel - System - 10.1.18793.8276","model":"Intel(R) Serial IO","date":"2022-03-10","dev":"","mb":1.2}]}`

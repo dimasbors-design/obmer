@@ -24,7 +24,7 @@ import (
 //go:embed hub
 var hubFS embed.FS
 
-const hubVersion = "1.0"
+const hubVersion = "1.1"
 const hubPort = 47800
 
 type Hub struct {
@@ -253,6 +253,10 @@ func (h *Hub) routes() http.Handler {
 			return
 		}
 		hubJSON(w, map[string]string{"url": u})
+	})
+	api("/api/quit", func(w http.ResponseWriter, r *http.Request) {
+		hubJSON(w, "ok")
+		go func() { time.Sleep(400 * time.Millisecond); h.exit() }()
 	})
 	api("/api/opt/start", h.hOptStart)
 	api("/api/opt/status", h.hOptStatus)

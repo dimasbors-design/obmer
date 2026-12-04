@@ -169,3 +169,29 @@ code { background: rgba(0,0,0,.35); padding: 1px 6px; border-radius: 4px; font-s
 .app input { accent-color: var(--or); width: 16px; height: 16px; }
 .app.inst { color: var(--muted); }
 .app .tag { margin-left: auto; background: #5fb35a; }
+
+/* выход */
+.hsp { flex: 1; }
+.quit { background: #1b1b1b; color: var(--or); border: 2px solid #1b1b1b; border-radius: 7px; padding: 8px 16px; font: 800 15px "Segoe UI", system-ui, sans-serif; cursor: pointer; box-shadow: 0 3px 0 #5a1e00; }
+.quit:hover { background: #2c2c2c; color: #ffb64d; }
+.byebox { position: fixed; inset: 0; background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 90; color: var(--ink); font-size: 18px; gap: 8px; }
+.byebox b { font-size: 28px; color: var(--or); }
+/* окно «Кто это?» */
+.modal { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; z-index: 60; }
+.mbox { background: var(--metal); border: 2px solid var(--or); border-radius: 10px; padding: 20px 24px; width: min(560px, 92vw); max-height: 90vh; overflow: auto; box-shadow: 0 10px 40px rgba(0,0,0,.6); }
+.mbox h3 { margin: 0 0 12px; font-size: 20px; }
+.mbox .how { margin-top: 12px; background: #262a2f; border-radius: 6px; padding: 8px 12px; }
+.mbox .how summary { cursor: pointer; color: var(--or); font-weight: 700; }
+.mbox .how p { font-size: 14px; color: #cfcac0; margin: 8px 0; line-height: 1.45; }
+.inp { width: 100%; box-sizing: border-box; margin-top: 6px; padding: 9px 12px; font: 16px "Segoe UI", system-ui, sans-serif; background: #1d2024; color: #fff; border: 1px solid #555; border-radius: 6px; }
+.inp:focus { outline: none; border-color: var(--or); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.chip { background: #3d4147; color: #eee; border: 1px solid #1b1b1b; border-radius: 14px; padding: 4px 11px; font: 13px "Segoe UI", system-ui, sans-serif; cursor: pointer; }
+.chip:hover { background: #4b5058; border-color: var(--or); }
+.mbtns { display: flex; gap: 8px; margin-top: 18px; align-items: center; }
+.mbtns .sp { flex: 1; }
+
+.drvchk { margin: 12px 0 4px; padding: 10px 14px; background: #262a2f; border-radius: 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.extra { margin-top: 10px; padding: 10px 14px; background: #2b2a24; border-left: 3px solid var(--or); border-radius: 6px; }
+.newer { color: var(--or2); font-weight: 700; }
+.tbl .btn.small { white-space: nowrap; }

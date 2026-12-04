@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-const netVersion = "0.1"
+const netVersion = "0.2"
 
 // ---------- сведения о сети ----------
 
@@ -155,6 +155,8 @@ type netDevice struct {
 	MAC     string `json:"mac"`
 	Name    string `json:"name"`
 	Label   string `json:"label"`
+	Vendor  string `json:"vendor"`
+	Kind    string `json:"kind"`
 	Me      bool   `json:"me"`
 	Router  bool   `json:"router"`
 	New     bool   `json:"new"`
@@ -214,7 +216,14 @@ func (n *NetScan) start(ni netInfo) {
 				{IP: "192.168.0.123", MAC: "3a-1f-9c-44-55-66"},
 				{IP: "192.168.0.131", MAC: "f0-27-2d-77-88-99", Name: "LGwebOSTV"},
 				{IP: "192.168.0.140", MAC: "6e-2a-5b-00-11-22"},
+				{IP: "192.168.0.152", MAC: "c8-2b-96-5a-6b-7c"},
+				{IP: "192.168.0.160", MAC: "f4-81-39-0d-0e-0f", Name: "BRN3C2AF4"},
 			}
+			for i := range devs {
+				devs[i].Vendor = macVendor(devs[i].MAC)
+				devs[i].Kind = guessKind(devs[i].Vendor, map[string]bool{}, isPrivateMAC(devs[i].MAC))
+			}
+			devs[7].Kind = "принтер"
 		} else {
 			devs = scanSubnet(ni, func(d, t int) { n.mu.Lock(); n.done, n.total = d, t; n.mu.Unlock() })
 		}
@@ -227,11 +236,7 @@ func (n *NetScan) start(ni netInfo) {
 			d.Me = d.IP == ni.IP
 			d.Router = d.IP == ni.Gateway
 			d.Label = n.Known[d.MAC]
-			if len(d.MAC) >= 2 {
-				if c := d.MAC[1]; c == '2' || c == '6' || c == 'a' || c == 'e' {
-					d.Private = true
-				}
-			}
+			d.Private = isPrivateMAC(d.MAC)
 			if _, ok := n.Seen[d.MAC]; !ok {
 				n.Seen[d.MAC] = now
 				d.New = !first && !d.Me && !d.Router
@@ -342,6 +347,7 @@ func scanSubnet(ni netInfo, progress func(int, int)) []netDevice {
 			}
 		}
 	}
+	identify(devs, ni.IP)
 	sort.Slice(devs, func(i, j int) bool { return ipToU(net.ParseIP(devs[i].IP)) < ipToU(net.ParseIP(devs[j].IP)) })
 	return devs
 }

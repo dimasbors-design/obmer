@@ -25,7 +25,7 @@ const TABS = [
     desc: ['Копии важных файлов в разные места', 'Документы, таблицы, архивы — любые', 'Копии обновляются сами при изменении'] },
   { id: 'foto', short: 'Фото', name: 'Фото-укладчик', ico: '📷', ver: 'foto',
     desc: ['Порядок в фотоархиве', 'Дубликаты, раскладка по датам', 'Пополнение и сверка архивов'] },
-  { id: 'health', short: 'Здоровье', name: 'Здоровье и драйверы', ico: '🩺', ver: 'health',
+  { id: 'health', short: 'Здоровье', name: 'Здоровье и драйверы', ico: '🌡️', ver: 'health',
     desc: ['Температура, состояние дисков', 'Устаревшие драйверы', 'Копия драйверов'],
     plan: ['Температура процессора и видеокарты', 'Состояние дисков: сколько осталось жить SSD и HDD', 'Какие драйверы устарели и где взять свежие', 'Копия всех драйверов перед переустановкой Windows'] },
   { id: 'move', short: 'Переезд', name: 'Переезд и установка', ico: '📦', ver: 'move',
@@ -265,3 +265,10 @@ document.addEventListener('click', e => {
   setInterval(() => api('/api/ping', {}).catch(() => { }), 5000);
   api('/api/ping', {}).catch(() => { });
 })();
+
+// кнопка «Выход»: закрывает программу, Оптимизатор и ФОТО-укладчик
+document.getElementById('quit').addEventListener('click', async () => {
+  try { await api('/api/quit', {}); } catch (e) {}
+  document.body.insertAdjacentHTML('beforeend', '<div class="byebox"><b>Чистка PiCi закрыта</b><span>Окно можно закрыть.</span></div>');
+  setTimeout(() => window.close(), 300);
+});
