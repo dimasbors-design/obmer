@@ -160,31 +160,31 @@ table.plan td.st { white-space: nowrap; word-break: normal; }
 .embed aside { height: 100vh; }
 
 /* ===== тёмная тема внутри комплекса «Чистка PiCi» (те же цвета, что остальные вкладки) ===== */
-.embed { --bg: #23262b; --card: #2f3339; --ink: #e8e2d6; --muted: #9aa0a8; --line: #444a51; --accent: #f7941d; --keep: #22c55e; --del: #ef4444; --warn: #f5a524; color-scheme: dark; }
+.embed { --bg: #23262b; --card: #2f3339; --ink: #e8e2d6; --muted: #9aa0a8; --line: #444a51; --accent: var(--acc); --acc: #f7941d; --acc2: #ffa634; --accsh: #8a5a0c; --keep: #22c55e; --del: #ef4444; --warn: #f5a524; color-scheme: dark; }
 .embed body { background: var(--bg); color: var(--ink); }
-.embed code { background: #1d2024; color: #ffd08a; }
+.embed code { background: #1d2024; color: var(--acc2); }
 .embed .shell { background: linear-gradient(to right, #2a2d32 250px, var(--bg) 250px); }
 .embed aside { background: #2a2d32; border-right: 1px solid #1b1b1b; }
 .embed .tab { background: #3a3d42; border-color: #1b1b1b; border-radius: 6px; box-shadow: 0 3px 0 #15171a; }
 .embed .tab:hover { background: #4a4e55; }
-.embed .tab.active { background: #f7941d; border-color: #1b1b1b; color: #141414; box-shadow: 0 3px 0 #8a5a0c; }
+.embed .tab.active { background: var(--acc); border-color: #1b1b1b; color: #141414; box-shadow: 0 3px 0 var(--accsh); }
 .embed .content { background: var(--bg); background-image: linear-gradient(rgba(255,255,255,.025) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px); background-size: 32px 32px; }
 .embed .toolbar { background: #1d2024; border-bottom: 1px solid #111; }
 .embed input[type=text], .embed select { background: #1d2024; color: var(--ink); border-color: #555b63; }
-.embed input[type=text]:focus, .embed select:focus { outline: none; border-color: #f7941d; }
+.embed input[type=text]:focus, .embed select:focus { outline: none; border-color: var(--acc); }
 .embed .btn { background: #4a4e55; color: #fff; border-color: #1b1b1b; border-radius: 6px; box-shadow: 0 3px 0 #15171a; }
 .embed .btn:hover { background: #575c64; }
-.embed .btn.primary { background: #f7941d; color: #141414; box-shadow: 0 3px 0 #8a5a0c; }
-.embed .btn.primary:hover { background: #ffa634; }
+.embed .btn.primary { background: var(--acc); color: #141414; box-shadow: 0 3px 0 var(--accsh); }
+.embed .btn.primary:hover { background: var(--acc2); }
 .embed .btn.danger { background: #dc2626; color: #fff; }
 .embed .btn.ghost { background: transparent; box-shadow: none; }
-.embed .link { color: #ffa634; }
+.embed .link { color: var(--acc2); }
 .embed .banner { background: #3a3220; border-bottom-color: #5a4a20; color: #f3e3c0; }
 .embed .pane { background: var(--card); border: 1px solid #1b1b1b; border-radius: 10px; box-shadow: 0 4px 0 #17191c; }
 .embed .hint { background: #262a2f; color: #cfcac0; border-color: var(--line); }
 .embed .frow:hover, .embed .months .mo:hover { background: #383c42; }
 .embed .frow button, .embed .subtab, .embed .chip, .embed .card .acts button { background: #3a3d42; color: var(--ink); border-color: #1b1b1b; }
-.embed .subtab.active { background: #f7941d; color: #141414; }
+.embed .subtab.active { background: var(--acc); color: #141414; }
 .embed .cnt, .embed .stx { background: #444a51; color: var(--ink); }
 .embed .stx.move, .embed .stx.new { background: #1e3a5f; }
 .embed .stx.nodate { background: #4a3a10; }
@@ -196,7 +196,16 @@ table.plan td.st { white-space: nowrap; word-break: normal; }
 .embed .badge.best { background: #14532d; }
 .embed .delbar { background: #1d2024; box-shadow: 0 -2px 10px rgba(0,0,0,.4); }
 .embed .applyRow { background: #16301f; border-color: #1f6b3a; }
-.embed table.plan th { background: #1d2024; color: #f7941d; }
-.embed .modalBox { background: var(--card); color: var(--ink); border: 2px solid #f7941d; }
+.embed table.plan th { background: #1d2024; color: var(--acc); }
+.embed .modalBox { background: var(--card); color: var(--ink); border: 2px solid var(--acc); }
 .embed .modal { background: rgba(0,0,0,.6); }
-.embed input[type=checkbox], .embed input[type=radio] { accent-color: #f7941d; }
+.embed input[type=checkbox], .embed input[type=radio] { accent-color: var(--acc); }
+.embed .navgroup { color: var(--acc); }
+.embed #jobFill { background: repeating-linear-gradient(-45deg, var(--acc) 0 10px, var(--acc2) 10px 20px); }
+.embed .delbar { border-top-color: var(--acc); }
+.embed[data-theme=blue] { --acc: #3d9df6; --acc2: #6cb8ff; --accsh: #1b4f85; --accent: #3d9df6; --bg: #1e242e; --card: #29313d; }
+.embed[data-theme=blue] .shell { background: linear-gradient(to right, #252c37 250px, var(--bg) 250px); }
+.embed[data-theme=blue] aside { background: #252c37; }
+.embed[data-theme=green] { --acc: #5bbf47; --acc2: #7fd36c; --accsh: #2d6a22; --accent: #5bbf47; --bg: #202522; --card: #2b322c; }
+.embed[data-theme=green] .shell { background: linear-gradient(to right, #272d28 250px, var(--bg) 250px); }
+.embed[data-theme=green] aside { background: #272d28; }

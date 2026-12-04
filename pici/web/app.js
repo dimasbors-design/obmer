@@ -1,4 +1,6 @@
 if (new URLSearchParams(location.search).has('embed')) document.documentElement.classList.add('embed');
+// цветовая тема из комплекса «Чистка PiCi»
+window.addEventListener('message', e => { if (e.data && e.data.theme) { if (e.data.theme === 'orange') document.documentElement.removeAttribute('data-theme'); else document.documentElement.dataset.theme = e.data.theme; } });
 'use strict';
 const TOKEN = location.hash.slice(1);
 const $ = (s, el = document) => el.querySelector(s);

@@ -24,7 +24,7 @@ import (
 //go:embed hub
 var hubFS embed.FS
 
-const hubVersion = "1.4"
+const hubVersion = "1.5"
 const hubPort = 47800
 
 type Hub struct {
@@ -246,9 +246,19 @@ func (h *Hub) routes() http.Handler {
 		}
 		hubJSON(w, "ok")
 	})
+	api("/api/theme", func(w http.ResponseWriter, r *http.Request) {
+		var q struct{ Theme string }
+		json.NewDecoder(r.Body).Decode(&q)
+		if q.Theme == "orange" || q.Theme == "blue" || q.Theme == "green" {
+			os.WriteFile(filepath.Join(h.dataDir, "theme.txt"), []byte(q.Theme), 0o644)
+		}
+		hubJSON(w, "ok")
+	})
 	api("/api/info", func(w http.ResponseWriter, r *http.Request) {
 		lang, _ := os.ReadFile(filepath.Join(h.dataDir, "lang.txt"))
+		theme, _ := os.ReadFile(filepath.Join(h.dataDir, "theme.txt"))
 		hubJSON(w, map[string]any{
+			"theme":  strings.TrimSpace(string(theme)),
 			"lang":   strings.TrimSpace(string(lang)),
 			"hub":    hubVersion,
 			"foto":   appVersion,

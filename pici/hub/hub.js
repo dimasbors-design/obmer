@@ -93,7 +93,7 @@ async function showFoto() {
   const f = frameFor('foto');
   frameMsg('');
   if (f.src) return;
-  try { const r = await api('/api/foto/start', {}); f.src = r.url; }
+  try { const r = await api('/api/foto/start', {}); f.onload = () => setTheme(THEME); f.src = r.url; }
   catch (e) { frameMsg(`<h2>Фото-укладчик</h2><p>${esc(e.message)}</p>`); }
 }
 function optIntro(extra) {
@@ -314,12 +314,26 @@ document.addEventListener('click', e => {
   I18N.start();
   try { INFO = await api('/api/info'); } catch (e) { }
   if (INFO.lang === 'uk') I18N.set('uk');
+  setTheme(INFO.theme || 'orange');
   langBtn();
   if (INFO.hub) $('#hver').textContent = 'версия ' + INFO.hub;
   renderTabs(); renderTiles();
   setInterval(() => api('/api/ping', {}).catch(() => { }), 5000);
   api('/api/ping', {}).catch(() => { });
 })();
+
+// цветовая тема: оранжевая / синяя / зелёная (передаётся и во вкладку «Фото»)
+let THEME = 'orange';
+function setTheme(t) {
+  THEME = t;
+  if (t === 'orange') document.documentElement.removeAttribute('data-theme'); else document.documentElement.dataset.theme = t;
+  document.querySelectorAll('#themes button').forEach(b => b.classList.toggle('on', b.dataset.th === t));
+  document.querySelectorAll('#v-frame iframe').forEach(f => { try { f.contentWindow.postMessage({ theme: t }, '*'); } catch (e) { } });
+}
+$('#themes').addEventListener('click', e => {
+  const b = e.target.closest('[data-th]'); if (!b) return;
+  setTheme(b.dataset.th); api('/api/theme', { theme: b.dataset.th }).catch(() => { });
+});
 
 // переключатель языка: УКР / РУС
 function langBtn() { const b = $('#lang'); b.textContent = I18N.lang === 'uk' ? 'РУС' : 'УКР'; b.__ru = undefined; }
