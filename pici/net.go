@@ -284,15 +284,25 @@ func scanSubnet(ni netInfo, progress func(int, int)) []netDevice {
 		go func(ip string) {
 			defer wg.Done()
 			defer func() { <-sem }()
-			if c, err := net.Dial("udp", ip+":137"); err == nil {
-				c.Write([]byte{0})
-				c.Close()
-			}
-			for _, p := range []string{"80", "443", "445", "62078", "8008"} {
-				if c, err := net.DialTimeout("tcp", ip+":"+p, 250*time.Millisecond); err == nil {
+			// не больше 3 секунд на адрес, даже если антивирус или сеть «подвесили» соединение
+			fin := make(chan struct{})
+			go func() {
+				defer close(fin)
+				if c, err := net.DialTimeout("udp", ip+":137", time.Second); err == nil {
+					c.SetDeadline(time.Now().Add(300 * time.Millisecond))
+					c.Write([]byte{0})
 					c.Close()
-					break
 				}
+				for _, p := range []string{"80", "443", "445", "62078", "8008"} {
+					if c, err := net.DialTimeout("tcp", ip+":"+p, 250*time.Millisecond); err == nil {
+						c.Close()
+						break
+					}
+				}
+			}()
+			select {
+			case <-fin:
+			case <-time.After(3 * time.Second):
 			}
 			mu.Lock()
 			done++

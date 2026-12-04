@@ -16,11 +16,16 @@ const Net = {
     this.info = await api('/api/net/info').catch(e => ({ err: e.message }));
     this.dev = await api('/api/net/devices').catch(() => null);
     this.draw();
-    if (this.dev && !this.dev.devices && !this.dev.running) this.scan();
+    if (this.dev && this.dev.running) this.poll();
+    else if (this.dev && !this.dev.devices) this.scan();
   },
   async loadBrowsers() { this.br = await api('/api/br/list').catch(() => []); if (current === 'net') this.draw(); },
   async scan() {
     await api('/api/net/scan', {}).catch(() => { });
+    this.poll();
+  },
+  // следим за поиском устройств (и после возврата на вкладку тоже)
+  poll() {
     clearInterval(show.poll);
     show.poll = setInterval(async () => {
       if (current !== 'net') return;
@@ -48,7 +53,7 @@ const Net = {
         ${i.wifi ? `<div class="kv"><span>Сигнал</span><b>${lamp(sigCls, sig + '%')}</b></div><div class="meter"><i class="${sigCls}" style="width:${sig}%"></i></div>
         <div class="kv"><span>Диапазон / канал</span><b>${esc(i.band || '—')} · ${esc(i.channel || '—')}</b></div><div class="kv"><span>Скорость связи с роутером</span><b>${esc(i.rate || '—')}</b></div>` : ''}
         <div class="kv"><span>Адрес компьютера</span><b>${esc(i.ip)}</b></div></div>
-      <div class="sect"><h3>🛜 Роутер и интернет</h3>
+      <div class="sect"><h3>📡 Роутер и интернет</h3>
         <div class="kv"><span>Роутер ${esc(i.gateway || '')}</span><b>${lamp(pingCls(i.pingGw), pingTxt(i.pingGw))}</b></div>
         <div class="kv"><span>Интернет</span><b>${lamp(pingCls(i.pingNet), pingTxt(i.pingNet))}</b></div>
         <div class="kv"><span>Имена сайтов (DNS)</span><b>${lamp(i.dnsOK ? 'ok' : 'bad', i.dnsOK ? 'работает' : 'не работает')}</b></div>
@@ -69,7 +74,7 @@ const Net = {
     if (devs.length) {
       h += `<table class="tbl"><tr><th></th><th>Устройство</th><th>Адрес</th><th>MAC</th><th></th></tr>`;
       devs.forEach((x, i) => {
-        const ico = x.router ? '🛜' : x.me ? '🖥️' : devIcon(x.label || x.kind || '', x.private);
+        const ico = x.router ? '📡' : x.me ? '🖥️' : devIcon(x.label || x.kind || '', x.private);
         const title = x.label || (x.router ? 'Роутер' : x.me ? 'Этот компьютер' : x.name || cap(x.kind) || 'Неизвестное устройство');
         const sub = [x.router ? 'роутер' : '', x.me ? 'это вы' : '', x.label && x.name ? x.name : '', x.vendor ? 'производитель: ' + x.vendor : '',
           !x.label && x.name && x.kind ? x.kind : '', x.label && x.kind ? x.kind : ''].filter(Boolean).join(' · ');
@@ -114,7 +119,7 @@ function devIcon(t, priv) {
   t = t.toLowerCase();
   const m = [[/планшет|ipad/, '📱'], [/телефон|iphone|смартфон/, '📱'], [/телевиз|тв\b|chromecast|fire tv/, '📺'], [/ноутбук/, '💻'], [/компьютер|пк\b/, '🖥️'],
     [/принтер|мфу/, '🖨️'], [/приставк|playstation|xbox|nintendo/, '🎮'], [/колонк|alexa|алиса/, '🔊'], [/камер/, '📹'], [/накопител/, '🗄️'],
-    [/умн|розетк|ламп|датчик|пылесос/, '💡'], [/часы/, '⌚'], [/роутер|усилител|сетев/, '🛜'], [/apple/, '🍏']];
+    [/умн|розетк|ламп|датчик|пылесос/, '💡'], [/часы/, '⌚'], [/роутер|усилител|сетев/, '📡'], [/apple/, '🍏']];
   for (const [re, ic] of m) if (re.test(t)) return ic;
   return priv ? '📱' : '🔌';
 }

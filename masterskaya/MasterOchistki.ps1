@@ -1386,6 +1386,7 @@ $form.Add_FormClosing({
     if ($script:Busy -and -not $script:ForceClose) {
         if (-not (Ask 'Сейчас идёт операция. Закрыть мастер всё равно? (Начатая очистка Windows доработает сама.)')) { $e.Cancel = $true; return }
     }
+    if ($script:UiMark) { Remove-Item $script:UiMark -Force -ErrorAction SilentlyContinue }
     Write-Log 'Мастер закрыт.'
 })
 
@@ -1456,19 +1457,20 @@ namespace MODock { public static class W {
                         $script:DockLast = $key; $script:DockShown = $true
                     }
                 } elseif ($script:DockShown) { [void][MODock.W]::ShowWindow($form.Handle, 0); $script:DockShown = $false }
-            } catch {}
+            } catch { if ($script:UiHook -and $script:DockTick -lt 2000) { [MOUi.T]::Note('место: ' + $_) } }
         })
         $form.Add_Load({ try { [IO.File]::WriteAllText($Ready, [string]$PID) } catch {}; $dockTimer.Start() })
 
         # Язык и цвет — как у комплекса: файлы lang.txt и theme.txt рядом с файлом места
         try {
-            Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition @'
+            Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing, System.Core -TypeDefinition @'
 using System; using System.Collections.Generic; using System.Drawing; using System.IO; using System.Text; using System.Windows.Forms;
 namespace MOUi { public static class T {
   static Dictionary<char, List<KeyValuePair<string, string>>> idx = new Dictionary<char, List<KeyValuePair<string, string>>>();
   static Dictionary<string, string> cache = new Dictionary<string, string>();
   static Dictionary<object, string> orig = new Dictionary<object, string>(), last = new Dictionary<object, string>();
-  static HashSet<object> seen = new HashSet<object>();
+  static Dictionary<object, bool> seen = new Dictionary<object, bool>();
+  public static string CrashLog;
   public static bool Uk = false;
   public static int Theme = 0;
   public static Control Skip;
@@ -1484,8 +1486,18 @@ namespace MOUi { public static class T {
       if (!idx.TryGetValue(k[0], out l)) { l = new List<KeyValuePair<string, string>>(); idx[k[0]] = l; }
       l.Add(new KeyValuePair<string, string>(k, v));
     }
-    foreach (var l in idx.Values) l.Sort((a, b) => b.Key.Length - a.Key.Length);
+    foreach (var l in idx.Values) l.Sort(ByLen);
   }
+  static int ByLen(KeyValuePair<string, string> a, KeyValuePair<string, string> b) { return b.Key.Length - a.Key.Length; }
+  // ошибки окна не должны закрывать программу: записываем их в файл и работаем дальше
+  public static void Hook(string path) {
+    CrashLog = path;
+    Application.ThreadException += OnThread;
+    AppDomain.CurrentDomain.UnhandledException += OnDomain;
+  }
+  public static void Note(string s) { try { if (CrashLog != null) File.AppendAllText(CrashLog, DateTime.Now.ToString("HH:mm:ss") + " " + s + "\r\n", Encoding.UTF8); } catch { } }
+  static void OnThread(object s, System.Threading.ThreadExceptionEventArgs e) { Note(e.Exception.ToString()); }
+  static void OnDomain(object s, UnhandledExceptionEventArgs e) { Note("FATAL " + e.ExceptionObject); }
   static bool L(char c) { return char.IsLetter(c); }
   // один проход по строке: в каждом месте берётся самая длинная подходящая фраза
   public static string Tr(string s) {
@@ -1513,7 +1525,7 @@ namespace MOUi { public static class T {
     if (cur == null) cur = "";
     if (!last.TryGetValue(key, out l) || l != cur) { orig[key] = cur; o = cur; } else o = orig[key];
     string want = Uk ? Tr(o) : o;
-    last[key] = want; seen.Add(key);
+    last[key] = want; seen[key] = true;
     return want;
   }
   static Color Map(Color c) {
@@ -1558,15 +1570,21 @@ namespace MOUi { public static class T {
     seen.Clear();
     Walk(root);
     if (orig.Count > seen.Count + 500) {
-      var gone = new List<object>(); foreach (var k in orig.Keys) if (!seen.Contains(k)) gone.Add(k);
+      var gone = new List<object>(); foreach (var k in orig.Keys) if (!seen.ContainsKey(k)) gone.Add(k);
       foreach (var k in gone) { orig.Remove(k); last.Remove(k); }
     }
   }
 } }
 '@ -ErrorAction Stop
+            $script:UiDir = Split-Path -Parent $Dock
+            [MOUi.T]::Hook((Join-Path $script:UiDir 'мастерская-ошибки.txt'))
+            $script:UiHook = $true
+            # если прошлый запуск оборвался, перевод и цвета в этот раз не включаем — Мастерская важнее
+            $script:UiMark = Join-Path $script:UiDir 'мастерская-перевод.txt'
+            if (Test-Path $script:UiMark) { Remove-Item $script:UiMark -Force -ErrorAction SilentlyContinue; [MOUi.T]::Note('прошлый запуск оборвался — перевод выключен'); throw 'skip' }
+            [IO.File]::WriteAllText($script:UiMark, 'on')
             [MOUi.T]::Load((Join-Path $Root 'uk.txt'))
             [MOUi.T]::Skip = $script:LogBox
-            $script:UiDir = Split-Path -Parent $Dock
             $script:UiLang = ''; $script:UiTheme = ''
             function Read-UiPrefs {
                 $l = ''; $t = ''
@@ -1582,11 +1600,16 @@ namespace MOUi { public static class T {
             $uiTimer = New-Object Windows.Forms.Timer
             $uiTimer.Interval = 300
             $uiTimer.Add_Tick({
+                if ($script:UiIn) { return }
+                $script:UiIn = $true
                 try {
                     $script:UiTick++
                     if (($script:UiTick % 4) -eq 0) { Read-UiPrefs }
                     [MOUi.T]::Apply($form)
-                } catch {}
+                    # прошло 20 секунд без сбоев — значит, перевод работает
+                    if ($script:UiTick -eq 70) { Remove-Item $script:UiMark -Force -ErrorAction SilentlyContinue }
+                } catch { [MOUi.T]::Note('перевод: ' + $_) }
+                $script:UiIn = $false
             })
             $form.Add_Load({ try { [MOUi.T]::Apply($form) } catch {}; $uiTimer.Start() })
         } catch { $script:UiOn = $false }
@@ -1598,5 +1621,6 @@ namespace MOUi { public static class T {
 try {
     [void]$form.ShowDialog()
 } catch {
+    if ($script:UiHook) { [MOUi.T]::Note('ShowDialog: ' + $_) }
     [System.Windows.Forms.MessageBox]::Show((Tr "Ошибка мастера:") + "`r`n" + $_.Exception.Message + "`r`n`r`n" + (Tr "Журнал: ") + $LogFile, (Tr 'Мастер очистки')) | Out-Null
 }

@@ -53,6 +53,21 @@ func (h *Hub) masterCheck() {
 	}
 }
 
+// masterErr — что Мастерская записала о сбоях за последний запуск (последние строки).
+func (h *Hub) masterErr() string {
+	f := filepath.Join(h.dataDir, "мастерская-ошибки.txt")
+	st, err := os.Stat(f)
+	if err != nil || h.master.since.IsZero() || st.ModTime().Before(h.master.since) {
+		return ""
+	}
+	b, _ := os.ReadFile(f)
+	s := strings.TrimSpace(strings.TrimPrefix(string(b), "\ufeff"))
+	if len(s) > 1500 {
+		s = s[len(s)-1500:]
+	}
+	return strings.ToValidUTF8(s, "")
+}
+
 func (h *Hub) masterQuit() {
 	m := &h.master
 	m.mu.Lock()
@@ -71,7 +86,11 @@ func (h *Hub) masterRoutes(api func(string, func(http.ResponseWriter, *http.Requ
 			m.state = "off"
 		}
 		h.masterCheck()
-		hubJSON(w, map[string]string{"state": m.state})
+		res := map[string]string{"state": m.state}
+		if m.state == "off" {
+			res["err"] = h.masterErr()
+		}
+		hubJSON(w, res)
 	})
 	api("/api/master/start", func(w http.ResponseWriter, r *http.Request) {
 		m.mu.Lock()

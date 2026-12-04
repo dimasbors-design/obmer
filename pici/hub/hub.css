@@ -214,3 +214,14 @@ code { background: rgba(0,0,0,.35); padding: 1px 6px; border-radius: 4px; font-s
 .themes button { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #1b1b1b; cursor: pointer; padding: 0; }
 .themes button.on { outline: 3px solid #fff; outline-offset: 1px; }
 .themes [data-th=orange] { background: #f7941d; } .themes [data-th=blue] { background: #3d9df6; } .themes [data-th=green] { background: #5bbf47; }
+.errlog { max-width: 820px; max-height: 180px; overflow: auto; text-align: left; font-size: 11px; background: #0006; padding: 8px 10px; border-radius: 6px; white-space: pre-wrap; color: #ddd; margin: 0 auto 12px; }
+.mico { height: 1.1em; width: auto; vertical-align: -0.2em; }
+.help .hlead { color: #c9cdd3; max-width: 900px; margin: 0 0 12px; }
+.htoc { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+.hsec { line-height: 1.55; scroll-margin-top: 10px; }
+.hsec h4 { margin: 14px 0 6px; color: var(--or); font-size: 15px; }
+.hsec ul, .hsec ol { margin: 4px 0 8px; padding-left: 22px; }
+.hsec li { margin: 3px 0; }
+.hsec p { margin: 6px 0; }
+.htip { background: #0003; border-left: 4px solid var(--or); padding: 9px 12px; border-radius: 6px; margin: 10px 0; }
+.hsec .tbl td:first-child { white-space: nowrap; font-weight: 600; padding-right: 16px; }

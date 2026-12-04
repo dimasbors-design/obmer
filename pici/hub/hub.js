@@ -17,7 +17,7 @@ const TABS = [
   { id: 'net', short: 'Интернет', name: 'Интернет и браузер', ico: '🌐', ver: 'net',
     desc: ['Кто подключён к вашему Wi-Fi', 'Скорость интернета, проверка роутера', 'Сохранение вкладок и паролей браузера'],
     plan: ['Сеть: кто подключён к вашему Wi-Fi', 'Скорость интернета и проверка роутера', 'Сохранение открытых вкладок браузера', 'Сохранение паролей браузера в надёжное место'] },
-  { id: 'master', short: 'Мастерская', name: 'Мастерская очистки', ico: '🧰', ver: 'master',
+  { id: 'master', short: 'Мастерская', name: 'Мастерская очистки', ico: '<img src="master.png" class="mico" alt="">', ver: 'master',
     desc: ['Мастер по шагам чистит Windows', 'Мусор, кэши, обновления, корзина', 'Ремонт системных ошибок'] },
   { id: 'opt', short: 'Оптимизатор', name: 'Оптимизатор', ico: '⚙️', ver: 'opt',
     desc: ['Ускорение игр и настройки Windows', 'Автозагрузка: что отключить', 'Что занимает место на дисках'] },
@@ -31,6 +31,8 @@ const TABS = [
   { id: 'move', short: 'Переезд', name: 'Переезд и установка', ico: '📦', ver: 'move',
     desc: ['Перенос на новый ПК', 'Переустановка Windows без потерь', 'Установка программ одной кнопкой'],
     plan: ['Собрать всё нужное перед заменой ПК или переустановкой', 'Разложить программы, настройки и файлы на новом месте', 'Поставить или обновить нужные программы одной кнопкой'] },
+  { id: 'help', short: 'Справка', name: 'Справка', ico: '📖',
+    desc: ['Что умеет каждая вкладка', 'Советы и рекомендации', 'Частые вопросы'] },
 ];
 let INFO = {};
 let current = 'home';
@@ -73,6 +75,7 @@ function show(id) {
   if (id === 'net') { showView('page'); Net.render(); }
   if (id === 'health') { showView('page'); Health.render(); }
   if (id === 'move') { showView('page'); Move.render(); }
+  if (id === 'help') { showView('page'); Help.render(); }
 }
 
 // ---------- программы во вкладках (каждая в своей рамке, чтобы не перезагружалась) ----------
@@ -163,7 +166,7 @@ const Master = {
   hole(html) { $('#mbar').classList.add('hidden'); $('#mhole').innerHTML = `<div class="soonbox">${html}</div>`; },
   intro(extra) {
     this.docked = false;
-    this.hole(`<div style="font-size:70px">🧰</div><h2>Мастерская очистки</h2><div class="tver" style="margin:-6px 0 10px">${esc(this.ver())}</div>
+    this.hole(`<div style="font-size:70px"><img src="master.png" class="mico" alt=""></div><h2>Мастерская очистки</h2><div class="tver" style="margin:-6px 0 10px">${esc(this.ver())}</div>
       <p class="note">Мастер по шагам почистит и починит Windows: мусор, кэши, крупные файлы, автозагрузка, ремонт системных ошибок. Откроется прямо в этой вкладке.</p>
       ${extra || ''}<p><button class="btn or big" id="mGo">Открыть Мастерскую очистки</button></p>`);
     $('#mGo').onclick = () => this.start();
@@ -184,7 +187,7 @@ const Master = {
   },
   attach() {
     this.docked = true;
-    $('#mbar').innerHTML = `<span>🧰 Мастерская очистки</span><span class="note">${esc(this.ver())}</span><span class="sp" style="flex:1"></span><button class="btn small" id="mClose">Закрыть Мастерскую</button>`;
+    $('#mbar').innerHTML = `<span><img src="master.png" class="mico" alt=""> Мастерская очистки</span><span class="note">${esc(this.ver())}</span><span class="sp" style="flex:1"></span><button class="btn small" id="mClose">Закрыть Мастерскую</button>`;
     $('#mbar').classList.remove('hidden');
     $('#mhole').innerHTML = '<div class="soonbox"><p class="note">Мастерская открывается здесь…</p></div>';
     $('#mClose').onclick = () => api('/api/master/close', {}).catch(() => { });
@@ -195,7 +198,7 @@ const Master = {
       this.dock(true);
       if (++this.n % 4) return;
       const s = await api('/api/master/status').catch(() => ({ state: 'ready' }));
-      if (s.state === 'off') { clearInterval(show.poll); this.intro('<p>Мастерская закрыта.</p>'); }
+      if (s.state === 'off') { clearInterval(show.poll); this.intro(s.err ? `<p style="color:#ff8a80">Мастерская закрылась из-за ошибки. Пришлите, пожалуйста, скриншот этого текста:</p><pre class="errlog">${esc(s.err)}</pre>` : '<p>Мастерская закрыта.</p>'); }
     }, 500);
   },
   dock(on) {
