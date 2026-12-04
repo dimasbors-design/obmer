@@ -24,7 +24,7 @@ import (
 //go:embed hub
 var hubFS embed.FS
 
-const hubVersion = "1.1"
+const hubVersion = "1.2"
 const hubPort = 47800
 
 type Hub struct {
@@ -36,12 +36,15 @@ type Hub struct {
 	netScan  *NetScan
 	health   healthState
 	move     moveJob
+	master   masterState
 
 	optMu    sync.Mutex
 	optFile  string
 	optState string // off | starting | ready
 	optURL   string
 	optSince time.Time
+	optPid   int
+	optFails int
 }
 
 func hubDataDir() string {
@@ -150,6 +153,7 @@ func hubAlive(dataDir string) bool {
 func (h *Hub) exit() {
 	h.files.stop()
 	stopFoto()
+	h.masterQuit()
 	h.optMu.Lock()
 	u := h.optURL
 	h.optMu.Unlock()
@@ -260,18 +264,7 @@ func (h *Hub) routes() http.Handler {
 	})
 	api("/api/opt/start", h.hOptStart)
 	api("/api/opt/status", h.hOptStatus)
-	api("/api/master/start", func(w http.ResponseWriter, r *http.Request) {
-		vbs := filepath.Join(h.dir, "Мастерская очистки", "START.vbs")
-		if _, err := os.Stat(vbs); err != nil {
-			hubErr(w, "Не найдена папка «Мастерская очистки» рядом с программой.")
-			return
-		}
-		if err := shellRun("open", "wscript.exe", `"`+vbs+`"`, filepath.Dir(vbs), true); err != nil {
-			hubErr(w, err.Error())
-			return
-		}
-		hubJSON(w, "ok")
-	})
+	h.masterRoutes(api)
 	h.filesRoutes(api)
 	h.netRoutes(api)
 	h.healthRoutes(api)
@@ -311,20 +304,35 @@ func (h *Hub) hOptStatus(w http.ResponseWriter, r *http.Request) {
 	switch h.optState {
 	case "starting":
 		if b, err := os.ReadFile(h.optFile); err == nil {
-			u := strings.TrimSpace(strings.TrimPrefix(string(b), "\ufeff"))
-			if strings.HasPrefix(u, "http://127.0.0.1:") {
-				h.optURL = u
+			lines := strings.Fields(strings.TrimPrefix(string(b), "\ufeff"))
+			if len(lines) > 0 && strings.HasPrefix(lines[0], "http://127.0.0.1:") {
+				h.optURL = lines[0]
 				h.optState = "ready"
+				h.optPid, h.optFails = 0, 0
+				if len(lines) > 1 {
+					h.optPid, _ = strconv.Atoi(lines[1])
+				}
 			}
 		} else if time.Since(h.optSince) > 90*time.Second {
 			h.optState = "off"
 		}
 	case "ready":
-		// окно Оптимизатора закрыли кнопкой «Выход» или он упал
-		c := &http.Client{Timeout: 1500 * time.Millisecond}
-		if resp, err := c.Get(h.optURL + "status"); err == nil {
-			resp.Body.Close()
+		// Оптимизатор закрылся или упал. Во время проверки дисков он может долго не отвечать,
+		// поэтому смотрим, жив ли сам процесс, а не ответ на запрос.
+		dead := false
+		if h.optPid > 0 {
+			dead = !processAlive(h.optPid)
 		} else {
+			c := &http.Client{Timeout: 4 * time.Second}
+			if resp, err := c.Get(h.optURL + "status"); err == nil {
+				resp.Body.Close()
+				h.optFails = 0
+			} else {
+				h.optFails++
+				dead = h.optFails >= 5
+			}
+		}
+		if dead {
 			h.optState = "off"
 			h.optURL = ""
 		}

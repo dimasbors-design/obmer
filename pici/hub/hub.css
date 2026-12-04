@@ -195,3 +195,11 @@ code { background: rgba(0,0,0,.35); padding: 1px 6px; border-radius: 4px; font-s
 .extra { margin-top: 10px; padding: 10px 14px; background: #2b2a24; border-left: 3px solid var(--or); border-radius: 6px; }
 .newer { color: var(--or2); font-weight: 700; }
 .tbl .btn.small { white-space: nowrap; }
+
+.hver { display: inline-block; margin-left: 10px; padding: 1px 8px; background: #1b1b1b; color: var(--or); border-radius: 4px; font-size: 11px; letter-spacing: .5px; vertical-align: 1px; }
+#v-master { display: flex; flex-direction: column; overflow: hidden; }
+#v-master.hidden { display: none; }
+.mbar { flex: none; display: flex; align-items: center; gap: 12px; padding: 7px 18px; background: #1d2024; border-bottom: 1px solid #111; font-weight: 700; }
+.mbar .note { font-weight: 400; }
+.mhole { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; text-align: center; overflow: auto; }
+.mhole .soonbox { margin: auto; }

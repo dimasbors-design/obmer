@@ -8,7 +8,7 @@
 param([string]$Embed = '', [int]$HubPid = 0)  # запуск из комплекса «Чистка PiCi»: адрес пишется в файл, окно не открывается
 $ErrorActionPreference = 'SilentlyContinue'
 $ProgressPreference = 'SilentlyContinue'
-$VER = '0.7'
+$VER = '0.7.1'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 if (-not $here) { $here = (Get-Location).Path }
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -1344,7 +1344,7 @@ Write-Host ''
 $ST.procs = @(Get-Process | Select-Object -ExpandProperty ProcessName -Unique | Where-Object { $_ -notmatch '^(Idle|System|Registry|smss|csrss|wininit|services|lsass|svchost|fontdrvhost|dwm|conhost|Memory Compression|winlogon)$' } | Select-Object -First 80)
 if ($Embed) {
   $script:appMode = $false
-  [IO.File]::WriteAllText($Embed, $BASE)
+  [IO.File]::WriteAllText($Embed, "$BASE`r`n$PID")
 } else {
   $script:appMode = Open-AppWindow $BASE
   if (-not $script:appMode) { Open-Url $BASE }

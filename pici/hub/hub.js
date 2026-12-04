@@ -56,9 +56,10 @@ document.addEventListener('click', e => {
 $('#brand').onclick = () => show('home');
 
 function showView(id) {
-  for (const v of ['home', 'frame', 'page']) $('#v-' + v).classList.toggle('hidden', v !== id);
+  for (const v of ['home', 'frame', 'page', 'master']) $('#v-' + v).classList.toggle('hidden', v !== id);
 }
 function show(id) {
+  if (current === 'master' && id !== 'master' && Master.docked) Master.dock(false);
   current = id;
   renderTabs();
   clearInterval(show.poll);
@@ -67,7 +68,7 @@ function show(id) {
   if (t.soon) { showView('page'); renderSoon(t); return; }
   if (id === 'foto') return showFoto();
   if (id === 'opt') return showOpt();
-  if (id === 'master') { showView('page'); renderMaster(); return; }
+  if (id === 'master') { showView('master'); Master.show(); return; }
   if (id === 'files') { showView('page'); Files.render(); show.poll = setInterval(() => { if (current === 'files') Files.refresh(); }, 2500); }
   if (id === 'net') { showView('page'); Net.render(); }
   if (id === 'health') { showView('page'); Health.render(); }
@@ -147,12 +148,62 @@ function renderSoon(t) {
   $('#page').innerHTML = `<div class="soonbox"><div style="font-size:70px">${t.ico}</div><h2>${esc(t.name)}</h2>
     <p class="note">Эта вкладка пока пустая. Что здесь будет:</p><ul>${t.plan.map(p => `<li>${esc(p)}</li>`).join('')}</ul></div>`;
 }
-function renderMaster() {
-  $('#page').innerHTML = `<div class="soonbox"><div style="font-size:70px">🧰</div><h2>Мастерская очистки</h2>
-    <p class="note">Мастер по шагам почистит и починит Windows. Пока она открывается своим окном, скоро будет прямо здесь.</p>
-    <p><button class="btn or big" id="mGo">Открыть Мастерскую очистки</button></p></div>`;
-  $('#mGo').onclick = async () => { try { await api('/api/master/start', {}); toast('Мастерская очистки запускается. Если Windows спросит разрешение — нажмите «Да».'); } catch (e) { toast(e.message); } };
-}
+// ---------- Мастерская очистки: окно программы встраивается прямо в эту вкладку ----------
+const Master = {
+  docked: false, n: 0,
+  ver() { return INFO.master ? 'версия ' + INFO.master : ''; },
+  async show() {
+    clearInterval(show.poll);
+    const s = await api('/api/master/status').catch(() => ({ state: 'off' }));
+    if (current !== 'master') return;
+    if (s.state === 'ready') this.attach();
+    else if (s.state === 'starting') this.waiting();
+    else this.intro();
+  },
+  hole(html) { $('#mbar').classList.add('hidden'); $('#mhole').innerHTML = `<div class="soonbox">${html}</div>`; },
+  intro(extra) {
+    this.docked = false;
+    this.hole(`<div style="font-size:70px">🧰</div><h2>Мастерская очистки</h2><div class="tver" style="margin:-6px 0 10px">${esc(this.ver())}</div>
+      <p class="note">Мастер по шагам почистит и починит Windows: мусор, кэши, крупные файлы, автозагрузка, ремонт системных ошибок. Откроется прямо в этой вкладке.</p>
+      ${extra || ''}<p><button class="btn or big" id="mGo">Открыть Мастерскую очистки</button></p>`);
+    $('#mGo').onclick = () => this.start();
+  },
+  async start() {
+    try { await api('/api/master/start', {}); this.waiting(); }
+    catch (e) { this.intro(`<p style="color:#ff8a80">${esc(e.message)}</p>`); }
+  },
+  waiting() {
+    this.hole(`<h2>Запускаю Мастерскую…</h2><p class="note">Если Windows спрашивает «Разрешить этому приложению вносить изменения?» — нажмите «Да».</p>`);
+    clearInterval(show.poll);
+    show.poll = setInterval(async () => {
+      if (current !== 'master') return;
+      const s = await api('/api/master/status').catch(() => ({ state: 'off' }));
+      if (s.state === 'ready') this.attach();
+      else if (s.state === 'off') { clearInterval(show.poll); this.intro('<p style="color:#ff8a80">Мастерская не запустилась. Возможно, в окне Windows нажали «Нет».</p>'); }
+    }, 1000);
+  },
+  attach() {
+    this.docked = true;
+    $('#mbar').innerHTML = `<span>🧰 Мастерская очистки</span><span class="note">${esc(this.ver())}</span><span class="sp" style="flex:1"></span><button class="btn small" id="mClose">Закрыть Мастерскую</button>`;
+    $('#mbar').classList.remove('hidden');
+    $('#mhole').innerHTML = '<div class="soonbox"><p class="note">Мастерская открывается здесь…</p></div>';
+    $('#mClose').onclick = () => api('/api/master/close', {}).catch(() => { });
+    clearInterval(show.poll);
+    this.dock(true);
+    show.poll = setInterval(async () => {
+      if (current !== 'master') return;
+      this.dock(true);
+      if (++this.n % 4) return;
+      const s = await api('/api/master/status').catch(() => ({ state: 'ready' }));
+      if (s.state === 'off') { clearInterval(show.poll); this.intro('<p>Мастерская закрыта.</p>'); }
+    }, 500);
+  },
+  dock(on) {
+    const r = $('#mhole').getBoundingClientRect();
+    return api('/api/master/dock', { show: on, x: r.left, y: r.top, w: r.width, h: r.height }).catch(() => { });
+  },
+};
+window.addEventListener('resize', () => { if (current === 'master' && Master.docked) Master.dock(true); });
 
 // ---------- Мои файлы ----------
 const Files = {
@@ -261,6 +312,7 @@ document.addEventListener('click', e => {
 (async () => {
   renderTabs(); renderTiles();
   try { INFO = await api('/api/info'); } catch (e) { }
+  if (INFO.hub) $('#hver').textContent = 'версия ' + INFO.hub;
   renderTabs(); renderTiles();
   setInterval(() => api('/api/ping', {}).catch(() => { }), 5000);
   api('/api/ping', {}).catch(() => { });
