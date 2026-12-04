@@ -175,7 +175,7 @@ func browseFolder(title string) string {
 
 func messageBox(text string) {
 	t, _ := syscall.UTF16PtrFromString(text)
-	c, _ := syscall.UTF16PtrFromString("ФОТО-укладчик")
+	c, _ := syscall.UTF16PtrFromString("Чистка PiCi — ФОТО-укладчик")
 	pMessageBoxW.Call(0, uintptr(unsafe.Pointer(t)), uintptr(unsafe.Pointer(c)), 0x10)
 }
 
@@ -230,7 +230,7 @@ func defaultDataDir() string {
 	if base == "" {
 		base, _ = os.UserCacheDir()
 	}
-	return filepath.Join(base, "ФОТО-укладчик")
+	return filepath.Join(base, "Чистка PiCi — ФОТО-укладчик")
 }
 
 var _ = strings.ToLower
