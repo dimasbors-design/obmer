@@ -125,7 +125,7 @@ function optWaiting() {
 }
 function openOpt(url) {
   const f = frameFor('opt');
-  if (f.src !== url) f.src = url;
+  if (f.getAttribute('src') !== url) { f.onload = () => frameReady(f); f.src = url; }
   f.dataset.ready = '1';
   frameMsg('');
   f.classList.remove('hidden');
@@ -200,7 +200,7 @@ const Master = {
   },
   dock(on) {
     const r = $('#mhole').getBoundingClientRect();
-    return api('/api/master/dock', { show: on, x: r.left, y: r.top, w: r.width, h: r.height, vw: document.documentElement.clientWidth }).catch(() => { });
+    return api('/api/master/dock', { show: on, x: r.left, y: r.top, w: r.width, h: r.height, vw: document.documentElement.clientWidth, vh: document.documentElement.clientHeight }).catch(() => { });
   },
 };
 window.addEventListener('resize', () => { if (current === 'master' && Master.docked) Master.dock(true); });
@@ -322,13 +322,21 @@ document.addEventListener('click', e => {
   api('/api/ping', {}).catch(() => { });
 })();
 
+// окно программы загрузилось во вкладке: язык и тема как у комплекса
+function frameReady(f) {
+  try { I18N.attach(f.contentDocument); } catch (e) { }
+  setTheme(THEME);
+}
 // цветовая тема: оранжевая / синяя / зелёная (передаётся и во вкладку «Фото»)
 let THEME = 'orange';
 function setTheme(t) {
   THEME = t;
   if (t === 'orange') document.documentElement.removeAttribute('data-theme'); else document.documentElement.dataset.theme = t;
   document.querySelectorAll('#themes button').forEach(b => b.classList.toggle('on', b.dataset.th === t));
-  document.querySelectorAll('#v-frame iframe').forEach(f => { try { f.contentWindow.postMessage({ theme: t }, '*'); } catch (e) { } });
+  document.querySelectorAll('#v-frame iframe').forEach(f => {
+    try { f.contentWindow.postMessage({ theme: t }, '*'); } catch (e) { }
+    try { const d = f.contentDocument; if (d) { if (t === 'orange') d.documentElement.removeAttribute('data-theme'); else d.documentElement.dataset.theme = t; } } catch (e) { }
+  });
 }
 $('#themes').addEventListener('click', e => {
   const b = e.target.closest('[data-th]'); if (!b) return;

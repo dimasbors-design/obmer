@@ -11,6 +11,8 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httputil"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -24,7 +26,7 @@ import (
 //go:embed hub
 var hubFS embed.FS
 
-const hubVersion = "1.5"
+const hubVersion = "1.6"
 const hubPort = 47800
 
 type Hub struct {
@@ -282,6 +284,28 @@ func (h *Hub) routes() http.Handler {
 		hubJSON(w, "ok")
 		go func() { time.Sleep(400 * time.Millisecond); h.exit() }()
 	})
+	// Оптимизатор показывается через комплекс (тот же адрес), чтобы работали язык и цветовая тема
+	mux.HandleFunc("/optp/", func(w http.ResponseWriter, r *http.Request) {
+		h.optMu.Lock()
+		base := h.optURL
+		h.optMu.Unlock()
+		u, err := url.Parse(base)
+		if base == "" || err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		target := &url.URL{Scheme: u.Scheme, Host: u.Host}
+		p := httputil.NewSingleHostReverseProxy(target)
+		d := p.Director
+		p.Director = func(q *http.Request) {
+			d(q)
+			q.URL.Path = strings.TrimPrefix(q.URL.Path, "/optp")
+			q.URL.RawPath = ""
+			q.Host = u.Host
+		}
+		p.ErrorHandler = func(w http.ResponseWriter, r *http.Request, e error) { http.Error(w, "Оптимизатор не отвечает", 502) }
+		p.ServeHTTP(w, r)
+	})
 	api("/api/opt/start", h.hOptStart)
 	api("/api/opt/status", h.hOptStatus)
 	h.masterRoutes(api)
@@ -357,5 +381,9 @@ func (h *Hub) hOptStatus(w http.ResponseWriter, r *http.Request) {
 			h.optURL = ""
 		}
 	}
-	hubJSON(w, map[string]string{"state": h.optState, "url": h.optURL})
+	pu := ""
+	if u, err := url.Parse(h.optURL); err == nil && h.optURL != "" {
+		pu = "/optp" + u.Path
+	}
+	hubJSON(w, map[string]string{"state": h.optState, "url": pu})
 }

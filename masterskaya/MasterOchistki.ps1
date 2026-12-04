@@ -4,7 +4,7 @@
 
 param([string]$Dock = '', [string]$Ready = '', [int]$HubPid = 0)  # -Dock: встроить окно во вкладку комплекса «Чистка PiCi»
 $ErrorActionPreference = 'Continue'
-$AppVersion = '1.8'
+$AppVersion = '1.9'
 
 # ---------- Права администратора ----------
 $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
@@ -92,10 +92,13 @@ function Set-Busy([bool]$on) {
     Pump
 }
 
+# Перевод на украинский (во вкладке комплекса): класс MOUi подключается ниже, в режиме -Dock
+$script:UiOn = $false
+function Tr([string]$s) { if ($script:UiOn) { return [MOUi.T]::Tr($s) }; return $s }
 function Ask([string]$text, [string]$title = 'Мастер очистки') {
-    return ([System.Windows.Forms.MessageBox]::Show($text, $title, 'YesNo', 'Question') -eq 'Yes')
+    return ([System.Windows.Forms.MessageBox]::Show((Tr $text), (Tr $title), 'YesNo', 'Question') -eq 'Yes')
 }
-function Say([string]$text) { [System.Windows.Forms.MessageBox]::Show($text, 'Мастер очистки') | Out-Null }
+function Say([string]$text) { [System.Windows.Forms.MessageBox]::Show((Tr $text), (Tr 'Мастер очистки')) | Out-Null }
 
 function Get-FreeBytes {
     try { return [double](Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='$SysDrive'").FreeSpace } catch { return 0 }
@@ -1407,6 +1410,7 @@ namespace MODock { public static class W {
   [StructLayout(LayoutKind.Sequential)] struct RC { public int L; public int T; public int R; public int B; }
   [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h, out RC r);
   public static int ClientWidth(IntPtr h) { RC r; GetClientRect(h, out r); return r.R - r.L; }
+  public static int ClientHeight(IntPtr h) { RC r; GetClientRect(h, out r); return r.B - r.T; }
   public static double Scale(IntPtr h) { try { uint d = GetDpiForWindow(h); return d > 0 ? d / 96.0 : 1.0; } catch { return 1.0; } }
 } }
 '@ -ErrorAction Stop
@@ -1441,7 +1445,10 @@ namespace MODock { public static class W {
                     if ($a.Count -ge 7 -and [double]$a[6] -gt 0) { $f = [MODock.W]::ClientWidth($hub) / [double]$a[6] }
                     if ($f -le 0.3 -or $f -gt 5) { $f = [MODock.W]::Scale($form.Handle) }
                     $o = [MODock.W]::Origin($hub)
-                    $x = $o[0] + [int]([double]$a[2] * $f); $y = $o[1] + [int]([double]$a[3] * $f)
+                    # у Chrome/Edge заголовок окна нарисован внутри «клиентской» области — сдвигаем на его высоту
+                    $dy = 0
+                    if ($a.Count -ge 8 -and [double]$a[7] -gt 0) { $dy = [MODock.W]::ClientHeight($hub) - [double]$a[7] * $f; if ($dy -lt 0 -or $dy -gt 120 * $f) { $dy = 0 } }
+                    $x = $o[0] + [int]([double]$a[2] * $f); $y = $o[1] + [int]$dy + [int]([double]$a[3] * $f)
                     $w = [int]([double]$a[4] * $f); $h = [int]([double]$a[5] * $f)
                     $key = "$x $y $w $h"
                     if ($key -ne $script:DockLast -or -not $script:DockShown) {
@@ -1452,11 +1459,144 @@ namespace MODock { public static class W {
             } catch {}
         })
         $form.Add_Load({ try { [IO.File]::WriteAllText($Ready, [string]$PID) } catch {}; $dockTimer.Start() })
+
+        # Язык и цвет — как у комплекса: файлы lang.txt и theme.txt рядом с файлом места
+        try {
+            Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition @'
+using System; using System.Collections.Generic; using System.Drawing; using System.IO; using System.Text; using System.Windows.Forms;
+namespace MOUi { public static class T {
+  static Dictionary<char, List<KeyValuePair<string, string>>> idx = new Dictionary<char, List<KeyValuePair<string, string>>>();
+  static Dictionary<string, string> cache = new Dictionary<string, string>();
+  static Dictionary<object, string> orig = new Dictionary<object, string>(), last = new Dictionary<object, string>();
+  static HashSet<object> seen = new HashSet<object>();
+  public static bool Uk = false;
+  public static int Theme = 0;
+  public static Control Skip;
+  static readonly Color[][] Acc = {
+    new Color[] { Color.FromArgb(245, 154, 31), Color.FromArgb(255, 180, 58) },
+    new Color[] { Color.FromArgb(61, 157, 246), Color.FromArgb(108, 184, 255) },
+    new Color[] { Color.FromArgb(91, 191, 71), Color.FromArgb(127, 211, 108) } };
+  public static void Load(string path) {
+    foreach (string line in File.ReadAllLines(path, Encoding.UTF8)) {
+      int t = line.IndexOf('\t'); if (t <= 0) continue;
+      string k = line.Substring(0, t), v = line.Substring(t + 1);
+      List<KeyValuePair<string, string>> l;
+      if (!idx.TryGetValue(k[0], out l)) { l = new List<KeyValuePair<string, string>>(); idx[k[0]] = l; }
+      l.Add(new KeyValuePair<string, string>(k, v));
+    }
+    foreach (var l in idx.Values) l.Sort((a, b) => b.Key.Length - a.Key.Length);
+  }
+  static bool L(char c) { return char.IsLetter(c); }
+  // один проход по строке: в каждом месте берётся самая длинная подходящая фраза
+  public static string Tr(string s) {
+    if (!Uk || string.IsNullOrEmpty(s)) return s;
+    string r; if (cache.TryGetValue(s, out r)) return r;
+    var sb = new StringBuilder(s.Length + 16); int i = 0; bool any = false;
+    while (i < s.Length) {
+      List<KeyValuePair<string, string>> l; bool hit = false;
+      if (idx.TryGetValue(s[i], out l) && !(i > 0 && L(s[i]) && L(s[i - 1]))) {
+        foreach (var kv in l) {
+          string k = kv.Key; int e = i + k.Length;
+          if (e > s.Length || string.CompareOrdinal(s, i, k, 0, k.Length) != 0) continue;
+          if (e < s.Length && L(k[k.Length - 1]) && L(s[e])) continue;
+          sb.Append(kv.Value); i = e; hit = true; any = true; break;
+        }
+      }
+      if (!hit) { sb.Append(s[i]); i++; }
+    }
+    r = any ? sb.ToString() : s;
+    if (cache.Count < 20000) cache[s] = r;
+    return r;
+  }
+  static string Fix(object key, string cur) {
+    string l, o;
+    if (cur == null) cur = "";
+    if (!last.TryGetValue(key, out l) || l != cur) { orig[key] = cur; o = cur; } else o = orig[key];
+    string want = Uk ? Tr(o) : o;
+    last[key] = want; seen.Add(key);
+    return want;
+  }
+  static Color Map(Color c) {
+    int a = c.ToArgb();
+    for (int k = 0; k < Acc.Length; k++) for (int j = 0; j < 2; j++)
+      if (k != Theme && Acc[k][j].ToArgb() == a) return Acc[Theme][j];
+    return c;
+  }
+  static void Paint(Control c) {
+    Color b = Map(c.BackColor); if (b != c.BackColor) c.BackColor = b;
+    Color f = Map(c.ForeColor); if (f != c.ForeColor) c.ForeColor = f;
+    var bt = c as ButtonBase;
+    if (bt != null && bt.FlatStyle == FlatStyle.Flat) {
+      Color h = Map(bt.FlatAppearance.MouseOverBackColor); if (h != bt.FlatAppearance.MouseOverBackColor) bt.FlatAppearance.MouseOverBackColor = h;
+      Color d = Map(bt.FlatAppearance.BorderColor); if (d != bt.FlatAppearance.BorderColor) bt.FlatAppearance.BorderColor = d;
+    }
+  }
+  static void Walk(Control c) {
+    if (c == Skip) return;
+    Paint(c);
+    var tb = c as TextBoxBase;
+    var lv = c as ListView;
+    var cb = c as ComboBox;
+    if (lv != null) {
+      foreach (ColumnHeader h in lv.Columns) { string w = Fix(h, h.Text); if (w != h.Text) h.Text = w; }
+      foreach (ListViewItem it in lv.Items)
+        foreach (ListViewItem.ListViewSubItem si in it.SubItems) { string w = Fix(si, si.Text); if (w != si.Text) si.Text = w; }
+    } else if (cb != null) {
+      int sel = cb.SelectedIndex;
+      for (int i = 0; i < cb.Items.Count; i++) {
+        var key = new KeyValuePair<ComboBox, int>(cb, i);
+        string cur = cb.Items[i] as string; if (cur == null) continue;
+        string w = Fix(key, cur); if (w != cur) cb.Items[i] = w;
+      }
+      if (cb.SelectedIndex != sel) cb.SelectedIndex = sel;
+    } else if (!(c is UpDownBase) && (tb == null || tb.ReadOnly)) {
+      string w = Fix(c, c.Text); if (w != c.Text) c.Text = w;
+    }
+    foreach (Control ch in c.Controls) Walk(ch);
+  }
+  public static void Apply(Control root) {
+    seen.Clear();
+    Walk(root);
+    if (orig.Count > seen.Count + 500) {
+      var gone = new List<object>(); foreach (var k in orig.Keys) if (!seen.Contains(k)) gone.Add(k);
+      foreach (var k in gone) { orig.Remove(k); last.Remove(k); }
+    }
+  }
+} }
+'@ -ErrorAction Stop
+            [MOUi.T]::Load((Join-Path $Root 'uk.txt'))
+            [MOUi.T]::Skip = $script:LogBox
+            $script:UiDir = Split-Path -Parent $Dock
+            $script:UiLang = ''; $script:UiTheme = ''
+            function Read-UiPrefs {
+                $l = ''; $t = ''
+                try { $l = ([IO.File]::ReadAllText((Join-Path $script:UiDir 'lang.txt'))).Trim() } catch {}
+                try { $t = ([IO.File]::ReadAllText((Join-Path $script:UiDir 'theme.txt'))).Trim() } catch {}
+                $script:UiLang = $l; $script:UiTheme = $t
+                [MOUi.T]::Uk = ($l -eq 'uk')
+                [MOUi.T]::Theme = $(if ($t -eq 'blue') { 1 } elseif ($t -eq 'green') { 2 } else { 0 })
+            }
+            Read-UiPrefs
+            $script:UiOn = $true
+            $script:UiTick = 0
+            $uiTimer = New-Object Windows.Forms.Timer
+            $uiTimer.Interval = 300
+            $uiTimer.Add_Tick({
+                try {
+                    $script:UiTick++
+                    if (($script:UiTick % 4) -eq 0) { Read-UiPrefs }
+                    [MOUi.T]::Apply($form)
+                } catch {}
+            })
+            $form.Add_Load({ try { [MOUi.T]::Apply($form) } catch {}; $uiTimer.Start() })
+        } catch { $script:UiOn = $false }
+        # во вкладке своя шапка не нужна — сверху уже шапка комплекса
+        $head.Visible = $false
     } catch { $Dock = '' }
 }
 
 try {
     [void]$form.ShowDialog()
 } catch {
-    [System.Windows.Forms.MessageBox]::Show("Ошибка мастера:`r`n" + $_.Exception.Message + "`r`n`r`nЖурнал: $LogFile", 'Мастер очистки') | Out-Null
+    [System.Windows.Forms.MessageBox]::Show((Tr "Ошибка мастера:") + "`r`n" + $_.Exception.Message + "`r`n`r`n" + (Tr "Журнал: ") + $LogFile, (Tr 'Мастер очистки')) | Out-Null
 }
