@@ -70,6 +70,14 @@ async function loadState() {
   $('#addFileDate').checked = st.settings.fileDate !== false;
   $$('.renMode').forEach(x => x.value = st.settings.rename || 'date');
   $$('.renAll').forEach(x => x.checked = !!st.settings.renAll);
+  $('#syncA').value = st.settings.syncA || st.settings.archive || '';
+  $('#syncB').value = st.settings.syncB || '';
+  if (st.settings.syncDays) { $('#syncDays').value = st.settings.syncDays; $('#syncAt').value = st.settings.syncAt || '20:00'; }
+  showSched(st.settings);
+  if (st.sync) {
+    $('#syncStatus').textContent = `Последняя сверка${st.sync.auto ? ' (по расписанию)' : ''}: ${st.sync.time} — ${st.sync.message}`;
+    if (st.sync.auto && !st.sync.ok) toast('Сверка архивов по расписанию ' + st.sync.time + ': ' + st.sync.message, true);
+  }
   renderFolders();
   if (st.dupes) showDupesSummary(st.dupes);
   if (st.job && st.job.running) watchJob();
@@ -340,7 +348,7 @@ document.addEventListener('keydown', e => {
 });
 
 // ---------- 2 и 3. план ----------
-const stName = { move: 'переедет', rename: 'новое имя', new: 'новое', nodate: 'без даты', placed: 'уже на месте', same: 'такой же уже есть', exists: 'уже в архиве', srcdup: 'повтор в источнике', error: 'ошибка' };
+const stName = { scopy: 'дописать', smove: 'переложить', sdel: 'в корзину', move: 'переедет', rename: 'новое имя', new: 'новое', nodate: 'без даты', placed: 'уже на месте', same: 'такой же уже есть', exists: 'уже в архиве', srcdup: 'повтор в источнике', error: 'ошибка' };
 let planFilter = '', planOffset = 0;
 
 $('#sortPlan').onclick = () => {
@@ -361,21 +369,21 @@ async function undo(kind, text) {
 async function showPlan(kind) {
   const st = await api('/api/state');
   const p = st.plan; if (!p) return;
-  const box = kind === 'sort' ? $('#sortResult') : $('#addResult');
-  $('#sortResult').classList.toggle('hidden', kind !== 'sort');
-  $('#addResult').classList.toggle('hidden', kind !== 'add');
+  const box = { sort: $('#sortResult'), add: $('#addResult'), sync: $('#syncResult') }[kind];
+  for (const k of ['sort', 'add', 'sync']) $('#' + k + 'Result').classList.toggle('hidden', k !== kind);
   const c = p.counts;
-  const chips = kind === 'sort'
+  const chips = kind === 'sync' ? [['scopy', 'Дописать в копию'], ['smove', 'Переложить в копии'], ['sdel', 'Убрать из копии (в корзину)'], ['error', 'Ошибки']] : kind === 'sort'
     ? [['move', 'Переедут'], ['rename', 'Только новое имя'], ['nodate', 'В «Без даты»'], ['placed', p.move ? 'Уже на месте (не трогаем)' : 'Уже разложены (копия как есть)'], ['same', 'Такой же уже есть'], ['error', 'Ошибки']]
     : [['new', 'Новые'], ['nodate', 'Новые без даты'], ['exists', 'Уже в архиве'], ['srcdup', 'Повторы внутри источника'], ['error', 'Ошибки']];
   const kinds = ['фото', 'видео', 'HEIC', 'RAW'].map(k => c['k:' + k] ? `${k}: ${fmtN(c['k:' + k])}` : '').filter(Boolean).join(', ');
-  const todo = kind === 'sort' ? (c.move || 0) + (c.nodate || 0) + (c.rename || 0) + (p.move ? 0 : (c.placed || 0)) : (c.new || 0) + (c.nodate || 0);
+  const todo = kind === 'sync' ? (c.scopy || 0) + (c.smove || 0) + (c.sdel || 0) : kind === 'sort' ? (c.move || 0) + (c.nodate || 0) + (c.rename || 0) + (p.move ? 0 : (c.placed || 0)) : (c.new || 0) + (c.nodate || 0);
   box.innerHTML = `<div class="chips">${chips.filter(([k]) => c[k] || k === chips[0][0]).map(([k, t]) => `<button class="chip c-${k}" data-st="${k}"><b>${fmtN(c[k])}</b>${t}</button>`).join('')}
       <button class="chip active" data-st=""><b>${fmtN(Object.keys(stName).reduce((s, k) => s + (c[k] || 0), 0))}</b>Все</button></div>
+    ${kind === 'sync' ? `<div class="muted">Совпадает: ${fmtN(c.same)}</div>` : ''}${p.danger ? '<div class="hint" style="border-color:#dc2626;color:#991b1b"><b>Внимание:</b> из копии уйдёт в корзину много файлов. Проверьте, что главный архив выбран правильно и полностью доступен.</div>' : ''}
     <div class="muted">${kinds}${c.filedate ? ` · по дате файла (ненадёжно): ${fmtN(c.filedate)}` : ''}${c.newfolder ? ` · новых папок событий: ${fmtN(c.newfolder)}` : ''}${c.renamed ? ` · получат новое имя: ${fmtN(c.renamed)}` : ''}</div>
-    ${todo ? `<div class="applyRow"><span>${kind === 'sort' ? (p.move ? 'Будет перемещено или переименовано' : 'Будет скопировано') : 'Будет скопировано в архив'}: <b>${fmtN(todo)}</b> файлов (${fmtB(p.bytes)}).</span>
+    ${todo ? `<div class="applyRow"><span>${kind === 'sync' ? 'Изменений в копии' : kind === 'sort' ? (p.move ? 'Будет перемещено или переименовано' : 'Будет скопировано') : 'Будет скопировано в архив'}: <b>${fmtN(todo)}</b> файлов (${fmtB(p.bytes)}).</span>
       <button class="btn primary" id="applyBtn">Выполнить</button></div>` : `<div class="hint">Делать ничего не нужно — всё уже на месте.${kind === 'sort' && p.move ? ' Если нужна копия в другую папку — отметьте «Скопировать в другую папку».' : ''}</div>`}
-    <table class="plan"><thead><tr><th>Состояние</th><th>Файл (было)</th><th>${kind === 'sort' ? 'Станет' : 'Куда / где уже есть'}</th><th>Дата</th><th>Откуда дата</th><th>Примечание</th></tr></thead><tbody></tbody></table>
+    <table class="plan"><thead><tr><th>Состояние</th><th>Файл (было)</th><th>${kind === 'sort' ? 'Станет' : kind === 'sync' ? 'Куда в копии' : 'Куда / где уже есть'}</th><th>Дата</th><th>Откуда дата</th><th>Примечание</th></tr></thead><tbody></tbody></table>
     <div class="center"><button class="btn hidden" id="planMore">Показать ещё</button></div>`;
   planFilter = ''; planOffset = 0;
   $$('.chip', box).forEach(ch => ch.onclick = () => { $$('.chip', box).forEach(x => x.classList.toggle('active', x === ch)); planFilter = ch.dataset.st; planOffset = 0; $('tbody', box).innerHTML = ''; loadRows(box); });
@@ -390,7 +398,7 @@ async function loadRows(box) {
   if (!r) return;
   const rel = (root, p) => p && root && p.toLowerCase().startsWith(root.toLowerCase()) ? p.slice(root.length).replace(/^[\\/]/, '') : p;
   const html = r.rows.map(x => `<tr><td class="st"><span class="stx ${x.status}">${stName[x.status] || x.status}</span></td>
-    <td title="${esc(x.from)}">${esc(rel(r.root, x.from))}</td><td title="${esc(x.to)}">${esc(rel(r.dest || r.root, x.to) || '—')}</td>
+    <td title="${esc(x.from)}">${esc(rel(r.root, x.from) !== x.from ? rel(r.root, x.from) : (r.dest && x.from.toLowerCase().startsWith(r.dest.toLowerCase()) ? 'копия: ' + rel(r.dest, x.from) : x.from))}</td><td title="${esc(x.to)}">${esc(rel(r.dest || r.root, x.to) || '—')}</td>
     <td class="st">${esc(x.date)}</td><td class="st">${esc(x.dsrc)}</td><td>${esc(x.note)}</td></tr>`).join('');
   $('tbody', box).insertAdjacentHTML('beforeend', html);
   planOffset += r.rows.length;
@@ -400,16 +408,40 @@ async function loadRows(box) {
 }
 
 async function applyPlan(kind, p, todo) {
-  const what = kind === 'sort' ? (p.move ? `переместить ${fmtN(todo)} файлов внутри архива` : `скопировать ${fmtN(todo)} файлов в «${esc(p.dest)}»`) : `скопировать ${fmtN(todo)} новых файлов в архив`;
+  const what = kind === 'sync' ? `привести копию к главному: дописать ${fmtN(p.counts.scopy)}, переложить ${fmtN(p.counts.smove)}, убрать в корзину ${fmtN(p.counts.sdel)}` : kind === 'sort' ? (p.move ? `переместить ${fmtN(todo)} файлов внутри архива` : `скопировать ${fmtN(todo)} файлов в «${esc(p.dest)}»`) : `скопировать ${fmtN(todo)} новых файлов в архив`;
   const ok = await modal(`<h3>Выполнить?</h3><p>Программа собирается ${what}. Файлы .xmp переедут вместе с фото. Всё записывается в журнал,
-     последнюю операцию можно отменить кнопкой «${kind === 'sort' ? 'Отменить последнюю раскладку' : 'Убрать последнее добавленное'}».</p>`,
+     ${kind === 'sync' ? 'Удалённое из копии можно вернуть из корзины.' : `последнюю операцию можно отменить кнопкой «${kind === 'sort' ? 'Отменить последнюю раскладку' : 'Убрать последнее добавленное'}».`}</p>`,
     [{ text: 'Отмена', value: false }, { text: 'Выполнить', cls: 'primary', value: true }]);
   if (!ok) return;
   startJob('/api/plan/apply', {}, j => {
-    (kind === 'sort' ? $('#sortResult') : $('#addResult')).innerHTML = `<div class="hint">${esc(j.message || j.err)}</div>`;
+    $('#' + kind + 'Result').innerHTML = `<div class="hint">${esc(j.message || j.err)}</div>`;
     resetDupes(); viewLoaded = false;
   });
 }
+
+// ---------- 5. сверка ----------
+function showSched(st) {
+  $('#syncSched').textContent = st.syncDays ? `Включено: каждые ${st.syncDays} дн. в ${st.syncAt}` : 'Сейчас выключено';
+}
+$('#syncA').addEventListener('change', e => { S.settings.syncA = e.target.value.trim(); saveSettings(); });
+$('#syncB').addEventListener('change', e => { S.settings.syncB = e.target.value.trim(); saveSettings(); });
+$('#syncABrowse').onclick = () => browse('Главный архив', p => { $('#syncA').value = p; S.settings.syncA = p; saveSettings(); });
+$('#syncBBrowse').onclick = () => browse('Копия архива', p => { $('#syncB').value = p; S.settings.syncB = p; saveSettings(); });
+$('#syncPlan').onclick = async () => {
+  S.settings.syncA = $('#syncA').value.trim(); S.settings.syncB = $('#syncB').value.trim();
+  await safe(() => api('/api/settings', S.settings));
+  startJob('/api/sync/plan', {}, j => { if (!j.err) showPlan('sync'); });
+};
+$('#syncSave').onclick = async () => {
+  S.settings.syncA = $('#syncA').value.trim(); S.settings.syncB = $('#syncB').value.trim();
+  await safe(() => api('/api/settings', S.settings));
+  const r = await safe(() => api('/api/sync/schedule', { days: +$('#syncDays').value, at: $('#syncAt').value }));
+  if (r) { S.settings.syncDays = r.days; S.settings.syncAt = r.at; showSched(S.settings); toast('Расписание сохранено.'); }
+};
+$('#syncOff').onclick = async () => {
+  const r = await safe(() => api('/api/sync/schedule', { days: 0 }));
+  if (r) { S.settings.syncDays = 0; showSched(S.settings); toast('Автоматическая сверка выключена.'); }
+};
 
 // ---------- 4. просмотр ----------
 let viewLoaded = false, viewItems = [], curMonth = null;

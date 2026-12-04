@@ -3,6 +3,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -36,3 +37,6 @@ func defaultDataDir() string {
 	base, _ := os.UserCacheDir()
 	return filepath.Join(base, "foto-ukladchik")
 }
+
+func scheduleSync(days int, at string) error { return errors.New("расписание работает только в Windows") }
+func unscheduleSync() error                    { return nil }

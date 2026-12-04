@@ -3,6 +3,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -234,3 +235,55 @@ func defaultDataDir() string {
 }
 
 var _ = strings.ToLower
+
+const syncTaskName = `Чистка PiCi - сверка архивов`
+
+func hiddenCmd(name string, args ...string) *exec.Cmd {
+	c := exec.Command(name, args...)
+	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
+	return c
+}
+
+// scheduleSync создаёт (или заменяет) задание в Планировщике Windows.
+func scheduleSync(days int, at string) error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	out, err := hiddenCmd("schtasks", "/Create", "/TN", syncTaskName, "/TR", `"`+exe+`" --sync`,
+		"/SC", "DAILY", "/MO", fmt.Sprint(days), "/ST", at, "/F").CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("Планировщик Windows отказал: %s", strings.TrimSpace(oemText(out)))
+	}
+	return nil
+}
+
+func unscheduleSync() error {
+	out, err := hiddenCmd("schtasks", "/Delete", "/TN", syncTaskName, "/F").CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("%s", strings.TrimSpace(oemText(out)))
+	}
+	return nil
+}
+
+// oemText: вывод консольных программ в кодировке OEM (cp866) → UTF-8.
+func oemText(b []byte) string {
+	var sb strings.Builder
+	for _, c := range b {
+		switch {
+		case c < 0x80:
+			sb.WriteByte(c)
+		case c >= 0x80 && c <= 0xAF:
+			sb.WriteRune(rune(0x410 + int(c) - 0x80))
+		case c >= 0xE0 && c <= 0xEF:
+			sb.WriteRune(rune(0x440 + int(c) - 0xE0))
+		case c == 0xF0:
+			sb.WriteRune('Ё')
+		case c == 0xF1:
+			sb.WriteRune('ё')
+		default:
+			sb.WriteRune('?')
+		}
+	}
+	return sb.String()
+}

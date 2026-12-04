@@ -116,6 +116,8 @@ func (a *App) routes() http.Handler {
 	api("/api/plan/rows", a.hPlanRows)
 	api("/api/plan/apply", a.hPlanApply)
 	api("/api/undo", a.hUndo)
+	api("/api/sync/plan", a.hSyncPlan)
+	api("/api/sync/schedule", a.hSyncSchedule)
 	api("/api/view/scan", a.hViewScan)
 	api("/api/view/list", a.hViewList)
 	api("/api/thumb", a.hThumb)
@@ -204,13 +206,14 @@ func (a *App) hState(w http.ResponseWriter, r *http.Request) {
 		"folders":  a.topFolders(),
 		"job":      a.jobView(),
 		"dataDir":  a.dataDir,
+		"sync":     loadSyncStatus(a.dataDir),
 	}
 	a.mu.Lock()
 	if a.dupes != nil {
 		out["dupes"] = a.dupesSummary()
 	}
 	if a.plan != nil {
-		out["plan"] = map[string]any{"kind": a.plan.Kind, "counts": a.plan.Counts, "bytes": a.plan.Bytes, "move": a.plan.Move, "dest": a.plan.Dest, "root": a.plan.Root}
+		out["plan"] = map[string]any{"kind": a.plan.Kind, "counts": a.plan.Counts, "bytes": a.plan.Bytes, "move": a.plan.Move, "dest": a.plan.Dest, "root": a.plan.Root, "danger": a.plan.Kind == "sync" && tooManyDeletes(a.plan)}
 	}
 	a.mu.Unlock()
 	writeJSON(w, out)
@@ -247,7 +250,7 @@ func (a *App) hBrowse(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) allowed(p string) bool {
 	s := a.getSettings()
-	for _, root := range []string{s.Archive, s.Source, s.Dest} {
+	for _, root := range []string{s.Archive, s.Source, s.Dest, s.SyncA, s.SyncB} {
 		if root != "" && isUnder(p, root) {
 			return true
 		}
@@ -365,7 +368,7 @@ func (a *App) hDupesGroups(w http.ResponseWriter, r *http.Request) {
 		Kind  string     `json:"kind"`
 		Items []itemView `json:"items"`
 	}
-	var groups []gview
+	groups := []gview{}
 	if kind == "bad" {
 		for i, b := range badShots(d, a.settings.Sens) {
 			rec := d.Recs[b.Path]
@@ -712,7 +715,7 @@ func (a *App) hPlanRows(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"total": 0, "rows": []any{}})
 		return
 	}
-	var rows []PlanRow
+	rows := []PlanRow{}
 	for _, row := range a.plan.Rows {
 		if st == "" || row.Status == st {
 			rows = append(rows, row)
@@ -736,7 +739,28 @@ func (a *App) hPlanApply(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, "план устарел, составьте его заново")
 		return
 	}
-	name := map[string]string{"sort": "Раскладка по датам", "add": "Добавление в архив"}[pl.Kind]
+	name := map[string]string{"sort": "Раскладка по датам", "add": "Добавление в архив", "sync": "Сверка архивов"}[pl.Kind]
+	if pl.Kind == "sync" {
+		err := a.jobs.Start(name, func(j *Job) (string, error) {
+			done, fails := applyMirror(a, j, pl, true)
+			a.mu.Lock()
+			a.plan, a.dupes = nil, nil
+			a.marks = map[string]bool{}
+			a.mu.Unlock()
+			msg := fmt.Sprintf("Сверка выполнена: %d действий.", done)
+			if fails > 0 {
+				msg += fmt.Sprintf(" Ошибок: %d (подробности в журнале).", fails)
+			}
+			saveSyncStatus(a.dataDir, SyncStatus{Time: time.Now().Format("02.01.2006 15:04"), OK: fails == 0, Message: msg})
+			return msg, nil
+		})
+		if err != nil {
+			writeErr(w, err.Error())
+			return
+		}
+		writeJSON(w, "ok")
+		return
+	}
 	err := a.jobs.Start(name, func(j *Job) (string, error) {
 		done, fails, _ := applyPlan(a, j, pl)
 		a.mu.Lock()
@@ -829,7 +853,7 @@ func (a *App) hViewList(w http.ResponseWriter, r *http.Request) {
 		Ext  string `json:"e"`
 		sort int64
 	}
-	var out []vi
+	out := []vi{}
 	folders := map[string]bool{}
 	for _, rec := range recs {
 		if !isUnder(rec.Path, s.Archive) {
@@ -853,7 +877,7 @@ func (a *App) hViewList(w http.ResponseWriter, r *http.Request) {
 		out = append(out, vi{P: rec.Path, N: filepath.Base(rec.Path), F: tf, M: m, D: fmtDate(rec), V: rec.Kind == KindVideo, T: decodableExt[rec.Ext], Ext: strings.TrimPrefix(rec.Ext, "."), sort: key})
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].sort > out[j].sort })
-	var fl []string
+	fl := []string{}
 	for f := range folders {
 		if f != "" {
 			fl = append(fl, f)
@@ -927,3 +951,70 @@ func (a *App) hOpen(w http.ResponseWriter, r *http.Request) {
 }
 
 var _ fs.FileInfo
+
+// ---------- сверка архивов ----------
+
+func (a *App) hSyncPlan(w http.ResponseWriter, r *http.Request) {
+	s := a.getSettings()
+	A, B := strings.TrimSpace(s.SyncA), strings.TrimSpace(s.SyncB)
+	if A == "" || B == "" {
+		writeErr(w, "укажите главный архив и копию")
+		return
+	}
+	err := a.jobs.Start("Сверка архивов", func(j *Job) (string, error) {
+		pl, err := runMirror(a, j, A, B)
+		if err != nil {
+			return "", err
+		}
+		a.mu.Lock()
+		a.plan = pl
+		a.mu.Unlock()
+		if pl.Counts["scopy"]+pl.Counts["smove"]+pl.Counts["sdel"] == 0 {
+			return "Архивы одинаковые, делать ничего не нужно.", nil
+		}
+		return "План сверки готов. Проверьте и нажмите «Выполнить».", nil
+	})
+	if err != nil {
+		writeErr(w, err.Error())
+		return
+	}
+	writeJSON(w, "ok")
+}
+
+func (a *App) hSyncSchedule(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Days int    `json:"days"`
+		At   string `json:"at"`
+	}
+	if err := readBody(r, &req); err != nil {
+		writeErr(w, "неверные данные")
+		return
+	}
+	s := a.getSettings()
+	if req.Days <= 0 {
+		unscheduleSync()
+		s.SyncDays = 0
+	} else {
+		if s.SyncA == "" || s.SyncB == "" {
+			writeErr(w, "сначала укажите главный архив и копию")
+			return
+		}
+		if len(req.At) != 5 || req.At[2] != ':' {
+			req.At = "20:00"
+		}
+		if req.Days > 365 {
+			req.Days = 365
+		}
+		if err := scheduleSync(req.Days, req.At); err != nil {
+			writeErr(w, err.Error())
+			return
+		}
+		s.SyncDays, s.SyncAt = req.Days, req.At
+	}
+	a.mu.Lock()
+	a.settings = s
+	a.mu.Unlock()
+	saveSettings(a.dataDir, s)
+	logLine("РАСПИСАНИЕ", fmt.Sprintf("сверка: каждые %d дн. в %s (0 — выключено)", s.SyncDays, s.SyncAt))
+	writeJSON(w, map[string]any{"days": s.SyncDays, "at": s.SyncAt})
+}

@@ -463,6 +463,10 @@ type Settings struct {
 	NoBanner bool     `json:"noBanner"`
 	Rename   string   `json:"rename"`
 	RenAll   bool     `json:"renAll"`
+	SyncA    string   `json:"syncA"`
+	SyncB    string   `json:"syncB"`
+	SyncDays int      `json:"syncDays"`
+	SyncAt   string   `json:"syncAt"`
 }
 
 func loadSettings(dataDir string) Settings {

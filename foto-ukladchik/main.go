@@ -18,7 +18,7 @@ import (
 //go:embed web
 var webFS embed.FS
 
-const appVersion = "0.3"
+const appVersion = "0.4"
 const port = 47815
 
 type App struct {
@@ -46,6 +46,12 @@ func main() {
 		return
 	}
 	logDir = filepath.Join(dataDir, "журналы")
+	for _, arg := range os.Args[1:] {
+		if arg == "--sync" {
+			runScheduledSync(dataDir)
+			return
+		}
+	}
 
 	// уже запущен? — просто открываем окно
 	tokFile := filepath.Join(dataDir, "token")

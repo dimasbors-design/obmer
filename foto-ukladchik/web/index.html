@@ -11,7 +11,7 @@
 <header>
   <div class="brand">
     <div class="title">ЧИСТКА <span class="big">P</span><span class="small">i</span><span class="big">C</span><span class="small">i</span></div>
-    <div class="sub">ФОТО-УКЛАДЧИК · ДУБЛИКАТЫ · РАСКЛАДКА ПО ДАТАМ · ПОПОЛНЕНИЕ АРХИВА</div>
+    <div class="sub">ФОТО-УКЛАДЧИК · ДУБЛИКАТЫ · РАСКЛАДКА ПО ДАТАМ · ПОПОЛНЕНИЕ · СВЕРКА АРХИВОВ</div>
   </div>
   <div class="verbadge" id="ver">v</div>
 </header>
@@ -23,6 +23,7 @@
   <button data-tab="sort" class="tab">2. Разложить по датам</button>
   <button data-tab="add" class="tab">3. Добавить новое</button>
   <button data-tab="view" class="tab">4. Просмотр</button>
+  <button data-tab="sync" class="tab">5. Сверка архивов</button>
   <div class="navspace"></div>
   <button id="openLogs" class="tab small" title="Открыть папку с журналами изменений">Журнал изменений</button>
 </aside>
@@ -159,6 +160,39 @@
       <div id="months" class="months"></div>
       <div id="grid" class="grid"></div>
     </div>
+  </section>
+
+  <section id="tab-sync" class="pane hidden">
+    <h2>Сверка архивов: главный и копия</h2>
+    <p class="hint">Копия становится <b>такой же, как главный</b>: чего в копии нет — дописывается, что лежит не в той папке —
+      перекладывается как в главном, чего в главном нет (удалили) — уходит из копии в корзину. Главный архив только читается.
+      Сравнение по содержимому, а не по именам.</p>
+    <div class="opts">
+      <label for="syncA" style="min-width:130px"><b>Главный архив:</b></label>
+      <input id="syncA" type="text" class="path" placeholder="например, G:\ARHIV" spellcheck="false">
+      <button id="syncABrowse" class="btn small">Обзор…</button>
+    </div>
+    <div class="opts">
+      <label for="syncB" style="min-width:130px"><b>Копия:</b></label>
+      <input id="syncB" type="text" class="path" placeholder="например, \\SERVER\Фото или F:\ARHIV-копия" spellcheck="false">
+      <button id="syncBBrowse" class="btn small">Обзор…</button>
+    </div>
+    <div class="row"><button id="syncPlan" class="btn primary big">Сверить</button>
+      <span id="syncStatus" class="muted"></span></div>
+    <div id="syncResult" class="planBox hidden"></div>
+    <details class="folders" open style="margin-top:16px">
+      <summary>Сверять автоматически</summary>
+      <div class="opts" style="margin-top:10px">
+        Каждые <input id="syncDays" type="number" min="1" max="365" value="7" style="width:70px;padding:6px"> дн. в
+        <input id="syncAt" type="time" value="20:00" style="padding:5px">
+        <button id="syncSave" class="btn primary">Включить</button>
+        <button id="syncOff" class="btn">Выключить</button>
+        <span id="syncSched" class="muted"></span>
+      </div>
+      <div class="muted">Работает через Планировщик Windows, даже когда программа закрыта (компьютер должен быть включён).
+        Если копия недоступна (сервер выключен), сверка пропускается, а программа при запуске об этом скажет.
+        Если вы перенесёте программу в другую папку — включите расписание заново.</div>
+    </details>
   </section>
 </main>
 </div>
