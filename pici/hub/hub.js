@@ -14,21 +14,21 @@ function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.remove
 
 // Порядок вкладок — просто порядок в этом списке.
 const TABS = [
-  { id: 'net', name: 'Интернет и браузер', ico: '🌐', soon: true,
+  { id: 'net', short: 'Интернет', name: 'Интернет и браузер', ico: '🌐', ver: 'net',
     desc: ['Кто подключён к вашему Wi-Fi', 'Скорость интернета, проверка роутера', 'Сохранение вкладок и паролей браузера'],
     plan: ['Сеть: кто подключён к вашему Wi-Fi', 'Скорость интернета и проверка роутера', 'Сохранение открытых вкладок браузера', 'Сохранение паролей браузера в надёжное место'] },
-  { id: 'master', name: 'Мастерская очистки', ico: '🧰', ver: 'master',
+  { id: 'master', short: 'Мастерская', name: 'Мастерская очистки', ico: '🧰', ver: 'master',
     desc: ['Мастер по шагам чистит Windows', 'Мусор, кэши, обновления, корзина', 'Ремонт системных ошибок'] },
-  { id: 'opt', name: 'Оптимизатор', ico: '⚙️', ver: 'opt',
+  { id: 'opt', short: 'Оптимизатор', name: 'Оптимизатор', ico: '⚙️', ver: 'opt',
     desc: ['Ускорение игр и настройки Windows', 'Автозагрузка: что отключить', 'Что занимает место на дисках'] },
-  { id: 'files', name: 'Мои файлы', ico: '🗂️', ver: 'files',
+  { id: 'files', short: 'Мои файлы', name: 'Мои файлы', ico: '🗂️', ver: 'files',
     desc: ['Копии важных файлов в разные места', 'Документы, таблицы, архивы — любые', 'Копии обновляются сами при изменении'] },
-  { id: 'foto', name: 'Фото-укладчик', ico: '📷', ver: 'foto',
+  { id: 'foto', short: 'Фото', name: 'Фото-укладчик', ico: '📷', ver: 'foto',
     desc: ['Порядок в фотоархиве', 'Дубликаты, раскладка по датам', 'Пополнение и сверка архивов'] },
-  { id: 'health', name: 'Здоровье и драйверы', ico: '🩺', soon: true,
+  { id: 'health', short: 'Здоровье', name: 'Здоровье и драйверы', ico: '🩺', ver: 'health',
     desc: ['Температура, состояние дисков', 'Устаревшие драйверы', 'Копия драйверов'],
     plan: ['Температура процессора и видеокарты', 'Состояние дисков: сколько осталось жить SSD и HDD', 'Какие драйверы устарели и где взять свежие', 'Копия всех драйверов перед переустановкой Windows'] },
-  { id: 'move', name: 'Переезд и установка', ico: '📦', soon: true,
+  { id: 'move', short: 'Переезд', name: 'Переезд и установка', ico: '📦', ver: 'move',
     desc: ['Перенос на новый ПК', 'Переустановка Windows без потерь', 'Установка программ одной кнопкой'],
     plan: ['Собрать всё нужное перед заменой ПК или переустановкой', 'Разложить программы, настройки и файлы на новом месте', 'Поставить или обновить нужные программы одной кнопкой'] },
 ];
@@ -39,8 +39,7 @@ function renderTabs() {
   const nav = $('#tabs');
   let h = `<button class="tab home ${current === 'home' ? 'active' : ''}" data-tab="home">⌂ Главная</button>`;
   TABS.forEach((t, i) => {
-    const v = t.ver && INFO[t.ver] ? `<span class="ver">v${esc(INFO[t.ver])}</span>` : '';
-    h += `<button class="tab ${t.soon ? 'soon' : ''} ${current === t.id ? 'active' : ''}" data-tab="${t.id}"><span class="num">${i + 1}</span>${esc(t.name)}${v}</button>`;
+    h += `<button class="tab ${t.soon ? 'soon' : ''} ${current === t.id ? 'active' : ''}" data-tab="${t.id}" title="${esc(t.name)}"><span class="num">${i + 1}</span><span class="tl">${esc(t.short || t.name)}</span></button>`;
   });
   nav.innerHTML = h;
 }
@@ -70,6 +69,9 @@ function show(id) {
   if (id === 'opt') return showOpt();
   if (id === 'master') { showView('page'); renderMaster(); return; }
   if (id === 'files') { showView('page'); Files.render(); show.poll = setInterval(() => { if (current === 'files') Files.refresh(); }, 2500); }
+  if (id === 'net') { showView('page'); Net.render(); }
+  if (id === 'health') { showView('page'); Health.render(); }
+  if (id === 'move') { showView('page'); Move.render(); }
 }
 
 // ---------- программы во вкладках (каждая в своей рамке, чтобы не перезагружалась) ----------

@@ -33,6 +33,9 @@ type Hub struct {
 	token    string
 	lastPing atomic.Int64
 	files    *MyFiles
+	netScan  *NetScan
+	health   healthState
+	move     moveJob
 
 	optMu    sync.Mutex
 	optFile  string
@@ -102,6 +105,7 @@ func main() {
 	os.WriteFile(filepath.Join(dataDir, "token"), []byte(h.token), 0o600)
 	os.WriteFile(filepath.Join(dataDir, "port"), []byte(strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)), 0o600)
 	h.files = loadMyFiles(dataDir)
+	h.netScan = loadNetScan(dataDir)
 	go h.files.loop()
 
 	go (&http.Server{Handler: h.routes()}).Serve(ln)
@@ -237,6 +241,9 @@ func (h *Hub) routes() http.Handler {
 			"files":  myFilesVersion,
 			"opt":    psVersion(h.optPath()),
 			"master": psVersion(h.masterPath()),
+			"net":    netVersion,
+			"health": healthVersion,
+			"move":   moveVersion,
 		})
 	})
 	api("/api/foto/start", func(w http.ResponseWriter, r *http.Request) {
@@ -262,6 +269,9 @@ func (h *Hub) routes() http.Handler {
 		hubJSON(w, "ok")
 	})
 	h.filesRoutes(api)
+	h.netRoutes(api)
+	h.healthRoutes(api)
+	h.moveRoutes(api)
 	return mux
 }
 
