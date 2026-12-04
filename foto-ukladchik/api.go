@@ -71,6 +71,8 @@ func (a *App) routes() http.Handler {
 			w.Header().Set("Content-Type", "text/css; charset=utf-8")
 		case ".svg":
 			w.Header().Set("Content-Type", "image/svg+xml")
+		case ".png":
+			w.Header().Set("Content-Type", "image/png")
 		}
 		w.Header().Set("Cache-Control", "no-store")
 		w.Write(b)
@@ -148,7 +150,7 @@ func (a *App) topFolders() []map[string]any {
 	if s.Archive != "" {
 		ents, _ := os.ReadDir(s.Archive)
 		for _, e := range ents {
-			if e.IsDir() && !skipDir(e.Name()) {
+			if e.IsDir() && !skipDir(e.Name()) && !yearRe.MatchString(e.Name()) && !strings.EqualFold(e.Name(), noDateFolder) {
 				names = append(names, e.Name())
 			}
 		}

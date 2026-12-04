@@ -77,7 +77,8 @@ func planSort(root, dest string, move, fileDate bool, recs []*Rec, ro renameOpts
 	for _, r := range recs {
 		ev, placed := eventDir(filepath.Dir(r.Path))
 		t, _ := r.EffectiveDate(fileDate)
-		if !placed && wantRename(r, t, ro) {
+		_ = placed
+		if wantRename(r, t, ro) {
 			reqs = append(reqs, nameReq{r.Path, t, filepath.Base(ev), r.Ext})
 		}
 	}
@@ -100,10 +101,21 @@ func planSort(root, dest string, move, fileDate bool, recs []*Rec, ro renameOpts
 		var target string
 		switch {
 		case placed:
-			// digiKam уже разложил — не трогаем
+			// уже лежит в «год\месяц» — не перекладываем, только меняем имя, если выбрано
 			row.Status = "placed"
+			n, ren := names[r.Path]
 			if !move {
 				target = filepath.Join(dest, relPath(root, r.Path))
+				if ren {
+					target = filepath.Join(filepath.Dir(target), n)
+					row.Note = "новое имя"
+					pl.Counts["renamed"]++
+				}
+			} else if ren {
+				row.Status = "rename"
+				target = filepath.Join(dir, n)
+				row.Note = "новое имя"
+				pl.Counts["renamed"]++
 			}
 		case t.IsZero():
 			row.Status = "nodate"
@@ -118,7 +130,7 @@ func planSort(root, dest string, move, fileDate bool, recs []*Rec, ro renameOpts
 			}
 			target = filepath.Join(ev, dateFolders(t), name)
 		}
-		if target != "" && row.Status != "placed" && !move {
+		if target != "" && row.Status != "placed" && row.Status != "rename" && !move {
 			target = filepath.Join(dest, relPath(root, target))
 		}
 		if target != "" {
@@ -161,7 +173,7 @@ func planSort(root, dest string, move, fileDate bool, recs []*Rec, ro renameOpts
 }
 
 func sortRows(rows []PlanRow) {
-	order := map[string]int{"move": 0, "new": 0, "nodate": 1, "same": 2, "exists": 3, "srcdup": 4, "placed": 5, "error": 6}
+	order := map[string]int{"move": 0, "new": 0, "rename": 0, "nodate": 1, "same": 2, "exists": 3, "srcdup": 4, "placed": 5, "error": 6}
 	sort.SliceStable(rows, func(i, j int) bool {
 		if order[rows[i].Status] != order[rows[j].Status] {
 			return order[rows[i].Status] < order[rows[j].Status]
@@ -314,7 +326,7 @@ func applyPlan(a *App, j *Job, pl *Plan) (int, int, string) {
 		if pl.Kind == "sort" && pl.Move && r.Status == "placed" {
 			continue
 		}
-		if r.Status == "move" || r.Status == "nodate" || r.Status == "new" || (r.Status == "placed" && !pl.Move) {
+		if r.Status == "move" || r.Status == "nodate" || r.Status == "new" || r.Status == "rename" || (r.Status == "placed" && !pl.Move) {
 			todo = append(todo, i)
 		}
 	}

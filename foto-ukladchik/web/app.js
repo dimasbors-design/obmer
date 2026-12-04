@@ -81,7 +81,7 @@ function renderFolders() {
     if (!slot.firstElementChild) slot.appendChild($('#foldersTpl').content.cloneNode(true));
     const list = $('.folderList', slot);
     const f = S.folders || [];
-    if (!f.length) { list.innerHTML = S.settings.archive ? '<span class="muted">В этой папке нет подпапок — обрабатываются все файлы прямо в ней.</span>' : '<span class="muted">Выберите папку архива вверху — здесь появятся её папки.</span>'; continue; }
+    if (!f.length) { list.innerHTML = S.settings.archive ? '<span class="muted">В этой папке нет подпапок событий — обрабатываются все файлы в ней.</span>' : '<span class="muted">Выберите папку архива вверху — здесь появятся её папки.</span>'; continue; }
     list.innerHTML = f.map((x, i) => `<div class="frow"><span class="pos">${i + 1}.</span>
       <input type="checkbox" data-i="${i}" ${x.on ? 'checked' : ''}>
       <span class="fname" title="${esc(x.name)}">${esc(x.name)}</span>
@@ -111,6 +111,7 @@ $('#archive').addEventListener('change', e => { S.settings.archive = e.target.va
 $('#archiveBrowse').onclick = () => browse('Выберите папку архива', p => { $('#archive').value = p; S.settings.archive = p; S.settings.order = []; S.settings.excluded = []; saveSettings(); resetDupes(); });
 $('#source').addEventListener('change', e => { S.settings.source = e.target.value.trim(); saveSettings(); });
 $('#sourceBrowse').onclick = () => browse('Выберите папку первоисточника', p => { $('#source').value = p; S.settings.source = p; saveSettings(); });
+$('#sortDest').addEventListener('input', () => { if ($('#sortDest').value.trim()) $('input[name=sortMode][value=copy]').checked = true; });
 $('#sortDest').addEventListener('change', e => { S.settings.dest = e.target.value.trim(); saveSettings(); });
 $('#sortDestBrowse').onclick = () => browse('Куда копировать разложенные файлы', p => { $('#sortDest').value = p; S.settings.dest = p; saveSettings(); $('input[name=sortMode][value=copy]').checked = true; });
 $('#openLogs').onclick = () => safe(() => api('/api/openlogs', {}));
@@ -339,7 +340,7 @@ document.addEventListener('keydown', e => {
 });
 
 // ---------- 2 и 3. план ----------
-const stName = { move: 'переедет', new: 'новое', nodate: 'без даты', placed: 'уже на месте', same: 'такой же уже есть', exists: 'уже в архиве', srcdup: 'повтор в источнике', error: 'ошибка' };
+const stName = { move: 'переедет', rename: 'новое имя', new: 'новое', nodate: 'без даты', placed: 'уже на месте', same: 'такой же уже есть', exists: 'уже в архиве', srcdup: 'повтор в источнике', error: 'ошибка' };
 let planFilter = '', planOffset = 0;
 
 $('#sortPlan').onclick = () => {
@@ -365,15 +366,15 @@ async function showPlan(kind) {
   $('#addResult').classList.toggle('hidden', kind !== 'add');
   const c = p.counts;
   const chips = kind === 'sort'
-    ? [['move', 'Переедут'], ['nodate', 'В «Без даты»'], ['placed', p.move ? 'Уже на месте (не трогаем)' : 'Уже разложены (копия как есть)'], ['same', 'Такой же уже есть'], ['error', 'Ошибки']]
+    ? [['move', 'Переедут'], ['rename', 'Только новое имя'], ['nodate', 'В «Без даты»'], ['placed', p.move ? 'Уже на месте (не трогаем)' : 'Уже разложены (копия как есть)'], ['same', 'Такой же уже есть'], ['error', 'Ошибки']]
     : [['new', 'Новые'], ['nodate', 'Новые без даты'], ['exists', 'Уже в архиве'], ['srcdup', 'Повторы внутри источника'], ['error', 'Ошибки']];
   const kinds = ['фото', 'видео', 'HEIC', 'RAW'].map(k => c['k:' + k] ? `${k}: ${fmtN(c['k:' + k])}` : '').filter(Boolean).join(', ');
-  const todo = kind === 'sort' ? (c.move || 0) + (c.nodate || 0) + (p.move ? 0 : (c.placed || 0)) : (c.new || 0) + (c.nodate || 0);
+  const todo = kind === 'sort' ? (c.move || 0) + (c.nodate || 0) + (c.rename || 0) + (p.move ? 0 : (c.placed || 0)) : (c.new || 0) + (c.nodate || 0);
   box.innerHTML = `<div class="chips">${chips.filter(([k]) => c[k] || k === chips[0][0]).map(([k, t]) => `<button class="chip c-${k}" data-st="${k}"><b>${fmtN(c[k])}</b>${t}</button>`).join('')}
       <button class="chip active" data-st=""><b>${fmtN(Object.keys(stName).reduce((s, k) => s + (c[k] || 0), 0))}</b>Все</button></div>
     <div class="muted">${kinds}${c.filedate ? ` · по дате файла (ненадёжно): ${fmtN(c.filedate)}` : ''}${c.newfolder ? ` · новых папок событий: ${fmtN(c.newfolder)}` : ''}${c.renamed ? ` · получат новое имя: ${fmtN(c.renamed)}` : ''}</div>
-    ${todo ? `<div class="applyRow"><span>${kind === 'sort' ? (p.move ? 'Будет перемещено' : 'Будет скопировано') : 'Будет скопировано в архив'}: <b>${fmtN(todo)}</b> файлов (${fmtB(p.bytes)}).</span>
-      <button class="btn primary" id="applyBtn">Выполнить</button></div>` : '<div class="hint">Делать ничего не нужно — всё уже на месте.</div>'}
+    ${todo ? `<div class="applyRow"><span>${kind === 'sort' ? (p.move ? 'Будет перемещено или переименовано' : 'Будет скопировано') : 'Будет скопировано в архив'}: <b>${fmtN(todo)}</b> файлов (${fmtB(p.bytes)}).</span>
+      <button class="btn primary" id="applyBtn">Выполнить</button></div>` : `<div class="hint">Делать ничего не нужно — всё уже на месте.${kind === 'sort' && p.move ? ' Если нужна копия в другую папку — отметьте «Скопировать в другую папку».' : ''}</div>`}
     <table class="plan"><thead><tr><th>Состояние</th><th>Файл (было)</th><th>${kind === 'sort' ? 'Станет' : 'Куда / где уже есть'}</th><th>Дата</th><th>Откуда дата</th><th>Примечание</th></tr></thead><tbody></tbody></table>
     <div class="center"><button class="btn hidden" id="planMore">Показать ещё</button></div>`;
   planFilter = ''; planOffset = 0;

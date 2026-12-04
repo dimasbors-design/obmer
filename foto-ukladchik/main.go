@@ -18,7 +18,7 @@ import (
 //go:embed web
 var webFS embed.FS
 
-const appVersion = "0.2"
+const appVersion = "0.3"
 const port = 47815
 
 type App struct {

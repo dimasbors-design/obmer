@@ -269,7 +269,7 @@ func walkMedia(ix *Index, root string, tops map[string]bool, job *Job) ([]*Rec, 
 			if skipDir(d.Name()) {
 				return filepath.SkipDir
 			}
-			if tops != nil && filepath.Dir(p) == root && !tops[d.Name()] {
+			if tops != nil && filepath.Dir(p) == root && !tops[d.Name()] && !yearRe.MatchString(d.Name()) && !strings.EqualFold(d.Name(), noDateFolder) {
 				return filepath.SkipDir
 			}
 			return nil
