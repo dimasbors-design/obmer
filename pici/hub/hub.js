@@ -1,0 +1,252 @@
+const TOKEN = location.hash.slice(1);
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+async function api(path, body) {
+  const opt = { headers: { 'X-Token': TOKEN } };
+  if (body !== undefined) { opt.method = 'POST'; opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
+  const r = await fetch(path, opt);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || ('ошибка ' + r.status));
+  return j;
+}
+function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.remove('hidden'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.add('hidden'), 7000); }
+
+// Порядок вкладок — просто порядок в этом списке.
+const TABS = [
+  { id: 'net', name: 'Интернет и браузер', ico: '🌐', soon: true,
+    plan: ['Кто подключён к вашему Wi-Fi', 'Скорость интернета и проверка роутера', 'Сохранение открытых вкладок браузера', 'Сохранение паролей браузера в надёжное место'] },
+  { id: 'master', name: 'Мастерская очистки', ico: '🧰', ver: 'master' },
+  { id: 'opt', name: 'Оптимизатор', ico: '⚙️', ver: 'opt' },
+  { id: 'files', name: 'Мои файлы', ico: '🗂️', ver: 'files' },
+  { id: 'foto', name: 'Фото-укладчик', ico: '📷', ver: 'foto' },
+  { id: 'health', name: 'Здоровье и драйверы', ico: '🩺', soon: true,
+    plan: ['Температура процессора и видеокарты', 'Состояние дисков: сколько осталось жить SSD и HDD', 'Какие драйверы устарели и где взять свежие', 'Копия всех драйверов перед переустановкой Windows'] },
+  { id: 'move', name: 'Переезд и установка', ico: '📦', soon: true,
+    plan: ['Собрать всё нужное перед заменой ПК или переустановкой', 'Разложить программы, настройки и файлы на новом месте', 'Поставить или обновить нужные программы одной кнопкой'] },
+];
+let INFO = {};
+let current = 'home';
+
+function renderTabs() {
+  const nav = $('#tabs');
+  let h = `<button class="tab home ${current === 'home' ? 'active' : ''}" data-tab="home">⌂ Главная</button>`;
+  TABS.forEach((t, i) => {
+    const v = t.ver && INFO[t.ver] ? `<span class="ver">v${esc(INFO[t.ver])}</span>` : '';
+    h += `<button class="tab ${t.soon ? 'soon' : ''} ${current === t.id ? 'active' : ''}" data-tab="${t.id}"><span class="num">${i + 1}</span>${esc(t.name)}${v}</button>`;
+  });
+  nav.innerHTML = h;
+}
+function renderTiles() {
+  $('#tiles').innerHTML = TABS.map((t, i) =>
+    `<div class="tile ${t.soon ? 'soon' : ''}" data-tab="${t.id}"><div class="tnum">${i + 1}</div><div class="ico">${t.ico}</div><div class="tname">${esc(t.name)}</div></div>`).join('');
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-tab]');
+  if (t) show(t.dataset.tab);
+});
+$('#brand').onclick = () => show('home');
+
+function showView(id) {
+  for (const v of ['home', 'frame', 'page']) $('#v-' + v).classList.toggle('hidden', v !== id);
+}
+function show(id) {
+  current = id;
+  renderTabs();
+  clearInterval(show.poll);
+  if (id === 'home') { showView('home'); return; }
+  const t = TABS.find(x => x.id === id);
+  if (t.soon) { showView('page'); renderSoon(t); return; }
+  if (id === 'foto') return showFoto();
+  if (id === 'opt') return showOpt();
+  if (id === 'master') { showView('page'); renderMaster(); return; }
+  if (id === 'files') { showView('page'); Files.render(); show.poll = setInterval(() => { if (current === 'files') Files.refresh(); }, 2500); }
+}
+
+// ---------- программы во вкладках (каждая в своей рамке, чтобы не перезагружалась) ----------
+function frameFor(id) {
+  let f = document.getElementById('frame-' + id);
+  if (!f) { f = document.createElement('iframe'); f.id = 'frame-' + id; f.title = id; $('#v-frame').appendChild(f); }
+  document.querySelectorAll('#v-frame iframe').forEach(x => x.classList.toggle('hidden', x !== f));
+  return f;
+}
+function frameMsg(html) {
+  const m = $('#frameMsg');
+  if (!html) { m.classList.add('hidden'); return; }
+  document.querySelectorAll('#v-frame iframe').forEach(x => x.classList.add('hidden'));
+  m.innerHTML = html; m.classList.remove('hidden');
+}
+async function showFoto() {
+  showView('frame');
+  const f = frameFor('foto');
+  frameMsg('');
+  if (f.src) return;
+  try { const r = await api('/api/foto/start', {}); f.src = r.url; }
+  catch (e) { frameMsg(`<h2>Фото-укладчик</h2><p>${esc(e.message)}</p>`); }
+}
+function optIntro(extra) {
+  frameMsg(`<h2>Оптимизатор</h2><p>Проверит компьютер и покажет, что тормозит игры и занимает место. Для настроек нужны права администратора: Windows спросит разрешение.</p>${extra || ''}<button class="btn or big" id="optGo">Запустить проверку</button>`);
+  $('#optGo').onclick = startOpt;
+}
+async function showOpt() {
+  showView('frame');
+  const f = frameFor('opt');
+  if (f.src && f.dataset.ready) { frameMsg(''); f.classList.remove('hidden'); watchOpt(); return; }
+  const s = await api('/api/opt/status').catch(() => ({ state: 'off' }));
+  if (s.state === 'ready') { openOpt(s.url); return; }
+  if (s.state === 'starting') { optWaiting(); return; }
+  optIntro();
+}
+async function startOpt() {
+  try { await api('/api/opt/start', {}); optWaiting(); }
+  catch (e) { optIntro(`<p style="color:#ff8a80">${esc(e.message)}</p>`); }
+}
+function optWaiting() {
+  frameMsg(`<h2>Запускаю…</h2><p>Если Windows спрашивает «Разрешить этому приложению вносить изменения?» — нажмите «Да».</p>`);
+  clearInterval(show.poll);
+  show.poll = setInterval(async () => {
+    if (current !== 'opt') return;
+    const s = await api('/api/opt/status').catch(() => ({ state: 'off' }));
+    if (s.state === 'ready') { clearInterval(show.poll); openOpt(s.url); }
+    else if (s.state === 'off') { clearInterval(show.poll); optIntro(`<p style="color:#ff8a80">Оптимизатор не запустился. Возможно, в окне Windows нажали «Нет».</p>`); }
+  }, 1000);
+}
+function openOpt(url) {
+  const f = frameFor('opt');
+  if (f.src !== url) f.src = url;
+  f.dataset.ready = '1';
+  frameMsg('');
+  f.classList.remove('hidden');
+  watchOpt();
+}
+function watchOpt() {
+  clearInterval(show.poll);
+  show.poll = setInterval(async () => {
+    if (current !== 'opt') return;
+    const s = await api('/api/opt/status').catch(() => ({ state: 'off' }));
+    if (s.state === 'off') {
+      clearInterval(show.poll);
+      const f = frameFor('opt'); f.removeAttribute('src'); delete f.dataset.ready;
+      optIntro('<p>Оптимизатор закрыт.</p>');
+    }
+  }, 4000);
+}
+
+function renderSoon(t) {
+  $('#page').innerHTML = `<div class="soonbox"><div style="font-size:70px">${t.ico}</div><h2>${esc(t.name)}</h2>
+    <p class="note">Эта вкладка пока пустая. Что здесь будет:</p><ul>${t.plan.map(p => `<li>${esc(p)}</li>`).join('')}</ul></div>`;
+}
+function renderMaster() {
+  $('#page').innerHTML = `<div class="soonbox"><div style="font-size:70px">🧰</div><h2>Мастерская очистки</h2>
+    <p class="note">Мастер по шагам почистит и починит Windows. Пока она открывается своим окном, скоро будет прямо здесь.</p>
+    <p><button class="btn or big" id="mGo">Открыть Мастерскую очистки</button></p></div>`;
+  $('#mGo').onclick = async () => { try { await api('/api/master/start', {}); toast('Мастерская очистки запускается. Если Windows спросит разрешение — нажмите «Да».'); } catch (e) { toast(e.message); } };
+}
+
+// ---------- Мои файлы ----------
+const Files = {
+  data: null, open: {}, settings: false,
+  async refresh() {
+    if (document.querySelector('.page input:focus, .page select:focus')) return;
+    try { this.data = await api('/api/files'); this.draw(); } catch (e) { }
+  },
+  async render() { $('#page').innerHTML = '<div class="empty">Загружаю…</div>'; await this.refresh(); },
+  async act(path, body) {
+    try { const d = await api(path, body); if (d && d.files !== undefined) { this.data = d; if (d.added) d.added.forEach(id => this.open[id] = true); this.draw(); } }
+    catch (e) { toast(e.message); }
+  },
+  icon(ext) {
+    if (/^xls/.test(ext) || ext === 'csv' || ext === 'ods') return ['x', 'X'];
+    if (/^doc/.test(ext) || ext === 'odt' || ext === 'rtf') return ['w', 'W'];
+    if (ext === 'pdf') return ['p', 'PDF'];
+    return ['o', (ext || '?').slice(0, 3).toUpperCase()];
+  },
+  draw() {
+    const d = this.data; if (!d) return;
+    if (this.settings) return this.drawSettings();
+    const files = d.files || [];
+    const stat = d.attention ? `<span class="attn">Нужно внимание: ${d.attention}</span>` : (files.length ? `<span class="okall">Все копии в порядке</span>` : '');
+    let h = `<div class="phead"><h1>Мои файлы</h1>${stat}${d.pause ? '<span class="attn">· пауза</span>' : ''}<span class="sp"></span>
+      <button class="btn" data-f="settings">⚙ Настройки</button><button class="btn or" data-f="add">+ Добавить файлы</button></div>`;
+    if (!files.length) {
+      h += `<div class="sect empty"><div style="font-size:60px">🗂️</div><p>Сюда кладутся файлы, с которыми вы работаете каждый день: таблицы, документы.</p>
+        <p>Для каждого выберите, <b>куда делать копии</b> — другой диск, флешку или облако. Когда вы сохраните файл, копии обновятся сами.</p>
+        <p><button class="btn or big" data-f="add">+ Добавить файлы</button></p></div>`;
+    }
+    for (const f of files) {
+      const [cls, lt] = this.icon(f.ext);
+      const n = f.targets ? f.targets.length : 0;
+      const word = n === 1 ? 'копия' : (n >= 2 && n <= 4 ? 'копии' : 'копий');
+      const isOpen = this.open[f.id];
+      h += `<div class="card"><div class="fhead" data-f="toggle" data-id="${f.id}">
+        <div class="fico ${cls}" data-f="openfile" data-id="${f.id}" title="Открыть файл">${lt}</div>
+        <div class="fmain"><div class="fname">${esc(f.name)}</div><div class="fdir">${esc(f.dir)}</div>
+        ${f.missing ? '<div class="tmsg bad">Оригинал не найден: файл переименовали, удалили или диск отключён</div>' : ''}</div>
+        <span class="pill"><span class="dot ${f.worst}"></span>${n ? n + ' ' + word : 'нет копий'} ${isOpen ? '▴' : '▾'}</span></div>`;
+      if (isOpen) {
+        h += '<div class="fbody">';
+        if (!n) h += `<div class="trow"><span class="dot none"></span><div class="tmain"><div class="tmsg bad">Копий пока нет. Нажмите «Куда ещё копировать» и выберите папку на другом диске, флешке или в облаке.</div></div></div>`;
+        for (const t of f.targets || []) {
+          const bad = t.status === 'conflict' || t.status === 'err';
+          const msg = t.status === 'ok' ? ('Свежая · ' + (t.ago || 'обновлена')) : t.msg;
+          h += `<div class="trow"><span class="dot ${t.status}"></span><div class="tmain"><div class="tdir">${esc(t.dir)}${t.common ? '<span class="tag">общая</span>' : ''}</div>
+            <div class="tmsg ${bad ? 'bad' : ''}">${esc(msg)}</div>
+            ${t.status === 'conflict' ? `<div class="tbtns"><button class="btn small" data-f="opencopy" data-id="${f.id}" data-dir="${esc(t.dir)}">Открыть копию</button><button class="btn small red" data-f="replace" data-id="${f.id}" data-dir="${esc(t.dir)}">Заменить копию оригиналом</button></div>` : ''}</div>
+            <button class="ibtn" title="Открыть папку с копией" data-f="copyfolder" data-id="${f.id}" data-dir="${esc(t.dir)}">📁</button>
+            ${t.common ? '' : `<button class="ibtn" title="Больше не копировать сюда (сама копия останется)" data-f="rmtarget" data-id="${f.id}" data-dir="${esc(t.dir)}">✕</button>`}</div>`;
+        }
+        h += `<div class="ffoot"><button class="link" data-f="addtarget" data-id="${f.id}">+ Куда ещё копировать</button><span class="sp"></span>
+          <button class="link" data-f="folder" data-id="${f.id}">📁 Папка</button><button class="link" style="color:#c9c4b8" data-f="remove" data-id="${f.id}">Убрать из списка</button></div></div>`;
+      }
+      h += '</div>';
+    }
+    $('#page').innerHTML = h;
+  },
+  drawSettings() {
+    const d = this.data;
+    let h = `<div class="phead"><h1>Мои файлы · настройки</h1><span class="sp"></span><button class="btn or" data-f="back">← К файлам</button></div>
+    <div class="sect"><h3>Общие папки для копий</h3><p class="note">Сюда попадает копия <b>каждого</b> файла из списка. Удобно для одного «архивного» места, например <code>D:\\Архив</code> или флешки.</p>`;
+    for (const c of d.common || []) h += `<div class="srow"><span class="dot ok"></span><span>${esc(c)}</span><span class="sp"></span><button class="ibtn" data-f="rmcommon" data-dir="${esc(c)}" title="Убрать">✕</button></div>`;
+    h += `<button class="link" data-f="addcommon">+ Добавить общую папку</button></div>
+    <div class="sect"><h3>Старые версии</h3><p class="note">Перед тем как обновить копию, прежний её вариант откладывается в папку <code>_Старые версии</code> рядом с копией. Можно вернуться, если что-то испортили.</p>
+      <div class="srow"><span>Хранить версий у каждой копии</span><span class="sp"></span><select id="keepSel">${[1, 2, 3, 5, 10, 20].map(n => `<option ${n === d.keep ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>
+    <div class="sect"><h3>Работа</h3>
+      <div class="srow"><span>Пауза копирования</span><span class="sp"></span><label class="sw"><input type="checkbox" id="swPause" ${d.pause ? 'checked' : ''}><span></span></label></div>
+      <div class="srow"><span>Копировать в фоне, даже когда Чистка PiCi закрыта (раз в 10 минут)</span><span class="sp"></span><label class="sw"><input type="checkbox" id="swBg" ${d.bg ? 'checked' : ''}><span></span></label></div></div>
+    <div class="sect"><h3>Журнал</h3>${(d.journal || []).map(j => `<div class="jrow ${j.bad ? 'bad' : ''}"><span class="jt">${esc(j.t)}</span>${esc(j.text)}</div>`).join('') || '<p class="note">пока пусто</p>'}</div>
+    <p class="note">Список файлов и настройки хранятся в <code>${esc(d.dataPath)}</code></p>`;
+    $('#page').innerHTML = h;
+    $('#keepSel').onchange = e => this.act('/api/files/settings', { what: 'keep', keep: +e.target.value });
+    $('#swPause').onchange = e => this.act('/api/files/settings', { what: 'pause', on: e.target.checked });
+    $('#swBg').onchange = e => this.act('/api/files/settings', { what: 'bg', on: e.target.checked });
+  },
+};
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-f]'); if (!b || current !== 'files') return;
+  const id = b.dataset.id, dir = b.dataset.dir;
+  switch (b.dataset.f) {
+    case 'toggle': Files.open[id] = !Files.open[id]; Files.draw(); break;
+    case 'openfile': e.stopPropagation(); Files.act('/api/files/open', { id }); break;
+    case 'add': Files.act('/api/files/add', {}); break;
+    case 'addtarget': Files.act('/api/files/addtarget', { id }); break;
+    case 'rmtarget': Files.act('/api/files/rmtarget', { id, dir }); break;
+    case 'remove': Files.act('/api/files/remove', { id }); break;
+    case 'replace': Files.act('/api/files/replace', { id, dir }); break;
+    case 'opencopy': Files.act('/api/files/open', { id, dir }); break;
+    case 'copyfolder': Files.act('/api/files/open', { id, dir, what: 'folder' }); break;
+    case 'folder': Files.act('/api/files/open', { id, what: 'folder' }); break;
+    case 'settings': Files.settings = true; Files.draw(); break;
+    case 'back': Files.settings = false; Files.draw(); break;
+    case 'addcommon': Files.act('/api/files/common', { on: true }); break;
+    case 'rmcommon': Files.act('/api/files/common', { on: false, dir }); break;
+  }
+});
+
+// ---------- старт ----------
+(async () => {
+  renderTabs(); renderTiles();
+  try { INFO = await api('/api/info'); } catch (e) { }
+  renderTabs();
+  setInterval(() => api('/api/ping', {}).catch(() => { }), 5000);
+  api('/api/ping', {}).catch(() => { });
+})();
