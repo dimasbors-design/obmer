@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>ФОТО-укладчик</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="stripes"></div>
+<header>
+  <div class="brand">
+    <div class="title">ФОТО-УКЛАДЧИК</div>
+    <div class="sub">ДУБЛИКАТЫ · РАСКЛАДКА ПО ДАТАМ · ПОПОЛНЕНИЕ АРХИВА</div>
+  </div>
+  <div class="verbadge" id="ver">v</div>
+</header>
+
+<div class="shell">
+<aside id="tabs">
+  <div class="navgroup">Фотоархив</div>
+  <button data-tab="dupes" class="tab active">1. Убрать дубликаты</button>
+  <button data-tab="sort" class="tab">2. Разложить по датам</button>
+  <button data-tab="add" class="tab">3. Добавить новое</button>
+  <button data-tab="view" class="tab">4. Просмотр</button>
+  <div class="navspace"></div>
+  <button id="openLogs" class="tab small" title="Открыть папку с журналами изменений">Журнал изменений</button>
+</aside>
+
+<div class="content">
+<div class="toolbar">
+  <label for="archive">Папка архива</label>
+  <input id="archive" type="text" placeholder="например, D:\Фото_Архив" spellcheck="false">
+  <button id="archiveBrowse" class="btn">Обзор…</button>
+</div>
+
+<div id="banner" class="banner">
+  <b>Перед работой закройте digiKam.</b> Когда закончите, откройте digiKam и выполните
+  «Альбомы → Сканировать на наличие новых элементов» (Scan for new items). Программа ничего не пишет внутрь фото,
+  не трогает базу digiKam и переносит файлы <code>.xmp</code> вместе с фото. Удаляет только в корзину Windows.
+  <button id="bannerClose" class="link">Понятно, скрыть</button>
+</div>
+
+<div id="jobbar" class="jobbar hidden">
+  <div class="jobtext"><b id="jobName"></b> <span id="jobPhase"></span> <span id="jobCount"></span></div>
+  <div class="bar"><div id="jobFill"></div></div>
+  <button id="jobCancel" class="btn small">Остановить</button>
+</div>
+
+<main>
+  <!-- папки архива: общий блок для шагов 1 и 2 -->
+  <template id="foldersTpl">
+    <details class="folders" open>
+      <summary>Папки архива <span class="muted">(галочка — обрабатывать, стрелки — приоритет: при одинаковом качестве остаётся копия из папки выше)</span></summary>
+      <div class="folderList"></div>
+    </details>
+  </template>
+
+  <section id="tab-dupes" class="pane">
+    <h2>Найти и убрать дубликаты</h2>
+    <div class="foldersSlot"></div>
+    <div class="row">
+      <button id="dupesScan" class="btn primary big">Найти дубликаты</button>
+      <label class="field">Что оставлять:
+        <select id="rule">
+          <option value="quality">Лучшее качество (по умолчанию)</option>
+          <option value="priority">Из папки выше в списке приоритета</option>
+          <option value="older">Самый старый файл</option>
+        </select>
+      </label>
+      <span id="dupesStats" class="muted"></span>
+    </div>
+    <div id="dupesEmpty" class="hint">Нажмите «Найти дубликаты». В первый раз программа рассматривает каждое фото, это займёт время
+      (примерно 10–30 минут на весь архив). Повторно — быстро, всё запоминается.</div>
+    <div id="dupesBody" class="hidden">
+      <div class="subtabs">
+        <button data-kind="exact" class="subtab active">Точные копии <span class="cnt" id="c-exact">0</span></button>
+        <button data-kind="similar" class="subtab">Похожие копии <span class="cnt" id="c-similar">0</span></button>
+        <button data-kind="series" class="subtab">Серии кадров <span class="cnt" id="c-series">0</span></button>
+        <button data-kind="bad" class="subtab">Плохие кадры <span class="cnt" id="c-bad">0</span></button>
+      </div>
+      <div id="kindHelp" class="hint"></div>
+      <div id="sensRow" class="row hidden">
+        <label class="field">Строгость:
+          <select id="sens">
+            <option value="low">Мягко (только явно плохие)</option>
+            <option value="mid">Средне</option>
+            <option value="high">Строго (больше кандидатов)</option>
+          </select>
+        </label>
+      </div>
+      <div id="groups"></div>
+      <div class="center"><button id="moreGroups" class="btn hidden">Показать ещё</button></div>
+    </div>
+    <div id="delbar" class="delbar hidden">
+      <span>Отмечено к удалению: <b id="delCount">0</b> <span id="delSize" class="muted"></span></span>
+      <button id="delBtn" class="btn danger">Удалить все отмеченные (в корзину)</button>
+    </div>
+  </section>
+
+  <section id="tab-sort" class="pane hidden">
+    <h2>Разложить по датам</h2>
+    <div class="foldersSlot"></div>
+    <p class="hint">Файлы раскладываются <b>внутри своих папок</b>: <code>Папка\год\месяц\фото</code>, например
+      <code>Акробатика\2011\02</code>. Названия ваших папок не меняются. То, что уже лежит в <code>…\год\месяц</code>
+      (это сделал digiKam), <b>не трогается</b>.</p>
+    <div class="opts">
+      <label class="radio"><input type="radio" name="sortMode" value="move" checked> Переместить внутри архива</label>
+      <label class="radio"><input type="radio" name="sortMode" value="copy"> Скопировать в другую папку:</label>
+      <input id="sortDest" type="text" class="path" placeholder="куда копировать" spellcheck="false">
+      <button id="sortDestBrowse" class="btn small">Обзор…</button>
+    </div>
+    <label class="check"><input type="checkbox" id="sortFileDate" checked> Если даты нет ни в снимке, ни в имени файла — брать дату изменения файла
+      <span class="muted">(без галочки такие файлы уйдут в папку «Без даты»)</span></label>
+    <div class="row"><button id="sortPlan" class="btn primary big">Показать план</button>
+      <button id="sortUndo" class="btn ghost">Отменить последнюю раскладку</button></div>
+    <div id="sortResult" class="planBox hidden"></div>
+  </section>
+
+  <section id="tab-add" class="pane hidden">
+    <h2>Добавить новое из первоисточника</h2>
+    <p class="hint">Программа сравнивает первоисточник с архивом <b>по содержимому</b> (не по именам). Чего в архиве нет — копирует в
+      существующие папки по схеме <code>папка\год\месяц</code>; новые события получают свою папку. Архив не перекладывается,
+      первоисточник только читается.</p>
+    <div class="opts">
+      <label for="source">Первоисточник:</label>
+      <input id="source" type="text" class="path" placeholder="папка с несортированными фото" spellcheck="false">
+      <button id="sourceBrowse" class="btn small">Обзор…</button>
+    </div>
+    <label class="check"><input type="checkbox" id="addFileDate" checked> Если даты нет ни в снимке, ни в имени файла — брать дату изменения файла</label>
+    <div class="row"><button id="addPlan" class="btn primary big">Сравнить с архивом</button>
+      <button id="addUndo" class="btn ghost">Убрать последнее добавленное</button></div>
+    <div id="addResult" class="planBox hidden"></div>
+  </section>
+
+  <section id="tab-view" class="pane hidden">
+    <h2>Просмотр архива</h2>
+    <div class="row">
+      <label class="field">Папка: <select id="viewFolder"><option value="">Все</option></select></label>
+      <label class="field">Тип: <select id="viewKind"><option value="">Фото и видео</option><option value="photo">Только фото</option><option value="video">Только видео</option></select></label>
+      <button id="viewScan" class="btn">Обновить</button>
+      <span class="muted">Двойной щелчок — открыть файл</span>
+    </div>
+    <div class="viewer">
+      <div id="months" class="months"></div>
+      <div id="grid" class="grid"></div>
+    </div>
+  </section>
+</main>
+</div>
+</div>
+
+<div id="modal" class="modal hidden"><div class="modalBox" id="modalBox"></div></div>
+<div id="preview" class="preview hidden">
+  <div class="pvTop"><span id="pvName"></span><span class="muted" id="pvInfo"></span>
+    <button id="pvToggle" class="btn small"></button>
+    <button id="pvOpen" class="btn small">Открыть</button>
+    <button id="pvFolder" class="btn small">Показать в папке</button>
+    <button id="pvClose" class="btn small">Закрыть (Esc)</button></div>
+  <div class="pvBody"><button class="pvNav" id="pvPrev">‹</button><div id="pvMedia"></div><button class="pvNav" id="pvNext">›</button></div>
+</div>
+<div id="toasts"></div>
+<script src="app.js"></script>
+</body>
+</html>
