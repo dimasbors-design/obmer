@@ -461,10 +461,12 @@ type Settings struct {
 	FileDate bool     `json:"fileDate"`
 	Sens     string   `json:"sens"`
 	NoBanner bool     `json:"noBanner"`
+	Rename   string   `json:"rename"`
+	RenAll   bool     `json:"renAll"`
 }
 
 func loadSettings(dataDir string) Settings {
-	s := Settings{Rule: "quality", FileDate: true, Sens: "mid"}
+	s := Settings{Rule: "quality", FileDate: true, Sens: "mid", Rename: "date"}
 	if b, err := os.ReadFile(filepath.Join(dataDir, "settings.json")); err == nil {
 		json.Unmarshal(b, &s)
 	}

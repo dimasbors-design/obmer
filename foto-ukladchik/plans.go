@@ -71,8 +71,17 @@ func dateFolders(t time.Time) string {
 }
 
 // planSort: раскладка «папка\год\месяц». move=true — внутри архива; иначе копия в dest.
-func planSort(root, dest string, move, fileDate bool, recs []*Rec) *Plan {
+func planSort(root, dest string, move, fileDate bool, recs []*Rec, ro renameOpts) *Plan {
 	pl := &Plan{Kind: "sort", Root: root, Dest: dest, Move: move, Counts: map[string]int{}, Created: time.Now()}
+	var reqs []nameReq
+	for _, r := range recs {
+		ev, placed := eventDir(filepath.Dir(r.Path))
+		t, _ := r.EffectiveDate(fileDate)
+		if !placed && wantRename(r, t, ro) {
+			reqs = append(reqs, nameReq{r.Path, t, filepath.Base(ev), r.Ext})
+		}
+	}
+	names := newNames(reqs, ro.Mode)
 	reserved := map[string]bool{}
 	byTarget := map[string]*Rec{}
 	for _, r := range recs {
@@ -101,7 +110,13 @@ func planSort(root, dest string, move, fileDate bool, recs []*Rec) *Plan {
 			target = filepath.Join(ev, noDateFolder, filepath.Base(r.Path))
 		default:
 			row.Status = "move"
-			target = filepath.Join(ev, dateFolders(t), filepath.Base(r.Path))
+			name := filepath.Base(r.Path)
+			if n, ok := names[r.Path]; ok {
+				name = n
+				row.Note = "новое имя"
+				pl.Counts["renamed"]++
+			}
+			target = filepath.Join(ev, dateFolders(t), name)
 		}
 		if target != "" && row.Status != "placed" && !move {
 			target = filepath.Join(dest, relPath(root, target))
@@ -158,7 +173,7 @@ func sortRows(rows []PlanRow) {
 // ---------- «Добавить новое» ----------
 
 // planAdd: что из первоисточника src ещё нет в архиве. Источник только читается.
-func planAdd(a *App, j *Job, src, archive string, fileDate bool, srcRecs, arcRecs []*Rec) *Plan {
+func planAdd(a *App, j *Job, src, archive string, fileDate bool, srcRecs, arcRecs []*Rec, ro renameOpts) *Plan {
 	pl := &Plan{Kind: "add", Root: src, Dest: archive, Counts: map[string]int{}, Created: time.Now()}
 	arcBySize := map[int64][]*Rec{}
 	type shotKey struct {
@@ -247,7 +262,19 @@ func planAdd(a *App, j *Job, src, archive string, fileDate bool, srcRecs, arcRec
 			target = filepath.Join(archive, rel, noDateFolder, filepath.Base(r.Path))
 		} else {
 			row.Status = "new"
-			target = filepath.Join(archive, rel, dateFolders(t), filepath.Base(r.Path))
+			name := filepath.Base(r.Path)
+			if wantRename(r, t, ro) {
+				folder := filepath.Base(filepath.Join(archive, rel))
+				if n, ok := newNames([]nameReq{{r.Path, t, folder, r.Ext}}, ro.Mode)[r.Path]; ok {
+					if ro.Mode == "foldernum" {
+						n = addCounterName(folder, t, r.Ext, filepath.Join(archive, rel, dateFolders(t)), reserved)
+					}
+					name = n
+					row.Note = "новое имя"
+					pl.Counts["renamed"]++
+				}
+			}
+			target = filepath.Join(archive, rel, dateFolders(t), name)
 		}
 		u := uniqueTarget(target, reserved)
 		if u != target {
@@ -408,4 +435,86 @@ func recycleRaw(paths []string, root string) (int, map[string]string) {
 		}
 	}
 	return n, errs
+}
+
+// ---------- переименование ----------
+
+type renameOpts struct {
+	Mode string // none | date | datefolder | foldernum
+	All  bool   // false — только длинные/непонятные имена
+}
+
+var hexRunRe = regexp.MustCompile(`[0-9a-fA-F]{16,}`)
+
+// uglyName: длинное или «машинное» имя (хэш из мессенджера, соцсети и т.п.).
+func uglyName(p string) bool {
+	base := strings.TrimSuffix(filepath.Base(p), filepath.Ext(p))
+	return len([]rune(base)) > 28 || hexRunRe.MatchString(base)
+}
+
+type nameReq struct {
+	path   string
+	t      time.Time
+	folder string
+	ext    string
+}
+
+// newNames: новые имена (без папки) для файлов, которые нужно переименовать.
+func newNames(reqs []nameReq, mode string) map[string]string {
+	out := map[string]string{}
+	switch mode {
+	case "date", "datefolder":
+		for _, q := range reqs {
+			n := q.t.Format("2006-01-02 15-04-05")
+			if mode == "datefolder" && q.folder != "" {
+				n += " " + q.folder
+			}
+			out[q.path] = n + q.ext
+		}
+	case "foldernum":
+		groups := map[string][]nameReq{}
+		for _, q := range reqs {
+			k := q.folder + "|" + q.t.Format("2006-01-02")
+			groups[k] = append(groups[k], q)
+		}
+		for _, g := range groups {
+			sort.Slice(g, func(i, j int) bool {
+				if !g[i].t.Equal(g[j].t) {
+					return g[i].t.Before(g[j].t)
+				}
+				return g[i].path < g[j].path
+			})
+			for i, q := range g {
+				n := q.t.Format("2006-01-02") + fmt.Sprintf(" %03d", i+1)
+				if q.folder != "" {
+					n = q.folder + " " + n
+				}
+				out[q.path] = n + q.ext
+			}
+		}
+	}
+	return out
+}
+
+func wantRename(r *Rec, t time.Time, o renameOpts) bool {
+	if o.Mode == "" || o.Mode == "none" || t.IsZero() {
+		return false
+	}
+	return o.All || uglyName(r.Path)
+}
+
+// addCounterName: следующий свободный номер «Папка ГГГГ-ММ-ДД 001» в папке архива.
+func addCounterName(folder string, t time.Time, ext, dir string, reserved map[string]bool) string {
+	for i := 1; i < 100000; i++ {
+		n := fmt.Sprintf("%s %s %03d%s", folder, t.Format("2006-01-02"), i, ext)
+		p := filepath.Join(dir, n)
+		if reserved[pathKey(p)] {
+			continue
+		}
+		if _, err := os.Lstat(p); err == nil {
+			continue
+		}
+		return n
+	}
+	return folder + ext
 }

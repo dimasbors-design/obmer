@@ -58,13 +58,13 @@ func TestFlow(t *testing.T) {
 	if len(res.Exact) != 2 || len(res.Similar) != 1 || len(res.Series) != 1 {
 		t.Errorf("ожидалось 2 точных, 1 похожая, 1 серия")
 	}
-	pl := planSort(arc, "", true, true, recs)
+	pl := planSort(arc, "", true, true, recs, renameOpts{Mode: "date"})
 	for _, r := range pl.Rows {
 		t.Logf("РАСКЛАДКА %-7s %s → %s (%s) %s", r.Status, relPath(arc, r.From), relPath(arc, r.To), r.DateSrc, r.Note)
 	}
 	srcRecs, _ := walkMedia(a.ix, src, nil, j)
 	prepare(a, j, srcRecs, prepOpts{meta: true})
-	ap := planAdd(a, j, src, arc, true, srcRecs, recs)
+	ap := planAdd(a, j, src, arc, true, srcRecs, recs, renameOpts{Mode: "date"})
 	for _, r := range ap.Rows {
 		t.Logf("ДОБАВИТЬ %-7s %s → %s %s", r.Status, relPath(src, r.From), relPath(arc, r.To), r.Note)
 	}

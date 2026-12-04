@@ -33,12 +33,7 @@
   <button id="archiveBrowse" class="btn">Обзор…</button>
 </div>
 
-<div id="banner" class="banner">
-  <b>Перед работой закройте digiKam.</b> Когда закончите, откройте digiKam и выполните
-  «Альбомы → Сканировать на наличие новых элементов» (Scan for new items). Программа ничего не пишет внутрь фото,
-  не трогает базу digiKam и переносит файлы <code>.xmp</code> вместе с фото. Удаляет только в корзину Windows.
-  <button id="bannerClose" class="link">Понятно, скрыть</button>
-</div>
+
 
 <div id="jobbar" class="jobbar hidden">
   <div class="jobtext"><b id="jobName"></b> <span id="jobPhase"></span> <span id="jobCount"></span></div>
@@ -101,8 +96,7 @@
     <h2>Разложить по датам</h2>
     <div class="foldersSlot"></div>
     <p class="hint">Файлы раскладываются <b>внутри своих папок</b>: <code>Папка\год\месяц\фото</code>, например
-      <code>Акробатика\2011\02</code>. Названия ваших папок не меняются. То, что уже лежит в <code>…\год\месяц</code>
-      (это сделал digiKam), <b>не трогается</b>.</p>
+      <code>Акробатика\2011\02</code>. Названия ваших папок не меняются. То, что уже лежит в <code>…\год\месяц</code> <b>не трогается</b>.</p>
     <div class="opts">
       <label class="radio"><input type="radio" name="sortMode" value="move" checked> Переместить внутри архива</label>
       <label class="radio"><input type="radio" name="sortMode" value="copy"> Скопировать в другую папку:</label>
@@ -111,6 +105,16 @@
     </div>
     <label class="check"><input type="checkbox" id="sortFileDate" checked> Если даты нет ни в снимке, ни в имени файла — брать дату изменения файла
       <span class="muted">(без галочки такие файлы уйдут в папку «Без даты»)</span></label>
+<div class="opts">
+      <label class="field">Имена файлов:
+        <select class="renMode">
+          <option value="date">Дата и время: 2021-07-11 14-32-05.jpg</option>
+          <option value="datefolder">Дата, время и папка: 2021-07-11 14-32-05 Акробатика.jpg</option>
+          <option value="foldernum">Папка, дата и номер: Акробатика 2021-07-11 001.jpg</option>
+          <option value="none">Не переименовывать</option>
+        </select></label>
+      <label class="check" style="margin:0"><input type="checkbox" class="renAll"> переименовать все, а не только длинные непонятные имена</label>
+    </div>
     <div class="row"><button id="sortPlan" class="btn primary big">Показать план</button>
       <button id="sortUndo" class="btn ghost">Отменить последнюю раскладку</button></div>
     <div id="sortResult" class="planBox hidden"></div>
@@ -127,6 +131,16 @@
       <button id="sourceBrowse" class="btn small">Обзор…</button>
     </div>
     <label class="check"><input type="checkbox" id="addFileDate" checked> Если даты нет ни в снимке, ни в имени файла — брать дату изменения файла</label>
+<div class="opts">
+      <label class="field">Имена файлов:
+        <select class="renMode">
+          <option value="date">Дата и время: 2021-07-11 14-32-05.jpg</option>
+          <option value="datefolder">Дата, время и папка: 2021-07-11 14-32-05 Акробатика.jpg</option>
+          <option value="foldernum">Папка, дата и номер: Акробатика 2021-07-11 001.jpg</option>
+          <option value="none">Не переименовывать</option>
+        </select></label>
+      <label class="check" style="margin:0"><input type="checkbox" class="renAll"> переименовать все, а не только длинные непонятные имена</label>
+    </div>
     <div class="row"><button id="addPlan" class="btn primary big">Сравнить с архивом</button>
       <button id="addUndo" class="btn ghost">Убрать последнее добавленное</button></div>
     <div id="addResult" class="planBox hidden"></div>

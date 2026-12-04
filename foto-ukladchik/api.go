@@ -594,6 +594,8 @@ func (a *App) hSortPlan(w http.ResponseWriter, r *http.Request) {
 		Move     bool   `json:"move"`
 		Dest     string `json:"dest"`
 		FileDate bool   `json:"fileDate"`
+		Rename   string `json:"rename"`
+		RenAll   bool   `json:"renAll"`
 	}
 	if err := readBody(r, &req); err != nil {
 		writeErr(w, "неверные данные")
@@ -625,7 +627,7 @@ func (a *App) hSortPlan(w http.ResponseWriter, r *http.Request) {
 			return "", err
 		}
 		j.SetPhase("Составляю план", 0, 0)
-		pl := planSort(s.Archive, req.Dest, req.Move, req.FileDate, recs)
+		pl := planSort(s.Archive, req.Dest, req.Move, req.FileDate, recs, renameOpts{req.Rename, req.RenAll})
 		a.mu.Lock()
 		a.plan = pl
 		a.mu.Unlock()
@@ -643,6 +645,8 @@ func (a *App) hAddPlan(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Source   string `json:"source"`
 		FileDate bool   `json:"fileDate"`
+		Rename   string `json:"rename"`
+		RenAll   bool   `json:"renAll"`
 	}
 	if err := readBody(r, &req); err != nil {
 		writeErr(w, "неверные данные")
@@ -675,7 +679,7 @@ func (a *App) hAddPlan(w http.ResponseWriter, r *http.Request) {
 		if err := prepare(a, j, all, prepOpts{meta: true}); err != nil {
 			return "", err
 		}
-		pl := planAdd(a, j, src, s.Archive, req.FileDate, srcRecs, arcRecs)
+		pl := planAdd(a, j, src, s.Archive, req.FileDate, srcRecs, arcRecs, renameOpts{req.Rename, req.RenAll})
 		if j.Cancelled() {
 			return "", errCancelled
 		}
@@ -742,8 +746,7 @@ func (a *App) hPlanApply(w http.ResponseWriter, r *http.Request) {
 		if fails > 0 {
 			msg += fmt.Sprintf(" Ошибок: %d (подробности в журнале).", fails)
 		}
-		msg += " Теперь откройте digiKam и выполните «Сканировать на наличие новых элементов»."
-		return msg, nil
+				return msg, nil
 	})
 	if err != nil {
 		writeErr(w, err.Error())

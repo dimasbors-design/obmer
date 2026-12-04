@@ -68,7 +68,8 @@ async function loadState() {
   $('#sens').value = st.settings.sens || 'mid';
   $('#sortFileDate').checked = st.settings.fileDate !== false;
   $('#addFileDate').checked = st.settings.fileDate !== false;
-  if (st.settings.noBanner) $('#banner').classList.add('hidden');
+  $$('.renMode').forEach(x => x.value = st.settings.rename || 'date');
+  $$('.renAll').forEach(x => x.checked = !!st.settings.renAll);
   renderFolders();
   if (st.dupes) showDupesSummary(st.dupes);
   if (st.job && st.job.running) watchJob();
@@ -80,7 +81,7 @@ function renderFolders() {
     if (!slot.firstElementChild) slot.appendChild($('#foldersTpl').content.cloneNode(true));
     const list = $('.folderList', slot);
     const f = S.folders || [];
-    if (!f.length) { list.innerHTML = '<span class="muted">Выберите папку архива вверху — здесь появятся её папки.</span>'; continue; }
+    if (!f.length) { list.innerHTML = S.settings.archive ? '<span class="muted">В этой папке нет подпапок — обрабатываются все файлы прямо в ней.</span>' : '<span class="muted">Выберите папку архива вверху — здесь появятся её папки.</span>'; continue; }
     list.innerHTML = f.map((x, i) => `<div class="frow"><span class="pos">${i + 1}.</span>
       <input type="checkbox" data-i="${i}" ${x.on ? 'checked' : ''}>
       <span class="fname" title="${esc(x.name)}">${esc(x.name)}</span>
@@ -113,7 +114,11 @@ $('#sourceBrowse').onclick = () => browse('Выберите папку перв�
 $('#sortDest').addEventListener('change', e => { S.settings.dest = e.target.value.trim(); saveSettings(); });
 $('#sortDestBrowse').onclick = () => browse('Куда копировать разложенные файлы', p => { $('#sortDest').value = p; S.settings.dest = p; saveSettings(); $('input[name=sortMode][value=copy]').checked = true; });
 $('#openLogs').onclick = () => safe(() => api('/api/openlogs', {}));
-$('#bannerClose').onclick = () => { $('#banner').classList.add('hidden'); S.settings.noBanner = true; saveSettings(); };
+document.addEventListener('change', e => {
+  if (e.target.classList.contains('renMode')) { S.settings.rename = e.target.value; $$('.renMode').forEach(x => x.value = e.target.value); saveSettings(); }
+  if (e.target.classList.contains('renAll')) { S.settings.renAll = e.target.checked; $$('.renAll').forEach(x => x.checked = e.target.checked); saveSettings(); }
+});
+const renOpts = () => ({ rename: S.settings.rename || 'date', renAll: !!S.settings.renAll });
 for (const id of ['sortFileDate', 'addFileDate']) $('#' + id).addEventListener('change', e => {
   S.settings.fileDate = e.target.checked; $('#sortFileDate').checked = $('#addFileDate').checked = e.target.checked; saveSettings();
 });
@@ -292,9 +297,8 @@ $('#delBtn').onclick = async () => {
   let warn = '';
   if (r.allGone) warn = `<p style="color:#b91c1c"><b>Внимание:</b> в ${fmtN(r.allGone)} групп(ах) отмечены <b>все</b> файлы — от них не останется ни одной копии.</p>`;
   const ok = await modal(`<h3>Удалить ${fmtN(r.count)} файлов (${esc(r.size)})?</h3>
-    <p>Файлы уйдут в <b>корзину Windows</b> вместе с их .xmp. Их можно будет восстановить из корзины. Все действия записываются в журнал.</p>${warn}
-    <label class="check"><input type="checkbox" id="dkClosed"> digiKam закрыт</label>`,
-    [{ text: 'Отмена', value: false }, { text: 'Удалить в корзину', cls: 'danger', value: true, check: () => $('#dkClosed').checked || (toast('Отметьте, что digiKam закрыт.'), false) }]);
+    <p>Файлы уйдут в <b>корзину Windows</b> вместе с их .xmp. Их можно будет восстановить из корзины. Все действия записываются в журнал.</p>${warn}`,
+    [{ text: 'Отмена', value: false }, { text: 'Удалить в корзину', cls: 'danger', value: true }]);
   if (!ok) return;
   startJob('/api/dupes/delete', {}, async () => {
     const st = await api('/api/state'); if (st.dupes) showDupesSummary(st.dupes);
@@ -340,11 +344,11 @@ let planFilter = '', planOffset = 0;
 
 $('#sortPlan').onclick = () => {
   const move = $('input[name=sortMode]:checked').value === 'move';
-  startJob('/api/sort/plan', { move, dest: $('#sortDest').value.trim(), fileDate: $('#sortFileDate').checked }, j => { if (!j.err) showPlan('sort'); });
+  startJob('/api/sort/plan', { move, dest: $('#sortDest').value.trim(), fileDate: $('#sortFileDate').checked, ...renOpts() }, j => { if (!j.err) showPlan('sort'); });
 };
 $('#addPlan').onclick = () => {
   S.settings.source = $('#source').value.trim(); saveSettings();
-  startJob('/api/add/plan', { source: $('#source').value.trim(), fileDate: $('#addFileDate').checked }, j => { if (!j.err) showPlan('add'); });
+  startJob('/api/add/plan', { source: $('#source').value.trim(), fileDate: $('#addFileDate').checked, ...renOpts() }, j => { if (!j.err) showPlan('add'); });
 };
 $('#sortUndo').onclick = () => undo('sort', 'Вернуть файлы последней раскладки на старые места?');
 $('#addUndo').onclick = () => undo('add', 'Отправить в корзину файлы, добавленные в архив последним добавлением? Первоисточник не затрагивается.');
@@ -367,7 +371,7 @@ async function showPlan(kind) {
   const todo = kind === 'sort' ? (c.move || 0) + (c.nodate || 0) + (p.move ? 0 : (c.placed || 0)) : (c.new || 0) + (c.nodate || 0);
   box.innerHTML = `<div class="chips">${chips.filter(([k]) => c[k] || k === chips[0][0]).map(([k, t]) => `<button class="chip c-${k}" data-st="${k}"><b>${fmtN(c[k])}</b>${t}</button>`).join('')}
       <button class="chip active" data-st=""><b>${fmtN(Object.keys(stName).reduce((s, k) => s + (c[k] || 0), 0))}</b>Все</button></div>
-    <div class="muted">${kinds}${c.filedate ? ` · по дате файла (ненадёжно): ${fmtN(c.filedate)}` : ''}${c.newfolder ? ` · новых папок событий: ${fmtN(c.newfolder)}` : ''}</div>
+    <div class="muted">${kinds}${c.filedate ? ` · по дате файла (ненадёжно): ${fmtN(c.filedate)}` : ''}${c.newfolder ? ` · новых папок событий: ${fmtN(c.newfolder)}` : ''}${c.renamed ? ` · получат новое имя: ${fmtN(c.renamed)}` : ''}</div>
     ${todo ? `<div class="applyRow"><span>${kind === 'sort' ? (p.move ? 'Будет перемещено' : 'Будет скопировано') : 'Будет скопировано в архив'}: <b>${fmtN(todo)}</b> файлов (${fmtB(p.bytes)}).</span>
       <button class="btn primary" id="applyBtn">Выполнить</button></div>` : '<div class="hint">Делать ничего не нужно — всё уже на месте.</div>'}
     <table class="plan"><thead><tr><th>Состояние</th><th>Файл (было)</th><th>${kind === 'sort' ? 'Станет' : 'Куда / где уже есть'}</th><th>Дата</th><th>Откуда дата</th><th>Примечание</th></tr></thead><tbody></tbody></table>
@@ -397,9 +401,8 @@ async function loadRows(box) {
 async function applyPlan(kind, p, todo) {
   const what = kind === 'sort' ? (p.move ? `переместить ${fmtN(todo)} файлов внутри архива` : `скопировать ${fmtN(todo)} файлов в «${esc(p.dest)}»`) : `скопировать ${fmtN(todo)} новых файлов в архив`;
   const ok = await modal(`<h3>Выполнить?</h3><p>Программа собирается ${what}. Файлы .xmp переедут вместе с фото. Всё записывается в журнал,
-     последнюю операцию можно отменить кнопкой «${kind === 'sort' ? 'Отменить последнюю раскладку' : 'Убрать последнее добавленное'}».</p>
-     <label class="check"><input type="checkbox" id="dkClosed2"> digiKam закрыт</label>`,
-    [{ text: 'Отмена', value: false }, { text: 'Выполнить', cls: 'primary', value: true, check: () => $('#dkClosed2').checked || (toast('Отметьте, что digiKam закрыт.'), false) }]);
+     последнюю операцию можно отменить кнопкой «${kind === 'sort' ? 'Отменить последнюю раскладку' : 'Убрать последнее добавленное'}».</p>`,
+    [{ text: 'Отмена', value: false }, { text: 'Выполнить', cls: 'primary', value: true }]);
   if (!ok) return;
   startJob('/api/plan/apply', {}, j => {
     (kind === 'sort' ? $('#sortResult') : $('#addResult')).innerHTML = `<div class="hint">${esc(j.message || j.err)}</div>`;
