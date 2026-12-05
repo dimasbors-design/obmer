@@ -177,8 +177,8 @@
       <input id="syncB" type="text" class="path" placeholder="например, \\SERVER\Фото или F:\ARHIV-копия" spellcheck="false">
       <button id="syncBBrowse" class="btn small">Обзор…</button>
     </div>
-    <div class="row"><button id="syncPlan" class="btn primary big">Сверить</button>
-      <button id="syncSwap" class="btn" title="Когда архивы одинаковые: копия станет главным, главный — копией">⇄ Поменять местами</button>
+    <div class="row"><button id="syncPlan" class="btn primary big" title="Сравнить главный архив с копией и показать, что будет дописано, переложено и убрано из копии. Сам ничего не меняет — изменения только после кнопки «Выполнить».">Сверить</button>
+      <button id="syncSwap" class="btn" title="Поменять главный архив и копию ролями: копия станет главным (с ним будут работать пункты 1–4 и расписание), а главный — копией.&#10;Сначала кнопка сама проверяет, что архивы одинаковые. Если они ещё отличаются — ничего не меняет и показывает, что осталось сверить.&#10;Файлы при этом не копируются и не удаляются, меняются только настройки.">⇄ Поменять местами</button>
       <span id="syncStatus" class="muted"></span></div>
     <div id="syncResult" class="planBox hidden"></div>
     <details class="folders" open style="margin-top:16px">
