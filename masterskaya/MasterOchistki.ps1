@@ -4,7 +4,7 @@
 
 param([string]$Dock = '', [string]$Ready = '', [int]$HubPid = 0)  # -Dock: встроить окно во вкладку комплекса «Чистка PiCi»
 $ErrorActionPreference = 'Continue'
-$AppVersion = '1.9'
+$AppVersion = '2.0'
 
 # ---------- Права администратора ----------
 $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
@@ -284,6 +284,10 @@ function Update-CleanSizes {
         if ($it.Id -eq 'winold' -and $it.Row) { $it.Hidden = ($s -le 0); $it.Row.Visible = -not $it.Hidden }
         if ($it.Check -and $it.Check.Checked -and -not $it.Hidden) { $total += $s }
     }
+    $mx = 0; foreach ($it in $CleanItems) { if ($it.Size -gt $mx) { $mx = $it.Size } }
+    $script:CleanMax = $mx; $script:CleanSum = $total
+    foreach ($it in $CleanItems) { if ($it.Bar) { $it.Bar.Invalidate() } }
+    if ($script:DiskGauge) { $script:DiskGauge.Invalidate() }
     return $total
 }
 
@@ -876,6 +880,7 @@ $FontMain = New-Object Drawing.Font('Segoe UI', 10)
 $FontBold = New-Object Drawing.Font('Segoe UI', 10, [Drawing.FontStyle]::Bold)
 $FontHead = New-Object Drawing.Font('Segoe UI', 14, [Drawing.FontStyle]::Bold)
 $FontMono = New-Object Drawing.Font('Consolas', 10)
+$FontBtn  = New-Object Drawing.Font('Segoe UI', 11, [Drawing.FontStyle]::Bold)
 
 function New-Label([string]$text, [int]$x, [int]$y, [int]$w, [int]$h, $font = $null, $color = $null) {
     $l = New-Object Windows.Forms.Label
@@ -891,7 +896,7 @@ function New-Btn([string]$text, [int]$x, [int]$y, [int]$w, [int]$h = 34) {
     $b.Text = $text
     $b.Location = New-Object Drawing.Point($x, $y)
     $b.Size = New-Object Drawing.Size($w, $h)
-    $b.Font = $FontBold
+    $b.Font = $FontBtn
     $b.FlatStyle = 'Flat'
     $b.FlatAppearance.BorderSize = 2
     $b.FlatAppearance.BorderColor = [Drawing.Color]::FromArgb(21, 23, 26)
@@ -917,6 +922,33 @@ function Level-Text($lvl) {
     if ($lvl -eq 'safe') { return @('безопасно', $C_Safe) }
     if ($lvl -eq 'decide') { return @('на ваше решение', $C_Decide) }
     return @('не трогать', $C_Danger)
+}
+
+# ---------- Страницы на всю ширину окна ----------
+# «Широкие» элементы страницы (от 700 точек) тянутся за окном; у отдельных страниц — своя раскладка.
+$script:Fitters = @{}
+$script:ColBase = @{}
+function Register-Stretch($p) {
+    $list = New-Object System.Collections.ArrayList
+    foreach ($c in $p.Controls) { if ($c.Width -ge 700) { [void]$list.Add($c) } }
+    $p.Tag = $list
+    $p.Add_Resize({ try { Fit-Page $this } catch {} })
+}
+function Fit-Page($p) {
+    $w = $p.ClientSize.Width - 30
+    if ($w -lt 760) { $w = 760 }
+    foreach ($c in $p.Tag) { $c.Width = $w - ($c.Left - 10) }
+    foreach ($c in $p.Tag) { if ($c -is [Windows.Forms.ListView]) { Fit-Columns $c } }
+    if ($p.Name -and $script:Fitters.ContainsKey($p.Name)) { & $script:Fitters[$p.Name] $p $w }
+}
+function Fit-Columns($lv) {
+    if ($lv.Columns.Count -lt 2) { return }
+    if (-not $script:ColBase.ContainsKey($lv)) { $script:ColBase[$lv] = @($lv.Columns | ForEach-Object { $_.Width }) }
+    $base = $script:ColBase[$lv]
+    $sum = 0; foreach ($x in $base) { $sum += $x }
+    $f = ($lv.ClientSize.Width - 6) / $sum
+    if ($f -lt 1) { $f = 1 }
+    for ($i = 0; $i -lt $lv.Columns.Count; $i++) { $lv.Columns[$i].Width = [int]($base[$i] * $f) }
 }
 
 # ---------- Страницы ----------
@@ -970,22 +1002,68 @@ function Enter-Welcome {
 function Build-Clean($p) {
     $y = 10
     $p.Controls.Add((New-Label 'Безопасная очистка' 10 $y 780 30 $FontHead)); $y += 38
-    $p.Controls.Add((New-Label 'Мастер посчитал, сколько места занимает мусор. Зелёное отмечено сразу — это безопасно. Жёлтое — на ваше решение. Нажмите «Очистить отмеченное».' 10 $y 780 44)); $y += 52
+    $p.Controls.Add((New-Label 'Мастер посчитал, сколько места занимает мусор. Зелёное отмечено сразу — это безопасно. Жёлтое — на ваше решение. Нажмите «Очистить отмеченное».' 10 $y 780 44)); $y += 48
+    # шкала системного диска: занято / можно освободить / свободно
+    $gauge = New-Object Windows.Forms.Panel
+    $gauge.Location = New-Object Drawing.Point(10, $y); $gauge.Size = New-Object Drawing.Size(780, 58)
+    $gauge.BackColor = [Drawing.Color]::FromArgb(36, 39, 43)
+    $gauge.Add_Paint({
+        param($sender, $e)
+        try {
+            $sys = $script:Sys; if (-not $sys -or -not $sys.Total) { return }
+            $g = $e.Graphics; $W = $sender.ClientSize.Width - 20
+            $used = [double]($sys.Total - $sys.Free); $cl = [double]$script:CleanSum
+            if ($cl -gt $used) { $cl = $used }
+            $txt = (Tr ('Диск ' + $SysDrive + '  занято ')) + (Format-Size $used) + (Tr ' из ') + (Format-Size $sys.Total) + '  ·  ' + (Tr 'свободно ') + (Format-Size $sys.Free) + '  ·  ' + (Tr 'после очистки примерно ') + (Format-Size ($sys.Free + $cl))
+            $g.DrawString($txt, $FontBold, (New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(230, 232, 235))), 8, 5)
+            $x0 = 10; $y0 = 30; $h = 18
+            $g.FillRectangle((New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(70, 76, 84))), $x0, $y0, $W, $h)
+            $wu = [int]($W * $used / $sys.Total); $wc = [int]($W * $cl / $sys.Total)
+            $pct = $used / $sys.Total
+            $uc = [Drawing.Color]::FromArgb(160, 166, 174); if ($pct -gt 0.85) { $uc = [Drawing.Color]::FromArgb(239, 68, 68) } elseif ($pct -gt 0.75) { $uc = [Drawing.Color]::FromArgb(242, 183, 5) }
+            $g.FillRectangle((New-Object Drawing.SolidBrush($uc)), $x0, $y0, $wu, $h)
+            if ($wc -gt 0) { $g.FillRectangle((New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(127, 208, 75))), ($x0 + $wu - [math]::Max(2, $wc)), $y0, [math]::Max(2, $wc), $h) }
+        } catch {}
+    })
+    $script:DiskGauge = $gauge
+    $p.Controls.Add($gauge); $y += 66
     foreach ($it in $CleanItems) {
         $row = New-Object Windows.Forms.Panel
         $row.Location = New-Object Drawing.Point(10, $y); $row.Size = New-Object Drawing.Size(780, 34)
         $row.BackColor = [Drawing.Color]::FromArgb(245, 246, 247); $row.BorderStyle = 'FixedSingle'
         $cb = New-Object Windows.Forms.CheckBox
         $cb.Text = $it.Name; $cb.Checked = $it.Default; $cb.Font = $FontBold
-        $cb.Location = New-Object Drawing.Point(8, 4); $cb.Size = New-Object Drawing.Size(548, 26)
+        $cb.Location = New-Object Drawing.Point(8, 4); $cb.Size = New-Object Drawing.Size(420, 26)
+        # полоска: сколько места занимает этот пункт по сравнению с самым большим
+        $bar = New-Object Windows.Forms.Panel
+        $bar.Location = New-Object Drawing.Point(434, 11); $bar.Size = New-Object Drawing.Size(120, 12)
+        $bar.BackColor = [Drawing.Color]::FromArgb(222, 225, 229); $bar.Tag = $it
+        $bar.Add_Paint({
+            param($sender, $e)
+            try {
+                $i = $sender.Tag; $mx = [double]$script:CleanMax
+                if ($mx -gt 0 -and $i.Size -gt 0) {
+                    $fw = [int][math]::Max(3, $sender.ClientSize.Width * $i.Size / $mx)
+                    $col = [Drawing.Color]::FromArgb(127, 208, 75); if ($i.Level -ne 'safe') { $col = [Drawing.Color]::FromArgb(242, 183, 5) }
+                    $e.Graphics.FillRectangle((New-Object Drawing.SolidBrush($col)), 0, 0, $fw, $sender.ClientSize.Height)
+                }
+            } catch {}
+        })
         $lt = Level-Text $it.Level
         $lvl = New-Label $lt[0].ToUpper() 560 6 120 22 (New-Object Drawing.Font('Segoe UI', 8, [Drawing.FontStyle]::Bold)) ([Drawing.Color]::FromArgb(17, 34, 51))
         $lvl.TextAlign = 'MiddleCenter'; $lvl.BorderStyle = 'FixedSingle'
         if ($it.Level -eq 'safe') { $lvl.BackColor = [Drawing.Color]::FromArgb(127, 208, 75) } else { $lvl.BackColor = [Drawing.Color]::FromArgb(242, 183, 5) }
         $sz = New-Label '…' 686 5 86 24 (New-Object Drawing.Font('Consolas', 10, [Drawing.FontStyle]::Bold)) ([Drawing.Color]::FromArgb(157, 255, 92))
         $sz.TextAlign = 'MiddleRight'; $sz.BackColor = [Drawing.Color]::FromArgb(20, 33, 15)
-        $row.Controls.Add($cb); $row.Controls.Add($lvl); $row.Controls.Add($sz)
-        $it.Check = $cb; $it.SizeLabel = $sz; $it.Row = $row
+        $row.Controls.Add($cb); $row.Controls.Add($bar); $row.Controls.Add($lvl); $row.Controls.Add($sz)
+        $row.Add_Resize({
+            $c = $this.Controls; $W = $this.ClientSize.Width
+            $c[3].Left = $W - 94; $c[2].Left = $W - 220
+            $cw = [int][math]::Min(640, ($W - 232) * 0.62); $c[0].Width = $cw
+            $c[1].Left = $cw + 16; $c[1].Width = [math]::Max(10, $W - 232 - $cw - 16)
+            $c[1].Invalidate()
+        })
+        $it.Check = $cb; $it.SizeLabel = $sz; $it.Row = $row; $it.Bar = $bar
         $p.Controls.Add($row)
         $y += 38
     }
@@ -1053,30 +1131,52 @@ function Build-Tools($p) {
     $n = 1
     foreach ($t in $Tools) {
         $gb = New-Object Windows.Forms.GroupBox
-        $gb.Text = ('{0}. {1}' -f $n, $t.Name); $gb.Font = $FontBold
+        $gb.Text = ('{0}. {1}' -f $n, $t.Name); $gb.Font = (New-Object Drawing.Font('Segoe UI', 11, [Drawing.FontStyle]::Bold))
         $gb.Location = New-Object Drawing.Point(10, $y); $gb.Size = New-Object Drawing.Size(780, 230); $gb.Anchor = 'Top, Left, Right'
         $tips = New-Object Windows.Forms.TextBox
         $tips.Multiline = $true; $tips.ReadOnly = $true; $tips.Font = $FontMain; $tips.ScrollBars = 'Vertical'; $tips.BorderStyle = 'None'; $tips.BackColor = [Drawing.Color]::FromArgb(230, 232, 235)
-        $tips.Location = New-Object Drawing.Point(12, 24); $tips.Size = New-Object Drawing.Size(756, 130); $tips.Anchor = 'Top, Left, Right'
+        $tips.Location = New-Object Drawing.Point(12, 26); $tips.Size = New-Object Drawing.Size(756, 130)
         $tips.Text = $t.Tips
         $gb.Controls.Add($tips)
         $st = New-Label '' 12 158 756 22; $st.Font = $FontMain
         $gb.Controls.Add($st)
         $rb = New-Btn 'Запустить' 12 184 160 36
-        $rb.Font = $FontBold; $rb.Tag = $t
+        $rb.Tag = $t
         $rb.Add_Click({ Invoke-Tool $this.Tag })
         $gb.Controls.Add($rb)
         $cb = New-Btn 'Проверить снова' 182 184 160 36
-        $cb.Tag = $t; $cb.Font = $FontMain
+        $cb.Tag = $t
         $cb.Add_Click({ Update-ToolCard $this.Tag })
         $gb.Controls.Add($cb)
         $wb = New-Btn 'Сайт программы' 352 184 160 36
-        $wb.Tag = $t; $wb.Font = $FontMain
+        $wb.Tag = $t
         $wb.Add_Click({ Start-Process $this.Tag.Page })
         $gb.Controls.Add($wb)
         $t.StateLabel = $st; $t.RunBtn = $rb
         $p.Controls.Add($gb)
         $y += 240; $n++
+    }
+    $script:ToolsTop = 100
+}
+# три программы — три колонки на всю высоту, у каждой свои подсказки и кнопки
+$script:Fitters['step3'] = {
+    param($p, $w)
+    $gbs = @($p.Controls | Where-Object { $_ -is [Windows.Forms.GroupBox] })
+    if ($gbs.Count -eq 0) { return }
+    $gap = 12; $top = $script:ToolsTop
+    $three = ($w -ge 960)
+    if ($three) { $cw = [int](($w - 2 * $gap) / 3); $h = [math]::Max(420, $p.ClientSize.Height - $top - 14) } else { $cw = $w; $h = 330 }
+    for ($i = 0; $i -lt $gbs.Count; $i++) {
+        $gb = $gbs[$i]
+        if ($three) { $x = 10 + $i * ($cw + $gap); $yy = $top } else { $x = 10; $yy = $top + $i * ($h + 10) }
+        $gb.SetBounds($x, $yy + $p.AutoScrollPosition.Y, $cw, $h)
+        $c = $gb.Controls
+        $c[0].SetBounds(12, 28, $cw - 24, $h - 28 - 140)
+        $c[1].SetBounds(12, $h - 134, $cw - 24, 44)
+        $c[2].SetBounds(12, $h - 88, $cw - 24, 36)
+        $half = [int](($cw - 24 - 8) / 2)
+        $c[3].SetBounds(12, $h - 46, $half, 34)
+        $c[4].SetBounds(12 + $half + 8, $h - 46, $half, 34)
     }
 }
 function Enter-Tools { foreach ($t in $Tools) { Update-ToolCard $t } }
@@ -1155,27 +1255,46 @@ function Build-Cheats($p) {
     $y = 10
     $p.Controls.Add((New-Label 'Шпаргалка полезных команд' 10 $y 780 30 $FontHead)); $y += 38
     $p.Controls.Add((New-Label 'Адреса для браузера копируются кнопкой «Копировать» — вставьте их в адресную строку браузера (Ctrl+V) и нажмите Enter. Команды Windows можно сразу открыть кнопкой «Открыть».' 10 $y 780 44)); $y += 50
+    $script:CheatsTop = $y
     foreach ($c in $Cheats) {
-        $p.Controls.Add((New-Label $c.T 10 $y 780 22 $FontBold))
-        $y += 24
+        $card = New-Object Windows.Forms.Panel
+        $card.Location = New-Object Drawing.Point(10, $y); $card.Size = New-Object Drawing.Size(780, 118)
+        $card.BackColor = [Drawing.Color]::FromArgb(245, 246, 247); $card.BorderStyle = 'FixedSingle'
+        $card.Controls.Add((New-Label $c.T 10 6 740 24 (New-Object Drawing.Font('Segoe UI', 11, [Drawing.FontStyle]::Bold))))
         $tb = New-Object Windows.Forms.TextBox
         $tb.ReadOnly = $true; $tb.Font = $FontMono; $tb.Text = $c.C
-        $tb.Location = New-Object Drawing.Point(10, $y); $tb.Size = New-Object Drawing.Size(440, 26)
-        $p.Controls.Add($tb)
-        $bc = New-Btn 'Копировать' 460 ($y - 2) 120 30
+        $tb.Location = New-Object Drawing.Point(10, 36); $tb.Size = New-Object Drawing.Size(440, 26)
+        $card.Controls.Add($tb)
+        $bc = New-Btn 'Копировать' 460 33 130 32
         $bc.Tag = $c
         $bc.Add_Click({ [System.Windows.Forms.Clipboard]::SetText($this.Tag.C); Set-Status ('Скопировано: ' + $this.Tag.C + ' — вставьте Ctrl+V') })
-        $p.Controls.Add($bc)
-        if ($c.K -ne 'copy') {
-            $bo = New-Btn 'Открыть' 588 ($y - 2) 120 30
-            $bo.Tag = $c
-            $bo.Add_Click({ Invoke-Cheat $this.Tag })
-            $p.Controls.Add($bo)
-        }
-        $y += 30
-        $d = New-Label $c.D 10 $y 780 40 $null $C_Muted
-        $p.Controls.Add($d)
-        $y += 48
+        $card.Controls.Add($bc)
+        $bo = New-Btn 'Открыть' 598 33 130 32
+        $bo.Tag = $c
+        $bo.Add_Click({ Invoke-Cheat $this.Tag })
+        $bo.Visible = ($c.K -ne 'copy')
+        $card.Controls.Add($bo)
+        $card.Controls.Add((New-Label $c.D 10 70 740 42 $null $C_Muted))
+        $card.Add_Resize({
+            $k = $this.Controls; $W = $this.ClientSize.Width
+            $k[0].Width = $W - 20; $k[4].Width = $W - 20
+            $k[3].Left = $W - 140; $k[2].Left = $W - 278
+            $k[1].Width = [math]::Max(120, $W - 298)
+        })
+        $p.Controls.Add($card)
+        $y += 126
+    }
+}
+# шпаргалка — карточки в две колонки, если окно широкое
+$script:Fitters['step5'] = {
+    param($p, $w)
+    $cards = @($p.Controls | Where-Object { $_ -is [Windows.Forms.Panel] })
+    if ($cards.Count -eq 0) { return }
+    $cols = 1; if ($w -ge 1100) { $cols = 2 }
+    $gap = 12; $cw = [int](($w - ($cols - 1) * $gap) / $cols)
+    for ($i = 0; $i -lt $cards.Count; $i++) {
+        $col = $i % $cols; $rowN = [math]::Floor($i / $cols)
+        $cards[$i].SetBounds(10 + $col * ($cw + $gap), $script:CheatsTop + $rowN * 126 + $p.AutoScrollPosition.Y, $cw, 118)
     }
 }
 
@@ -1225,12 +1344,15 @@ function Go-Step([int]$n) {
         $pn = New-Object Windows.Forms.Panel
         $pn.Dock = 'Fill'; $pn.AutoScroll = $true; $pn.BackColor = [Drawing.Color]::FromArgb(230, 232, 235); $pn.BorderStyle = 'FixedSingle'; $pn.Padding = New-Object Windows.Forms.Padding(8)
         $pn.Visible = $false
+        $pn.Name = 'step' + $n
         & $st.Build $pn
+        Register-Stretch $pn
         $script:Content.Controls.Add($pn)
         $st.Panel = $pn
     }
     foreach ($o in $Steps) { if ($o.Panel) { $o.Panel.Visible = $false } }
     $st.Panel.Visible = $true
+    try { Fit-Page $st.Panel } catch {}
     $script:Current = $n
     if ($script:Visited -notcontains $n) { $script:Visited += $n }
     for ($i = 0; $i -lt $script:NavLabels.Count; $i++) {
@@ -1322,8 +1444,11 @@ $mcap.Dock = 'Bottom'; $mcap.TextAlign = 'MiddleCenter'; $mcap.BackColor = [Draw
 $mech.Controls.Add($pic); $mech.Controls.Add($mcap)
 $script:MechPic = $pic; $script:MechCap = $mcap
 try {
-    $script:MechAnim = [Drawing.Image]::FromFile((Join-Path $Root 'assets\mechanic.gif'))
-    $script:MechIdle = [Drawing.Image]::FromFile((Join-Path $Root 'assets\mechanic_idle.png'))
+    # робот-шахтёр Ай-бо (если картинок нет — прежний механик)
+    $an = Join-Path $Root 'assets\miner.gif'; $id = Join-Path $Root 'assets\miner_idle.png'
+    if (-not (Test-Path -LiteralPath $an)) { $an = Join-Path $Root 'assets\mechanic.gif'; $id = Join-Path $Root 'assets\mechanic_idle.png' }
+    $script:MechAnim = [Drawing.Image]::FromFile($an)
+    $script:MechIdle = [Drawing.Image]::FromFile($id)
     $pic.Image = $script:MechIdle
 } catch { $mech.Visible = $false }
 
