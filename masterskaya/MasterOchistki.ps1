@@ -4,7 +4,7 @@
 
 param([string]$Dock = '', [string]$Ready = '', [int]$HubPid = 0)  # -Dock: встроить окно во вкладку комплекса «Чистка PiCi»
 $ErrorActionPreference = 'Continue'
-$AppVersion = '2.0'
+$AppVersion = '2.1'
 
 # ---------- Права администратора ----------
 $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
@@ -876,10 +876,16 @@ function Build-Report {
 # ============================================================
 #   ИНТЕРФЕЙС
 # ============================================================
-$FontMain = New-Object Drawing.Font('Segoe UI', 10)
-$FontBold = New-Object Drawing.Font('Segoe UI', 10, [Drawing.FontStyle]::Bold)
-$FontHead = New-Object Drawing.Font('Segoe UI', 14, [Drawing.FontStyle]::Bold)
-$FontMono = New-Object Drawing.Font('Consolas', 10)
+$FontMain = New-Object Drawing.Font('Segoe UI', 11)
+$FontBold = New-Object Drawing.Font('Segoe UI', 11, [Drawing.FontStyle]::Bold)
+$FontHead = New-Object Drawing.Font('Segoe UI', 17, [Drawing.FontStyle]::Bold)
+$FontMono = New-Object Drawing.Font('Consolas', 11)
+$FontBig  = New-Object Drawing.Font('Segoe UI', 12)
+$FontBigB = New-Object Drawing.Font('Segoe UI', 12, [Drawing.FontStyle]::Bold)
+$TermBack = [Drawing.Color]::FromArgb(20, 33, 15)
+$TermFore = [Drawing.Color]::FromArgb(157, 255, 92)
+$script:Tip = New-Object Windows.Forms.ToolTip
+$script:Tip.AutoPopDelay = 20000
 $FontBtn  = New-Object Drawing.Font('Segoe UI', 11, [Drawing.FontStyle]::Bold)
 
 function New-Label([string]$text, [int]$x, [int]$y, [int]$w, [int]$h, $font = $null, $color = $null) {
@@ -953,28 +959,57 @@ function Fit-Columns($lv) {
 
 # ---------- Страницы ----------
 function Build-Welcome($p) {
-    $y = 10
-    $p.Controls.Add((New-Label 'Мастер по шагам почистит и ускорит этот компьютер' 10 $y 780 30 $FontHead))
-    $y += 40
-    $p.Controls.Add((New-Label 'Сначала мастер смотрит, потом показывает, что нашёл, а удаляет только то, что вы отметили. Перед очисткой создаётся точка восстановления, а каждое действие записывается в журнал.' 10 $y 780 44))
-    $y += 50
+    $W = @{}
+    $W.Head = New-Label 'Мастер по шагам почистит и ускорит этот компьютер' 10 10 780 36 $FontHead
+    $W.Desc = New-Label 'Сначала мастер смотрит, потом показывает, что нашёл, а удаляет только то, что вы отметили. Перед очисткой создаётся точка восстановления, а каждое действие записывается в журнал.' 10 50 780 50 $FontBig
     $tb = New-Object Windows.Forms.TextBox
-    $tb.Multiline = $true; $tb.ReadOnly = $true; $tb.Font = $FontMono; $tb.ScrollBars = 'Vertical'
-    $tb.Location = New-Object Drawing.Point(10, $y); $tb.Size = New-Object Drawing.Size(780, 170); $tb.Anchor = 'Top, Left, Right'
+    $tb.Multiline = $true; $tb.ReadOnly = $true; $tb.Font = (New-Object Drawing.Font('Consolas', 12)); $tb.ScrollBars = 'Vertical'
+    $tb.BackColor = $TermBack; $tb.ForeColor = $TermFore; $tb.BorderStyle = 'None'
+    $tb.Location = New-Object Drawing.Point(10, 104); $tb.Size = New-Object Drawing.Size(500, 260)
     $tb.Text = 'Собираю сведения о компьютере…'
-    $script:WelcomeInfo = $tb
-    $p.Controls.Add($tb)
-    $y += 182
-    $p.Controls.Add((New-Label 'Цвета в мастере:' 10 $y 780 22 $FontBold)); $y += 24
-    $p.Controls.Add((New-Label '■ Безопасно — можно смело чистить, Windows всё восстановит сама.' 20 $y 770 22 $null $C_Safe)); $y += 24
-    $p.Controls.Add((New-Label '■ На ваше решение — посмотрите и решите сами, мастер подскажет.' 20 $y 770 22 $null $C_Decide)); $y += 24
-    $p.Controls.Add((New-Label '■ Не трогать — системное, драйверы, защита. Мастер это не удаляет.' 20 $y 770 22 $null $C_Danger)); $y += 34
-    $p.Controls.Add((New-Label 'Шаги: 2) безопасная очистка → 3) крупные и старые файлы → 4) WizTree, удаление программ, старые драйверы → 5) автозагрузка и скорость → 6) шпаргалка команд → 7) итог и рекомендации.' 10 $y 780 44 $null $C_Muted))
-    $y += 54
-    $b = New-Btn '►  Начать: анализ и безопасная очистка' 10 $y 380 44
+    $script:WelcomeInfo = $tb; $W.Info = $tb
+    $W.LegCap = New-Label 'Цвета в мастере:' 520 104 300 26 $FontBigB
+    $W.Leg = @(
+        (New-Label '■ Безопасно — можно смело чистить, Windows всё восстановит сама.' 520 132 300 28 $FontBig $C_Safe),
+        (New-Label '■ На ваше решение — посмотрите и решите сами, мастер подскажет.' 520 160 300 28 $FontBig $C_Decide),
+        (New-Label '■ Не трогать — системное, драйверы, защита. Мастер это не удаляет.' 520 188 300 28 $FontBig $C_Danger))
+    $W.StepsCap = New-Label 'Что будет дальше:' 520 230 300 26 $FontBigB
+    $W.Steps = @()
+    foreach ($t in @(
+        '2 · Безопасная очистка — Корзина, временные файлы, кэши, журналы',
+        '3 · Крупные файлы — большие и забытые файлы в вашей папке',
+        '4 · Место, программы, драйверы — WizTree, удаление программ, старые драйверы',
+        '5 · Автозагрузка и скорость — что стартует с Windows, питание, SSD',
+        '6 · Шпаргалка команд — полезные адреса и инструменты Windows',
+        '7 · Итог и рекомендации — сколько освободили и что ещё сделать')) {
+        $W.Steps += (New-Label $t 520 260 300 28 $FontBig ([Drawing.Color]::FromArgb(40, 44, 50)))
+    }
+    $b = New-Btn '►  Начать: анализ и безопасная очистка' 10 380 440 50
+    $b.Font = $FontBigB
     Set-Primary $b
     $b.Add_Click({ Go-Step 1 })
-    $p.Controls.Add($b)
+    $W.Go = $b
+    $p.Controls.AddRange(@($W.Head, $W.Desc, $W.Info, $W.LegCap) + $W.Leg + @($W.StepsCap) + $W.Steps + @($W.Go))
+    $script:WelcomeW = $W
+}
+# первая страница: слева сведения о компьютере, справа цвета и шаги, кнопка внизу — без прокрутки
+$script:Fitters['step0'] = {
+    param($p, $w)
+    $W = $script:WelcomeW; if (-not $W) { return }
+    $H = $p.ClientSize.Height
+    $W.Head.SetBounds(10, 10, $w, 36)
+    $W.Desc.SetBounds(10, 50, $w, 50)
+    $L = [int]($w * 0.48); $R = $w - $L - 24; $x2 = 10 + $L + 24
+    $btnY = [math]::Max(330, $H - 68)
+    $W.Info.SetBounds(10, 108, $L, [math]::Max(200, $btnY - 108 - 16))
+    $y = 108
+    $W.LegCap.SetBounds($x2, $y, $R, 28); $y += 32
+    foreach ($l in $W.Leg) { $l.SetBounds($x2 + 6, $y, $R - 6, 28); $y += 30 }
+    $y += 16
+    $W.StepsCap.SetBounds($x2, $y, $R, 28); $y += 32
+    $sh = [int][math]::Max(28, [math]::Min(40, ($btnY - 16 - $y) / 6))
+    foreach ($l in $W.Steps) { $l.SetBounds($x2 + 6, $y, $R - 6, $sh); $y += $sh }
+    $W.Go.SetBounds(10, $btnY, 460, 52)
 }
 function Enter-Welcome {
     if ($script:SysShown) { return }
@@ -1001,7 +1036,7 @@ function Enter-Welcome {
 
 function Build-Clean($p) {
     $y = 10
-    $p.Controls.Add((New-Label 'Безопасная очистка' 10 $y 780 30 $FontHead)); $y += 38
+    $p.Controls.Add((New-Label 'Безопасная очистка' 10 $y 780 36 $FontHead)); $y += 44
     $p.Controls.Add((New-Label 'Мастер посчитал, сколько места занимает мусор. Зелёное отмечено сразу — это безопасно. Жёлтое — на ваше решение. Нажмите «Очистить отмеченное».' 10 $y 780 44)); $y += 48
     # шкала системного диска: занято / можно освободить / свободно
     $gauge = New-Object Windows.Forms.Panel
@@ -1072,15 +1107,44 @@ function Build-Clean($p) {
     $p.Controls.Add($script:CleanTotal); $y += 30
     $b = New-Btn 'ОЧИСТИТЬ ОТМЕЧЕННОЕ' 10 $y 260 40
     Set-Primary $b
+    $script:CleanBtns = @($b)
     $b.Add_Click({ Invoke-SafeClean })
     $p.Controls.Add($b)
     $b2 = New-Btn 'Пересчитать' 280 $y 140 40
+    $script:CleanBtns += $b2
     $b2.Add_Click({ Set-Busy $true; try { $t = Update-CleanSizes; $script:CleanTotal.Text = 'Можно освободить примерно: ' + (Format-Size $t) + ' (без учёта «Очистки диска» и DISM)' } finally { Set-Busy $false } })
     $p.Controls.Add($b2)
     $y += 50
     $script:CleanResult = New-Label '' 10 $y 780 24 $FontBold $C_Safe
     $p.Controls.Add($script:CleanResult); $y += 32
-    $p.Controls.Add((New-Label 'Не трогаем никогда: папку «Загрузки» (только вы сами в шаге 3), файлы для «Вернуть компьютер в исходное состояние», System32 и WinSxS вручную, файл подкачки, пароли и вкладки браузеров. «Чистильщики реестра» не используются — они не ускоряют компьютер, но могут сломать программы.' 10 $y 780 64 $null $C_Danger))
+    $script:CleanWarn = New-Label 'Не трогаем никогда: папку «Загрузки» (только вы сами в шаге 3), файлы для «Вернуть компьютер в исходное состояние», System32 и WinSxS вручную, файл подкачки, пароли и вкладки браузеров. «Чистильщики реестра» не используются — они не ускоряют компьютер, но могут сломать программы.' 10 $y 780 64 $null $C_Danger
+    $p.Controls.Add($script:CleanWarn)
+    $script:CleanGaugeBottom = 162
+}
+# безопасная очистка: строки делят высоту окна, кнопки и итог всегда видны без прокрутки
+$script:Fitters['step1'] = {
+    param($p, $w)
+    $H = $p.ClientSize.Height; $sy = $p.AutoScrollPosition.Y
+    $rows = @($CleanItems | Where-Object { $_.Row -and -not $_.Hidden })
+    if ($rows.Count -eq 0) { return }
+    $y0 = $script:CleanGaugeBottom
+    $bottom = 52 + 28 + 50
+    $rh = [int][math]::Max(32, [math]::Min(46, ($H - $y0 - $bottom - 10) / $rows.Count))
+    $y = $y0
+    foreach ($it in $rows) {
+        $r = $it.Row
+        $r.SetBounds(10, $y + $sy, $w, $rh - 4)
+        $ih = $r.ClientSize.Height
+        foreach ($c in $r.Controls) { $c.Top = [int](($ih - $c.Height) / 2) }
+        $y += $rh
+    }
+    $y += 6
+    $script:CleanBtns[0].SetBounds(10, $y + $sy, 300, 46)
+    $script:CleanBtns[1].SetBounds(320, $y + $sy, 170, 46)
+    $script:CleanTotal.SetBounds(506, $y + 11 + $sy, $w - 496, 26)
+    $y += 52
+    $script:CleanResult.SetBounds(10, $y + $sy, $w, 26); $y += 28
+    $script:CleanWarn.SetBounds(10, $y + $sy, $w, 48)
 }
 function Enter-Clean {
     if ($script:CleanAnalyzed) { return }
@@ -1095,7 +1159,7 @@ function Enter-Clean {
 
 function Build-Big($p) {
     $y = 10
-    $p.Controls.Add((New-Label 'Крупные и старые файлы' 10 $y 780 30 $FontHead)); $y += 38
+    $p.Controls.Add((New-Label 'Крупные и старые файлы' 10 $y 780 36 $FontHead)); $y += 44
     $p.Controls.Add((New-Label 'Ищу в вашей папке пользователя (Рабочий стол, Документы, Загрузки, Видео и т. д.) большие файлы и старые установщики в Загрузках. Системные папки не просматриваются. Отметьте ненужное галочкой.' 10 $y 780 44)); $y += 50
     $p.Controls.Add((New-Label 'Показывать файлы больше, МБ:' 10 ($y + 4) 230 24))
     $n = New-Object Windows.Forms.NumericUpDown
@@ -1126,7 +1190,7 @@ function Enter-Big { if (-not $script:BigScanned) { $script:BigScanned = $true; 
 
 function Build-Tools($p) {
     $y = 10
-    $p.Controls.Add((New-Label 'Что занимает место, ненужные программы, старые драйверы' 10 $y 780 30 $FontHead)); $y += 38
+    $p.Controls.Add((New-Label 'Что занимает место, ненужные программы, старые драйверы' 10 $y 780 36 $FontHead)); $y += 44
     $p.Controls.Add((New-Label 'Три проверенные бесплатные программы. Мастер запускает их по очереди и подсказывает, что нажимать. Если программы нет в папке Tools — нажмите «Скачать».' 10 $y 780 44)); $y += 52
     $n = 1
     foreach ($t in $Tools) {
@@ -1183,7 +1247,7 @@ function Enter-Tools { foreach ($t in $Tools) { Update-ToolCard $t } }
 
 function Build-Speed($p) {
     $y = 10
-    $p.Controls.Add((New-Label 'Автозагрузка и скорость' 10 $y 780 30 $FontHead)); $y += 38
+    $p.Controls.Add((New-Label 'Автозагрузка и скорость' 10 $y 780 36 $FontHead)); $y += 44
     $script:StartSummary = New-Label '' 10 $y 780 44
     $p.Controls.Add($script:StartSummary); $y += 48
     $lv = New-Lv 10 $y 780 230
@@ -1191,13 +1255,13 @@ function Build-Speed($p) {
     [void]$lv.Columns.Add('Откуда', 150); [void]$lv.Columns.Add('Команда', 400)
     $script:StartList = $lv; $p.Controls.Add($lv)
     $y += 236
-    $b1 = New-Btn 'Отметить рекомендованные' 10 $y 220 34
+    $b1 = New-Btn 'Отметить рекомендованные' 10 $y 250 36
     $b1.Add_Click({ foreach ($i in $script:StartList.Items) { $i.Checked = ($i.Tag.Enabled -and $i.Tag.Advice -eq 'ok') } })
-    $b2 = New-Btn 'Отключить отмеченные' 236 $y 190 34
+    $b2 = New-Btn 'Отключить отмеченные' 266 $y 216 36
     $b2.Add_Click({ Invoke-StartupAction 'off' })
-    $b3 = New-Btn 'Включить обратно' 432 $y 160 34
+    $b3 = New-Btn 'Включить обратно' 488 $y 180 36
     $b3.Add_Click({ Invoke-StartupAction 'on' })
-    $b4 = New-Btn 'Удалить битые записи' 598 $y 192 34
+    $b4 = New-Btn 'Удалить битые записи' 674 $y 220 36
     $b4.Add_Click({ Remove-BrokenStartup })
     $p.Controls.AddRange(@($b1, $b2, $b3, $b4)); $y += 40
     $p.Controls.Add((New-Label 'Отключение обратимо: программа не удаляется, просто не стартует с Windows. Это то же самое, что вкладка «Автозагрузка» в Диспетчере задач.' 10 $y 780 40 $null $C_Muted)); $y += 46
@@ -1218,7 +1282,7 @@ function Build-Speed($p) {
     $cbF = New-Object Windows.Forms.CheckBox; $cbF.Font = $FontMain
     $cbF.Text = 'Отключить прозрачность и анимацию окон (заметно на слабых компьютерах)'
     $cbF.Location = New-Object Drawing.Point(10, $y); $cbF.Size = New-Object Drawing.Size(600, 26)
-    $bFx = New-Btn 'Визуальные эффекты…' 615 ($y - 3) 175 30
+    $bFx = New-Btn 'Визуальные эффекты…' 615 ($y - 3) 210 32
     $bFx.Add_Click({ Start-Process 'SystemPropertiesPerformance.exe' })
     $p.Controls.AddRange(@($cbF, $bFx)); $y += 32
     $cbH = New-Object Windows.Forms.CheckBox; $cbH.Font = $FontMain
@@ -1253,65 +1317,80 @@ function Enter-Speed { Fill-Startup }
 
 function Build-Cheats($p) {
     $y = 10
-    $p.Controls.Add((New-Label 'Шпаргалка полезных команд' 10 $y 780 30 $FontHead)); $y += 38
-    $p.Controls.Add((New-Label 'Адреса для браузера копируются кнопкой «Копировать» — вставьте их в адресную строку браузера (Ctrl+V) и нажмите Enter. Команды Windows можно сразу открыть кнопкой «Открыть».' 10 $y 780 44)); $y += 50
+    $p.Controls.Add((New-Label 'Шпаргалка полезных команд' 10 $y 780 36 $FontHead)); $y += 44
+    $p.Controls.Add((New-Label 'Синяя полоса — адрес для браузера: «Копировать», вставьте в адресную строку (Ctrl+V) и нажмите Enter.   Оранжевая — команда Windows: сразу «Открыть».   Наведите мышь на пояснение — покажется целиком.' 10 $y 780 26 $null ([Drawing.Color]::FromArgb(70, 92, 120)))); $y += 30
     $script:CheatsTop = $y
     foreach ($c in $Cheats) {
         $card = New-Object Windows.Forms.Panel
-        $card.Location = New-Object Drawing.Point(10, $y); $card.Size = New-Object Drawing.Size(780, 118)
-        $card.BackColor = [Drawing.Color]::FromArgb(245, 246, 247); $card.BorderStyle = 'FixedSingle'
-        $card.Controls.Add((New-Label $c.T 10 6 740 24 (New-Object Drawing.Font('Segoe UI', 11, [Drawing.FontStyle]::Bold))))
+        $card.Location = New-Object Drawing.Point(10, $y); $card.Size = New-Object Drawing.Size(780, 100)
+        $card.BackColor = [Drawing.Color]::FromArgb(248, 249, 250); $card.BorderStyle = 'FixedSingle'
+        # цветная полоса слева: синяя — адрес для браузера, оранжевая — команда Windows (открывается кнопкой)
+        $stripe = New-Object Windows.Forms.Panel
+        $stripe.Location = New-Object Drawing.Point(0, 0); $stripe.Size = New-Object Drawing.Size(6, 100)
+        if ($c.K -eq 'copy') { $stripe.BackColor = [Drawing.Color]::FromArgb(61, 120, 200) } else { $stripe.BackColor = [Drawing.Color]::FromArgb(245, 154, 31) }
+        $card.Controls.Add($stripe)
+        $card.Controls.Add((New-Label $c.T 16 3 740 25 (New-Object Drawing.Font('Segoe UI', 11.5, [Drawing.FontStyle]::Bold)) ([Drawing.Color]::FromArgb(27, 29, 32))))
         $tb = New-Object Windows.Forms.TextBox
         $tb.ReadOnly = $true; $tb.Font = $FontMono; $tb.Text = $c.C
-        $tb.Location = New-Object Drawing.Point(10, 36); $tb.Size = New-Object Drawing.Size(440, 26)
+        $tb.BackColor = $TermBack; $tb.ForeColor = $TermFore; $tb.BorderStyle = 'FixedSingle'
+        $tb.Location = New-Object Drawing.Point(16, 30); $tb.Size = New-Object Drawing.Size(440, 26)
         $card.Controls.Add($tb)
-        $bc = New-Btn 'Копировать' 460 33 130 32
+        $bc = New-Btn 'Копировать' 460 29 124 29
         $bc.Tag = $c
+        $bc.BackColor = [Drawing.Color]::FromArgb(196, 214, 236)
         $bc.Add_Click({ [System.Windows.Forms.Clipboard]::SetText($this.Tag.C); Set-Status ('Скопировано: ' + $this.Tag.C + ' — вставьте Ctrl+V') })
         $card.Controls.Add($bc)
-        $bo = New-Btn 'Открыть' 598 33 130 32
+        $bo = New-Btn 'Открыть' 592 29 110 29
         $bo.Tag = $c
+        Set-Primary $bo
         $bo.Add_Click({ Invoke-Cheat $this.Tag })
         $bo.Visible = ($c.K -ne 'copy')
         $card.Controls.Add($bo)
-        $card.Controls.Add((New-Label $c.D 10 70 740 42 $null $C_Muted))
+        $d = New-Label $c.D 16 64 740 34 (New-Object Drawing.Font('Segoe UI', 10)) ([Drawing.Color]::FromArgb(70, 92, 120))
+        $d.AutoEllipsis = $true
+        $script:Tip.SetToolTip($d, $c.D)
+        $card.Controls.Add($d)
         $card.Add_Resize({
-            $k = $this.Controls; $W = $this.ClientSize.Width
-            $k[0].Width = $W - 20; $k[4].Width = $W - 20
-            $k[3].Left = $W - 140; $k[2].Left = $W - 278
-            $k[1].Width = [math]::Max(120, $W - 298)
+            $k = $this.Controls; $W = $this.ClientSize.Width; $Hh = $this.ClientSize.Height
+            $k[0].Height = $Hh
+            $k[1].Width = $W - 24
+            if ($k[4].Visible) { $k[4].Left = $W - 118; $k[3].Left = $W - 248 } else { $k[3].Left = $W - 132 }
+            $k[2].Width = [math]::Max(100, $k[3].Left - 24)
+            $k[5].SetBounds(16, 59, $W - 24, [math]::Max(14, $Hh - 60))
         })
         $p.Controls.Add($card)
-        $y += 126
+        $y += 108
     }
 }
-# шпаргалка — карточки в две колонки, если окно широкое
+# шпаргалка — карточки в 2–3 колонки так, чтобы всё влезло в окно без прокрутки
 $script:Fitters['step5'] = {
     param($p, $w)
     $cards = @($p.Controls | Where-Object { $_ -is [Windows.Forms.Panel] })
     if ($cards.Count -eq 0) { return }
-    $cols = 1; if ($w -ge 1100) { $cols = 2 }
-    $gap = 12; $cw = [int](($w - ($cols - 1) * $gap) / $cols)
+    $cols = 1; if ($w -ge 1300) { $cols = 3 } elseif ($w -ge 900) { $cols = 2 }
+    $gap = 8; $cw = [int](($w - ($cols - 1) * $gap) / $cols)
+    $rowsN = [math]::Ceiling($cards.Count / $cols)
+    $ch = [int][math]::Max(64, [math]::Min(130, ($p.ClientSize.Height - $script:CheatsTop - 6) / $rowsN - $gap))
     for ($i = 0; $i -lt $cards.Count; $i++) {
         $col = $i % $cols; $rowN = [math]::Floor($i / $cols)
-        $cards[$i].SetBounds(10 + $col * ($cw + $gap), $script:CheatsTop + $rowN * 126 + $p.AutoScrollPosition.Y, $cw, 118)
+        $cards[$i].SetBounds(10 + $col * ($cw + $gap), $script:CheatsTop + $rowN * ($ch + $gap) + $p.AutoScrollPosition.Y, $cw, $ch)
     }
 }
 
 function Build-Final($p) {
     $y = 10
-    $p.Controls.Add((New-Label 'Итог и рекомендации' 10 $y 780 30 $FontHead)); $y += 38
+    $p.Controls.Add((New-Label 'Итог и рекомендации' 10 $y 780 36 $FontHead)); $y += 44
     $tb = New-Object Windows.Forms.TextBox
     $tb.Multiline = $true; $tb.ReadOnly = $true; $tb.Font = $FontMain; $tb.ScrollBars = 'Vertical'
     $tb.Location = New-Object Drawing.Point(10, $y); $tb.Size = New-Object Drawing.Size(780, 380); $tb.Anchor = 'Top, Left, Right'
     $script:FinalBox = $tb; $p.Controls.Add($tb); $y += 390
-    $b1 = New-Btn 'Обновить отчёт' 10 $y 170 38
+    $b1 = New-Btn 'Обновить отчёт' 10 $y 190 40
     $b1.Add_Click({ Enter-Final })
-    $b2 = New-Btn 'Открыть папку журналов' 190 $y 220 38
+    $b2 = New-Btn 'Открыть папку журналов' 210 $y 250 40
     $b2.Add_Click({ Start-Process 'explorer.exe' $LogDir })
-    $b3 = New-Btn 'Очистить Корзину' 420 $y 170 38
+    $b3 = New-Btn 'Очистить Корзину' 470 $y 200 40
     $b3.Add_Click({ if (Ask 'Очистить Корзину на всех дисках? Вернуть файлы будет нельзя.') { Clear-RecycleBin -Force -ErrorAction SilentlyContinue; $script:NeedEmptyBin = $false; Add-Done 'Корзина очищена'; Enter-Final } })
-    $b4 = New-Btn 'Закрыть мастер' 600 $y 190 38
+    $b4 = New-Btn 'Закрыть мастер' 680 $y 190 40
     $b4.Add_Click({ $script:Form.Close() })
     $p.Controls.AddRange(@($b1, $b2, $b3, $b4))
 }
