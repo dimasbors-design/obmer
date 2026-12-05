@@ -4,7 +4,7 @@
 
 param([string]$Dock = '', [string]$Ready = '', [int]$HubPid = 0)  # -Dock: встроить окно во вкладку комплекса «Чистка PiCi»
 $ErrorActionPreference = 'Continue'
-$AppVersion = '2.1'
+$AppVersion = '2.2'
 
 # ---------- Права администратора ----------
 $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
@@ -207,7 +207,7 @@ function Get-SysInfo {
             } catch {}
         }
     } catch {}
-    try { $h = Get-Item -LiteralPath "$SysDrive\hiberfil.sys" -Force -ErrorAction Stop; $i.Hiber = [double]$h.Length } catch { $i.Hiber = 0 }
+    $i.Hiber = 0; if (Test-Path -LiteralPath "$SysDrive\hiberfil.sys") { try { $h = Get-Item -LiteralPath "$SysDrive\hiberfil.sys" -Force -ErrorAction Stop; $i.Hiber = [double]$h.Length } catch { $i.Hiber = 0 } }
     $i.WinOld = Test-Path -LiteralPath "$SysDrive\Windows.old"
     return $i
 }
@@ -995,21 +995,21 @@ function Build-Welcome($p) {
 # первая страница: слева сведения о компьютере, справа цвета и шаги, кнопка внизу — без прокрутки
 $script:Fitters['step0'] = {
     param($p, $w)
-    $W = $script:WelcomeW; if (-not $W) { return }
+    $WW = $script:WelcomeW; if (-not $WW) { return }
     $H = $p.ClientSize.Height
-    $W.Head.SetBounds(10, 10, $w, 36)
-    $W.Desc.SetBounds(10, 50, $w, 50)
+    $WW.Head.SetBounds(10, 10, $w, 36)
+    $WW.Desc.SetBounds(10, 50, $w, 50)
     $L = [int]($w * 0.48); $R = $w - $L - 24; $x2 = 10 + $L + 24
     $btnY = [math]::Max(330, $H - 68)
-    $W.Info.SetBounds(10, 108, $L, [math]::Max(200, $btnY - 108 - 16))
+    $WW.Info.SetBounds(10, 108, $L, [math]::Max(200, $btnY - 108 - 16))
     $y = 108
-    $W.LegCap.SetBounds($x2, $y, $R, 28); $y += 32
-    foreach ($l in $W.Leg) { $l.SetBounds($x2 + 6, $y, $R - 6, 28); $y += 30 }
+    $WW.LegCap.SetBounds($x2, $y, $R, 28); $y += 32
+    foreach ($lb in $WW.Leg) { $lb.SetBounds($x2 + 6, $y, $R - 6, 28); $y += 30 }
     $y += 16
-    $W.StepsCap.SetBounds($x2, $y, $R, 28); $y += 32
+    $WW.StepsCap.SetBounds($x2, $y, $R, 28); $y += 32
     $sh = [int][math]::Max(28, [math]::Min(40, ($btnY - 16 - $y) / 6))
-    foreach ($l in $W.Steps) { $l.SetBounds($x2 + 6, $y, $R - 6, $sh); $y += $sh }
-    $W.Go.SetBounds(10, $btnY, 460, 52)
+    foreach ($lb in $WW.Steps) { $lb.SetBounds($x2 + 6, $y, $R - 6, $sh); $y += $sh }
+    $WW.Go.SetBounds(10, $btnY, 460, 52)
 }
 function Enter-Welcome {
     if ($script:SysShown) { return }
@@ -1092,11 +1092,13 @@ function Build-Clean($p) {
         $sz.TextAlign = 'MiddleRight'; $sz.BackColor = [Drawing.Color]::FromArgb(20, 33, 15)
         $row.Controls.Add($cb); $row.Controls.Add($bar); $row.Controls.Add($lvl); $row.Controls.Add($sz)
         $row.Add_Resize({
+            try {
             $c = $this.Controls; $W = $this.ClientSize.Width
             $c[3].Left = $W - 94; $c[2].Left = $W - 220
             $cw = [int][math]::Min(640, ($W - 232) * 0.62); $c[0].Width = $cw
-            $c[1].Left = $cw + 16; $c[1].Width = [math]::Max(10, $W - 232 - $cw - 16)
+            $c[1].Left = $cw + 16; $c[1].Width = [int][math]::Max(10, $W - 232 - $cw - 16)
             $c[1].Invalidate()
+            } catch {}
         })
         $it.Check = $cb; $it.SizeLabel = $sz; $it.Row = $row; $it.Bar = $bar
         $p.Controls.Add($row)
@@ -1351,12 +1353,14 @@ function Build-Cheats($p) {
         $script:Tip.SetToolTip($d, $c.D)
         $card.Controls.Add($d)
         $card.Add_Resize({
+            try {
             $k = $this.Controls; $W = $this.ClientSize.Width; $Hh = $this.ClientSize.Height
             $k[0].Height = $Hh
             $k[1].Width = $W - 24
             if ($k[4].Visible) { $k[4].Left = $W - 118; $k[3].Left = $W - 248 } else { $k[3].Left = $W - 132 }
             $k[2].Width = [math]::Max(100, $k[3].Left - 24)
-            $k[5].SetBounds(16, 59, $W - 24, [math]::Max(14, $Hh - 60))
+            $k[5].SetBounds(16, 59, $W - 24, [int][math]::Max(14, $Hh - 60))
+            } catch {}
         })
         $p.Controls.Add($card)
         $y += 108
@@ -1560,12 +1564,14 @@ $form.Controls.Add($bottom)
 $form.Controls.Add($head)
 
 $form.Add_Resize({
+    try {
     $hVer.Left = $head.ClientSize.Width - 84
     $head.Invalidate()
     $w = $bar.ClientSize.Width
     $script:BtnNext.Left = $w - 160
     $script:BtnBack.Left = $w - 300
-    $script:StatusLabel.Width = [math]::Max(100, $w - 320)
+    $script:StatusLabel.Width = [int][math]::Max(100, $w - 320)
+    } catch {}
 })
 $form.Add_Shown({
     $hVer.Left = $head.ClientSize.Width - 84
@@ -1707,7 +1713,6 @@ namespace MOUi { public static class T {
   // ошибки окна не должны закрывать программу: записываем их в файл и работаем дальше
   public static void Hook(string path) {
     CrashLog = path;
-    Application.ThreadException += OnThread;
     AppDomain.CurrentDomain.UnhandledException += OnDomain;
   }
   public static void Note(string s) { try { if (CrashLog != null) File.AppendAllText(CrashLog, DateTime.Now.ToString("HH:mm:ss") + " " + s + "\r\n", Encoding.UTF8); } catch { } }
