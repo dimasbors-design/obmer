@@ -293,6 +293,8 @@ func (a *App) hDupesScan(w http.ResponseWriter, r *http.Request) {
 	}
 	tops, _ := a.scope()
 	err := a.jobs.Start("Поиск дубликатов", func(j *Job) (string, error) {
+		j.SetSteps(6) // поиск файлов, даты, фото, быстрое сравнение, полное, группы
+		j.NextStage()
 		recs, err := walkMedia(a.ix, s.Archive, tops, j)
 		if err != nil {
 			return "", err
@@ -300,6 +302,7 @@ func (a *App) hDupesScan(w http.ResponseWriter, r *http.Request) {
 		if err := prepare(a, j, recs, prepOpts{meta: true, analyze: true, hashes: true}); err != nil {
 			return "", err
 		}
+		j.NextStage()
 		j.SetPhase("Собираю группы", 0, 0)
 		c := a.ruleCtx()
 		res := findDupes(s.Archive, recs, c)

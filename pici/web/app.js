@@ -162,8 +162,9 @@ function watchJob(cb) {
     if (!j) return;
     $('#jobbar').classList.toggle('hidden', !j.running);
     $('#jobName').textContent = j.name + ':';
-    $('#jobPhase').textContent = j.phase || '';
-    $('#jobCount').textContent = j.total ? `${fmtN(j.done)} из ${fmtN(j.total)}` : '';
+    $('#jobPhase').textContent = (j.steps ? `Этап ${j.step} из ${j.steps}: ` : '') + (j.phase || '');
+    const left = j.left > 0 ? (j.left < 60 ? ' · осталось меньше минуты' : j.left < 3600 ? ` · осталось ≈ ${Math.round(j.left / 60)} мин` : ` · осталось ≈ ${Math.floor(j.left / 3600)} ч ${Math.round(j.left % 3600 / 60)} мин`) : '';
+    $('#jobCount').textContent = j.total ? `${fmtN(j.done)} из ${fmtN(j.total)}${left}` : '';
     $('#jobFill').style.width = j.total ? (100 * j.done / j.total).toFixed(1) + '%' : '100%';
     if (!j.running) {
       clearInterval(jobTimer); setButtonsBusy(false);

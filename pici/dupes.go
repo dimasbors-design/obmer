@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -18,15 +19,18 @@ type prepOpts struct {
 func chunked(items []*Rec, j *Job, ix *Index, label string, workers int, fn func(*Rec)) {
 	const chunk = 400
 	total := len(items)
+	j.NextStage()
+	j.SetPhase(label, 0, total)
+	var done atomic.Int64
 	for start := 0; start < total; start += chunk {
 		if j.Cancelled() {
 			return
 		}
 		end := min(total, start+chunk)
-		base := start
-		j.SetPhase(label, start, total)
-		parallel(items[start:end], workers, nil, func(r *Rec) { fn(r) })
-		j.SetProgress(base+(end-start), total)
+		parallel(items[start:end], workers, nil, func(r *Rec) {
+			fn(r)
+			j.SetProgress(int(done.Add(1)), total) // счётчик растёт после каждого файла
+		})
 		ix.Touch()
 		ix.Save()
 	}

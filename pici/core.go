@@ -361,6 +361,9 @@ type Job struct {
 	cancel   atomic.Bool
 	started  time.Time
 	finished time.Time
+	step     int // этап «N из M», если задание его ведёт
+	steps    int
+	stageAt  time.Time
 }
 
 type JobView struct {
@@ -372,6 +375,20 @@ type JobView struct {
 	Err     string `json:"err"`
 	Message string `json:"message"`
 	Seconds int    `json:"seconds"`
+	Step    int    `json:"step,omitempty"`
+	Steps   int    `json:"steps,omitempty"`
+	Left    int    `json:"left,omitempty"` // примерно секунд до конца этапа
+}
+
+// SetSteps — сколько этапов у задания; NextStage — начало следующего.
+func (j *Job) SetSteps(n int) { j.mu.Lock(); j.steps, j.step = n, 0; j.mu.Unlock() }
+func (j *Job) NextStage() {
+	j.mu.Lock()
+	if j.steps > 0 && j.step < j.steps {
+		j.step++
+	}
+	j.stageAt = time.Now()
+	j.mu.Unlock()
 }
 
 func (j *Job) Cancelled() bool { return j.cancel.Load() }
@@ -395,7 +412,16 @@ func (j *Job) View() JobView {
 	if !j.Running {
 		end = j.finished
 	}
-	return JobView{j.Name, j.Phase, j.Done, j.Total, j.Running, j.Err, j.Message, int(end.Sub(j.started).Seconds())}
+	v := JobView{Name: j.Name, Phase: j.Phase, Done: j.Done, Total: j.Total, Running: j.Running, Err: j.Err, Message: j.Message, Seconds: int(end.Sub(j.started).Seconds())}
+	if j.steps > 0 && j.step > 0 {
+		v.Step, v.Steps = j.step, j.steps
+	}
+	if j.Running && !j.stageAt.IsZero() && j.Done > 0 && j.Total > j.Done {
+		if el := time.Since(j.stageAt); el > 8*time.Second {
+			v.Left = int(el.Seconds() * float64(j.Total-j.Done) / float64(j.Done))
+		}
+	}
+	return v
 }
 
 type Jobs struct {
