@@ -436,6 +436,33 @@ $('#syncPlan').onclick = async () => {
   await safe(() => api('/api/settings', S.settings));
   startJob('/api/sync/plan', {}, j => { if (!j.err) showPlan('sync'); });
 };
+// главный ⇄ копия: только когда архивы уже одинаковые (сначала проверяем свежей сверкой)
+$('#syncSwap').onclick = async () => {
+  const A = $('#syncA').value.trim(), B = $('#syncB').value.trim();
+  if (!A || !B) { toast('Сначала укажите главный архив и копию.', true); return; }
+  S.settings.syncA = A; S.settings.syncB = B;
+  await safe(() => api('/api/settings', S.settings));
+  toast('Проверяю, что архивы одинаковые…');
+  startJob('/api/sync/plan', {}, async j => {
+    if (j.err) return;
+    const st = await api('/api/state').catch(() => null);
+    const c = (st && st.plan && st.plan.counts) || {};
+    const todo = (c.scopy || 0) + (c.smove || 0) + (c.sdel || 0);
+    if (todo || c.error) {
+      showPlan('sync');
+      toast(`Архивы ещё отличаются (изменений: ${fmtN(todo)}${c.error ? ', ошибок: ' + fmtN(c.error) : ''}). Сначала выполните сверку, потом меняйте местами.`, true);
+      return;
+    }
+    S.settings.syncA = B; S.settings.syncB = A;
+    S.settings.archive = B; S.settings.order = []; S.settings.excluded = [];
+    const r = await safe(() => api('/api/settings', S.settings));
+    if (r) { S.folders = r.folders || []; renderFolders(); }
+    $('#syncA').value = B; $('#syncB').value = A; $('#archive').value = B;
+    $('#syncResult').classList.add('hidden');
+    resetDupes(); viewLoaded = false;
+    toast(`Готово: главный архив теперь ${B}, копия — ${A}. Пункты 1–4 работают с новым главным, расписание сверки тоже.`);
+  });
+};
 $('#syncSave').onclick = async () => {
   S.settings.syncA = $('#syncA').value.trim(); S.settings.syncB = $('#syncB').value.trim();
   await safe(() => api('/api/settings', S.settings));
