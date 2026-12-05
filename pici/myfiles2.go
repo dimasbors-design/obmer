@@ -205,12 +205,18 @@ type mfScan struct {
 	Roots   []string  `json:"roots"`
 	At      string    `json:"at"`
 	Wasted  int64     `json:"wasted"`
+	Stopped bool      `json:"stopped,omitempty"`
+	MinDup  int64     `json:"minDup"`
+	// для окна выбора, заполняется при каждом ответе
+	Dirs    []string `json:"dirs"`
+	Custom  bool     `json:"custom"`
+	Drives  []string `json:"drives"`
 	allowed map[string]bool
 }
 
 const bigFileMin = 100 << 20
 
-func scanRoots() []string {
+func defaultScanRoots() []string {
 	var out []string
 	for _, p := range userFolders() {
 		if (p.Key == "desktop" || p.Key == "docs" || p.Key == "down") && p.Path != "" {
@@ -229,8 +235,19 @@ func (m *MyFiles) runScan() {
 		return
 	}
 	m.scan = mfScan{Running: true, Text: "Составляю список файлов…"}
+	m.scanStop = false
+	roots := append([]string(nil), m.ScanDirs...)
 	m.mu.Unlock()
-	roots := scanRoots()
+	if len(roots) == 0 {
+		roots = defaultScanRoots()
+	}
+	var minDup int64 = 4096
+	for _, r := range roots {
+		if isDriveRoot(r) {
+			minDup = 1 << 20 // целый диск: ищем одинаковые от 1 МБ, мелочь только мешает
+		}
+	}
+	stopped := func() bool { m.mu.Lock(); defer m.mu.Unlock(); return m.scanStop }
 	setText := func(t string, n int) { m.mu.Lock(); m.scan.Text, m.scan.Files = t, n; m.mu.Unlock() }
 	type fi struct {
 		p   string
@@ -241,17 +258,20 @@ func (m *MyFiles) runScan() {
 	seen := map[string]bool{}
 	for _, root := range roots {
 		filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+			if stopped() {
+				return filepath.SkipAll
+			}
 			if err != nil {
 				return nil
 			}
 			name := d.Name()
 			if d.IsDir() {
-				if p != root && (strings.HasPrefix(name, ".") || name == oldDirName || name == "node_modules" || name == "$RECYCLE.BIN") {
+				if p != root && (strings.HasPrefix(name, ".") || name == oldDirName || name == quarantineName || name == "node_modules" || skipSysDir[strings.ToLower(name)]) {
 					return filepath.SkipDir
 				}
 				return nil
 			}
-			if !d.Type().IsRegular() || strings.EqualFold(name, "desktop.ini") || strings.HasPrefix(name, "~$") {
+			if !d.Type().IsRegular() || strings.EqualFold(name, "desktop.ini") || strings.HasPrefix(name, "~$") || skipSysFile[strings.ToLower(name)] {
 				return nil
 			}
 			key := strings.ToLower(p)
@@ -262,7 +282,7 @@ func (m *MyFiles) runScan() {
 			if info, err := d.Info(); err == nil && info.Size() > 0 {
 				all = append(all, fi{p, info.Size(), info.ModTime()})
 				if len(all)%2000 == 0 {
-					setText("Составляю список файлов…", len(all))
+					setText("Составляю список файлов… "+root, len(all))
 				}
 			}
 			return nil
@@ -284,7 +304,7 @@ func (m *MyFiles) runScan() {
 	// одинаковые: сначала по размеру, потом по содержимому
 	bySize := map[int64][]fi{}
 	for _, f := range all {
-		if f.sz >= 4096 {
+		if f.sz >= minDup {
 			bySize[f.sz] = append(bySize[f.sz], f)
 		}
 	}
@@ -295,14 +315,36 @@ func (m *MyFiles) runScan() {
 		if len(group) < 2 {
 			continue
 		}
-		byHash := map[string][]fi{}
+		if stopped() {
+			break
+		}
+		// сначала начало файла (быстро), потом целиком — только у совпавших
+		byHead := map[string][]fi{}
 		for _, f := range group {
-			if h, err := hashFile(f.p); err == nil {
-				byHash[h] = append(byHash[h], f)
+			if h, err := hashHead(f.p); err == nil {
+				byHead[h] = append(byHead[h], f)
 			}
 			checked++
 			if checked%50 == 0 {
 				setText(fmt.Sprintf("Сравниваю похожие по размеру файлы… %d", checked), len(all))
+			}
+		}
+		byHash := map[string][]fi{}
+		for hk, hg := range byHead {
+			if len(hg) < 2 {
+				continue
+			}
+			if sz <= 64<<10 { // файл целиком уже сравнён по началу
+				byHash[hk] = hg
+				continue
+			}
+			for _, f := range hg {
+				if stopped() {
+					break
+				}
+				if h, err := hashFile(f.p); err == nil {
+					byHash[h] = append(byHash[h], f)
+				}
 			}
 		}
 		for _, g := range byHash {
@@ -342,7 +384,7 @@ func (m *MyFiles) runScan() {
 			}
 		}
 	}
-	m.scan = mfScan{Text: "", Files: len(all), Dups: dups, Big: big, Roots: roots, At: time.Now().Format("02.01.2006 15:04"), Wasted: wasted, allowed: allowed}
+	m.scan = mfScan{Text: "", Files: len(all), Dups: dups, Big: big, Roots: roots, At: time.Now().Format("02.01.2006 15:04"), Wasted: wasted, allowed: allowed, Stopped: m.scanStop, MinDup: minDup}
 	m.logf(false, "Поиск одинаковых и больших файлов: просмотрено %d, одинаковых групп %d, больших файлов %d", len(all), len(dups), len(big))
 	m.mu.Unlock()
 }
@@ -350,7 +392,59 @@ func (m *MyFiles) runScan() {
 func (m *MyFiles) scanView() mfScan {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.scan
+	return m.scanViewLocked()
+}
+
+func (m *MyFiles) scanViewLocked() mfScan {
+	v := m.scan
+	v.Custom = len(m.ScanDirs) > 0
+	v.Dirs = append([]string(nil), m.ScanDirs...)
+	v.Drives = listDrives()
+	return v
+}
+
+var skipSysDir = map[string]bool{"windows": true, "program files": true, "program files (x86)": true, "programdata": true, "$recycle.bin": true,
+	"system volume information": true, "recovery": true, "appdata": true, "$winreagent": true, "config.msi": true, "msocache": true, "$windows.~bt": true, "$windows.~ws": true, "windows.old": true}
+var skipSysFile = map[string]bool{"pagefile.sys": true, "hiberfil.sys": true, "swapfile.sys": true, "dumpstack.log": true, "dumpstack.log.tmp": true}
+
+func isDriveRoot(p string) bool {
+	c := filepath.Clean(p)
+	return c == "/" || (len(c) <= 3 && len(c) >= 2 && c[1] == ':')
+}
+
+// listDrives — буквы дисков, которые сейчас есть (C:\, D:\ …). На не-Windows пусто.
+var drivesCache struct {
+	at   time.Time
+	list []string
+}
+
+func listDrives() []string {
+	if time.Since(drivesCache.at) < 30*time.Second {
+		return drivesCache.list
+	}
+	defer func() { drivesCache.at = time.Now() }()
+	var out []string
+	for c := 'C'; c <= 'Z'; c++ {
+		d := string(c) + `:\`
+		if st, err := os.Stat(d); err == nil && st.IsDir() {
+			out = append(out, d)
+		}
+	}
+	drivesCache.list = out
+	return out
+}
+
+func hashHead(p string) (string, error) {
+	f, err := os.Open(p)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.CopyN(h, f, 64<<10); err != nil && err != io.EOF {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
 func (m *MyFiles) extraRoutes(api func(string, func(http.ResponseWriter, *http.Request))) {
@@ -367,6 +461,61 @@ func (m *MyFiles) extraRoutes(api func(string, func(http.ResponseWriter, *http.R
 			time.Sleep(100 * time.Millisecond)
 		}
 		hubJSON(w, m.scanView())
+	})
+	api("/api/files/scanstop", func(w http.ResponseWriter, r *http.Request) {
+		m.mu.Lock()
+		m.scanStop = true
+		m.mu.Unlock()
+		time.Sleep(300 * time.Millisecond)
+		hubJSON(w, m.scanView())
+	})
+	// где искать: свои папки и целые диски
+	api("/api/files/scandirs", func(w http.ResponseWriter, r *http.Request) {
+		var q struct{ What, Dir string }
+		readBody(r, &q)
+		add := ""
+		switch q.What {
+		case "add":
+			add = browseFolder("Где искать одинаковые и большие файлы (можно выбрать целый диск)")
+		case "drive":
+			for _, d := range listDrives() {
+				if d == q.Dir {
+					add = d
+				}
+			}
+		}
+		m.mu.Lock()
+		switch q.What {
+		case "rm":
+			var nd []string
+			for _, d := range m.ScanDirs {
+				if d != q.Dir {
+					nd = append(nd, d)
+				}
+			}
+			m.ScanDirs = nd
+		case "reset":
+			m.ScanDirs = nil
+		}
+		if add != "" {
+			if len(m.ScanDirs) == 0 && q.What == "add" {
+				// первая своя папка — стандартные остаются в списке, их можно убрать крестиком
+				m.ScanDirs = append(m.ScanDirs, defaultScanRoots()...)
+			}
+			dup := false
+			for _, d := range m.ScanDirs {
+				if sameDir(d, add) {
+					dup = true
+				}
+			}
+			if !dup {
+				m.ScanDirs = append(m.ScanDirs, add)
+			}
+		}
+		m.dirty = true
+		v := m.scanViewLocked()
+		m.mu.Unlock()
+		hubJSON(w, v)
 	})
 	api("/api/files/show", func(w http.ResponseWriter, r *http.Request) {
 		var q struct{ Path string }
@@ -416,7 +565,12 @@ func (m *MyFiles) extraRoutes(api func(string, func(http.ResponseWriter, *http.R
 			hubErr(w, "Ничего не отмечено")
 			return
 		}
-		errs := recycle(paths, filepath.Dir(paths[0]))
+		errs := map[string]string{}
+		for _, p := range paths {
+			for k, v := range recycle([]string{p}, filepath.Dir(p)) {
+				errs[k] = v
+			}
+		}
 		gone := map[string]bool{}
 		for _, p := range paths {
 			if _, bad := errs[p]; !bad {

@@ -66,6 +66,7 @@ function show(id) {
   renderTabs();
   clearInterval(show.poll);
   $('#page').classList.toggle('wide', id === 'help' || id === 'files');
+  { const vp = $('#v-page'); if (vp) vp.scrollTop = 0; }
   if (id === 'home') { showView('home'); return; }
   const t = TABS.find(x => x.id === id);
   if (t.soon) { showView('page'); renderSoon(t); return; }
@@ -254,12 +255,23 @@ const Files = {
   },
   scanHtml() {
     const s = this.scan || {};
-    let h = `<div class="sect tidy"><div class="phead2"><h3>🧹 Порядок в папках</h3><span class="note">Рабочий стол, Документы и Загрузки: одинаковые файлы и самые большие</span><span class="sp"></span>
-      <button class="btn or" data-f="scan" ${s.running ? 'disabled' : ''}>${s.at ? '↻ Искать заново' : '🔎 Найти одинаковые и большие файлы'}</button></div>`;
+    let h = `<div class="sect tidy"><div class="phead2"><h3>🧹 Порядок в папках</h3><span class="note">Одинаковые файлы и самые большие — в папках, которые вы выберете, или на целом диске</span><span class="sp"></span>
+      ${s.running ? '<button class="btn" data-f="scanstop">■ Остановить</button>' : `<button class="btn or" data-f="scan">${s.at ? '↻ Искать заново' : '🔎 Найти одинаковые и большие файлы'}</button>`}</div>`;
+    const dirs = s.custom ? (s.dirs || []) : [];
+    h += `<div class="sdirs"><span class="slab">Где искать:</span>`;
+    if (!s.custom) h += `<span class="schip std">Рабочий стол, Документы, Загрузки <i>(стандартно)</i></span>`;
+    for (const d of dirs) h += `<span class="schip">${/^[A-Z]:\\?$/i.test(d) ? '💽 Диск ' + esc(d) + ' целиком' : '📁 ' + esc(d)}<button class="ibtn" data-f="sdrm" data-dir="${esc(d)}" title="Убрать" ${s.running ? 'disabled' : ''}>✕</button></span>`;
+    if (!s.running) {
+      h += `<button class="btn small" data-f="sdadd">+ Папка</button>`;
+      for (const dr of s.drives || []) if (!dirs.includes(dr)) h += `<button class="btn small" data-f="sddrive" data-dir="${esc(dr)}">💽 Весь диск ${esc(dr.slice(0, 2))}</button>`;
+      if (s.custom) h += `<button class="link" data-f="sdreset">Вернуть стандартные</button>`;
+    }
+    h += `</div>`;
+    if (dirs.some(d => /^[A-Z]:\\?$/i.test(d))) h += `<p class="note">Целый диск: системные папки (Windows, Program Files, AppData) пропускаются, одинаковые ищутся от 1 МБ. Большой диск может проверяться несколько минут.</p>`;
     if (s.running) return h + `<p class="note"><span class="rspin"></span> ${esc(s.text || 'Ищу…')} ${s.files ? '· файлов: ' + s.files : ''}</p></div>`;
     if (!s.at) return h + `<p class="note">Ничего не удаляется само. Вы увидите список и сами отметите, что отправить в Корзину. Из каждой группы одинаковых один файл всегда остаётся.</p></div>`;
     const npick = Object.keys(this.pick).filter(k => this.pick[k]).length;
-    h += `<p class="note">Проверено ${s.files} файлов · ${esc(s.at)} · одинаковые копии занимают лишние <b>${this.size(s.wasted || 0)}</b></p>
+    h += `<p class="note">${s.stopped ? '<b>Поиск остановлен — показано то, что успел найти.</b> ' : ''}Проверено ${s.files} файлов · ${esc(s.at)} · одинаковые копии занимают лишние <b>${this.size(s.wasted || 0)}</b></p>
       <div class="tcols"><div><h4>Одинаковые файлы <span class="note">(групп: ${(s.dups || []).length})</span></h4>`;
     if (!(s.dups || []).length) h += '<p class="note">Одинаковых файлов не найдено 👍</p>';
     (s.dups || []).forEach((g, gi) => {
@@ -369,6 +381,11 @@ document.addEventListener('click', e => {
     case 'risks': Files.risksOpen = !Files.risksOpen; Files.draw(); break;
     case 'goto': Files.open[id] = true; Files.draw(); { const el = document.querySelector(`.fhead[data-id="${id}"]`); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } break;
     case 'scan': Files.scanAct('/api/files/scan', { start: true }); break;
+    case 'scanstop': Files.scanAct('/api/files/scanstop', {}); break;
+    case 'sdadd': Files.scanAct('/api/files/scandirs', { what: 'add' }); break;
+    case 'sddrive': Files.scanAct('/api/files/scandirs', { what: 'drive', dir }); break;
+    case 'sdrm': Files.scanAct('/api/files/scandirs', { what: 'rm', dir }); break;
+    case 'sdreset': Files.scanAct('/api/files/scandirs', { what: 'reset' }); break;
     case 'show': e.preventDefault(); api('/api/files/show', { path: b.dataset.path }).catch(() => { }); break;
     case 'pickdup': { const g = (Files.scan.dups || [])[+b.dataset.g]; if (g) { const keep = g.files.find(f => f.mine) || g.files[0]; g.files.forEach(f => Files.pick[f.path] = f !== keep && !f.mine); } Files.draw(); } break;
     case 'trash': {

@@ -57,11 +57,13 @@ type MyFiles struct {
 	Keep    int       `json:"keep"`
 	Pause   bool      `json:"pause"`
 	Bg      bool      `json:"bg"`
+	ScanDirs []string `json:"scanDirs,omitempty"` // где искать одинаковые и большие файлы (пусто — Рабочий стол, Документы, Загрузки)
 	Journal []MFLog   `json:"journal"`
 	quit    chan struct{}
 	dirty   bool
 	vjob    mfJob
 	scan    mfScan
+	scanStop bool
 }
 
 func loadMyFiles(dataDir string) *MyFiles {

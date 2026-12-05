@@ -273,3 +273,9 @@ code { background: rgba(0,0,0,.35); padding: 1px 6px; border-radius: 4px; font-s
 .tfoot { display: flex; align-items: center; gap: 10px; margin-top: 10px; border-top: 1px solid rgba(255,255,255,.08); padding-top: 10px; }
 .btn[disabled] { opacity: .45; cursor: default; }
 .rspin { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--or); border-top-color: transparent; border-radius: 50%; animation: spin 1s linear infinite; vertical-align: middle; }
+.sdirs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0 8px; }
+.slab { font-weight: 700; color: #fff; margin-right: 2px; }
+.schip { display: inline-flex; align-items: center; gap: 4px; background: rgba(0,0,0,.3); border: 1px solid rgba(255,255,255,.1); border-radius: 16px; padding: 3px 4px 3px 12px; font-size: 14px; }
+.schip.std { padding-right: 12px; }
+.schip i { font-style: normal; color: var(--muted); }
+.schip .ibtn { padding: 1px 6px; font-size: 13px; }
