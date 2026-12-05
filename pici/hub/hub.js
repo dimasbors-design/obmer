@@ -65,6 +65,7 @@ function show(id) {
   current = id;
   renderTabs();
   clearInterval(show.poll);
+  $('#page').classList.toggle('wide', id === 'help' || id === 'files');
   if (id === 'home') { showView('home'); return; }
   const t = TABS.find(x => x.id === id);
   if (t.soon) { showView('page'); renderSoon(t); return; }
@@ -212,10 +213,71 @@ window.addEventListener('resize', () => { if (current === 'master' && Master.doc
 
 // ---------- Мои файлы ----------
 const Files = {
-  data: null, open: {}, settings: false,
+  data: null, open: {}, settings: false, scan: null, pick: {}, risksOpen: false,
   async refresh() {
     if (document.querySelector('.page input:focus, .page select:focus')) return;
-    try { this.data = await api('/api/files'); this.draw(); } catch (e) { }
+    try {
+      this.data = await api('/api/files');
+      if (!this.scan || this.scan.running) this.scan = await api('/api/files/scan', {});
+      this.draw();
+    } catch (e) { }
+  },
+  async scanAct(path, body) {
+    try { const d = await api(path, body); this.scan = d.scan || d; if (d.failed) toast('Не удалось убрать файлов: ' + d.failed); this.pick = {}; this.draw(); }
+    catch (e) { toast(e.message); }
+  },
+  base(p) { return p.split(/[\\/]/).pop(); },
+  dirOf(p) { const i = Math.max(p.lastIndexOf('\\'), p.lastIndexOf('/')); return i > 0 ? p.slice(0, i) : ''; },
+  size(b) {
+    if (b >= 1 << 30) return (b / (1 << 30)).toFixed(1) + ' ГБ';
+    if (b >= 1 << 20) return Math.round(b / (1 << 20)) + ' МБ';
+    return Math.max(1, Math.round(b / 1024)) + ' КБ';
+  },
+  riskHtml(d) {
+    const rs = d.risks || [], files = d.files || [];
+    if (!files.length) return '';
+    const v = d.verify || {};
+    const bad = rs.filter(r => r.level === 'bad').length, warn = rs.length - bad;
+    const vline = v.running ? `<span class="vprog"><span style="width:${v.total ? Math.round(v.done * 100 / v.total) : 0}%"></span></span> Сверяю копии с оригиналами: ${v.done} из ${v.total}`
+      : `Последняя сверка копий по содержимому: <b>${v.last ? esc(v.last) : 'ещё не было'}</b> · сама повторяется раз в неделю`;
+    let h = `<div class="risk"><div class="rsum">
+      <div class="rbox ok"><b>${d.safe || 0}</b><span>в безопасности</span></div>
+      <div class="rbox ${bad ? 'bad' : 'zero'}"><b>${bad}</b><span>могут пропасть</span></div>
+      <div class="rbox ${warn ? 'warn' : 'zero'}"><b>${warn}</b><span>стоит проверить</span></div>
+      <div class="rver"><div>${vline}</div><div class="rbtns"><button class="btn" data-f="verify" ${v.running ? 'disabled' : ''}>🔍 Проверить копии сейчас</button>
+      ${rs.length ? `<button class="btn" data-f="risks">${this.risksOpen ? 'Скрыть список ▴' : 'Что не так ▾'}</button>` : ''}</div></div></div>`;
+    if (rs.length && (this.risksOpen || bad)) {
+      h += '<div class="rlist">' + rs.map(r => `<div class="rrow ${r.level}"><span class="dot ${r.level === 'bad' ? 'err' : 'wait'}"></span><b>${esc(r.name)}</b><span>${esc(r.text)}</span>
+        <span class="sp"></span><button class="link" data-f="goto" data-id="${r.id}">Показать</button></div>`).join('') + '</div>';
+    }
+    return h + '</div>';
+  },
+  scanHtml() {
+    const s = this.scan || {};
+    let h = `<div class="sect tidy"><div class="phead2"><h3>🧹 Порядок в папках</h3><span class="note">Рабочий стол, Документы и Загрузки: одинаковые файлы и самые большие</span><span class="sp"></span>
+      <button class="btn or" data-f="scan" ${s.running ? 'disabled' : ''}>${s.at ? '↻ Искать заново' : '🔎 Найти одинаковые и большие файлы'}</button></div>`;
+    if (s.running) return h + `<p class="note"><span class="rspin"></span> ${esc(s.text || 'Ищу…')} ${s.files ? '· файлов: ' + s.files : ''}</p></div>`;
+    if (!s.at) return h + `<p class="note">Ничего не удаляется само. Вы увидите список и сами отметите, что отправить в Корзину. Из каждой группы одинаковых один файл всегда остаётся.</p></div>`;
+    const npick = Object.keys(this.pick).filter(k => this.pick[k]).length;
+    h += `<p class="note">Проверено ${s.files} файлов · ${esc(s.at)} · одинаковые копии занимают лишние <b>${this.size(s.wasted || 0)}</b></p>
+      <div class="tcols"><div><h4>Одинаковые файлы <span class="note">(групп: ${(s.dups || []).length})</span></h4>`;
+    if (!(s.dups || []).length) h += '<p class="note">Одинаковых файлов не найдено 👍</p>';
+    (s.dups || []).forEach((g, gi) => {
+      h += `<div class="dgrp"><div class="dhead">${g.files.length} одинаковых по ${this.size(g.size)}<span class="sp"></span><button class="link" data-f="pickdup" data-g="${gi}">Отметить все, кроме самого старого</button></div>`;
+      g.files.forEach((f, i) => {
+        h += `<label class="frow"><input type="checkbox" data-pick="${esc(f.path)}" ${f.mine ? 'disabled title="Этот файл в вашем списке — его не трогаю"' : ''} ${this.pick[f.path] ? 'checked' : ''}><span class="fp" title="${esc(f.path)}"><b>${esc(Files.base(f.path))}</b><i>${esc(Files.dirOf(f.path))}</i></span>
+          <span class="fm">${esc(f.mod)}${i === 0 ? ' · самый старый' : ''}${f.mine ? ' <span class="tag">в списке</span>' : ''}</span><button class="ibtn" data-f="show" data-path="${esc(f.path)}" title="Показать в папке">📁</button></label>`;
+      });
+      h += '</div>';
+    });
+    h += `</div><div><h4>Большие файлы <span class="note">(от 100 МБ)</span></h4>`;
+    if (!(s.big || []).length) h += '<p class="note">Файлов больше 100 МБ нет</p>';
+    for (const f of s.big || []) {
+      h += `<label class="frow"><input type="checkbox" data-pick="${esc(f.path)}" ${f.mine ? 'disabled title="Этот файл в вашем списке — его не трогаю"' : ''} ${this.pick[f.path] ? 'checked' : ''}><b class="fsz">${this.size(f.size)}</b><span class="fp" title="${esc(f.path)}"><b>${esc(Files.base(f.path))}</b><i>${esc(Files.dirOf(f.path))}</i></span>
+        <span class="fm">${esc(f.mod)}${f.old ? ' <span class="tag old">давно не открывали</span>' : ''}</span><button class="ibtn" data-f="show" data-path="${esc(f.path)}" title="Показать в папке">📁</button></label>`;
+    }
+    h += `</div></div><div class="tfoot"><span class="note">Отмечено: <b>${npick}</b></span><span class="sp"></span><button class="btn red" data-f="trash" ${npick ? '' : 'disabled'}>🗑 В Корзину отмеченные</button></div></div>`;
+    return h;
   },
   async render() { $('#page').innerHTML = '<div class="empty">Загружаю…</div>'; await this.refresh(); },
   async act(path, body) {
@@ -239,6 +301,7 @@ const Files = {
     const stat = d.attention ? `<span class="attn">Нужно внимание: ${d.attention}</span>` : (files.length ? `<span class="okall">Все копии в порядке</span>` : '');
     let h = `<div class="phead"><h1>Мои файлы</h1>${stat}${d.pause ? '<span class="attn">· пауза</span>' : ''}<span class="sp"></span>
       <button class="btn" data-f="settings">⚙ Настройки</button><button class="btn or" data-f="add">+ Добавить файлы</button></div>`;
+    h += this.riskHtml(d);
     if (!files.length) {
       h += `<div class="sect empty"><div style="font-size:60px">🗂️</div><p>Сюда кладутся файлы, с которыми вы работаете каждый день: таблицы, документы, маленькие архивы и любые другие.</p>
         <p>Для каждого выберите, <b>куда делать копии</b> — другой диск, флешку или облако. Когда вы сохраните файл, копии обновятся сами.</p>
@@ -253,6 +316,8 @@ const Files = {
         <div class="fico ${cls}" data-f="openfile" data-id="${f.id}" title="Открыть файл">${lt}</div>
         <div class="fmain"><div class="fname">${esc(f.name)}</div><div class="fdir">${esc(f.dir)}</div>
         ${f.missing ? '<div class="tmsg bad">Оригинал не найден: файл переименовали, удалили или диск отключён</div>' : ''}</div>
+        <span class="qa">${f.missing ? '' : `<button class="btn small" data-f="openfile" data-id="${f.id}">Открыть</button><button class="ibtn" data-f="folder" data-id="${f.id}" title="Показать в папке">📁</button>`}
+        ${(f.targets || []).length ? `<button class="btn small" data-f="opencopy" data-id="${f.id}" data-dir="${esc(f.targets[0].dir)}" title="${esc(f.targets[0].dir)}">Копия</button>` : ''}</span>
         <span class="pill"><span class="dot ${f.worst}"></span>${n ? n + ' ' + word : 'нет копий'} ${isOpen ? '▴' : '▾'}</span></div>`;
       if (isOpen) {
         h += '<div class="fbody">';
@@ -262,7 +327,7 @@ const Files = {
           const msg = t.status === 'ok' ? ('Свежая · ' + (t.ago || 'обновлена')) : t.msg;
           h += `<div class="trow"><span class="dot ${t.status}"></span><div class="tmain"><div class="tdir">${esc(t.dir)}${t.common ? '<span class="tag">общая</span>' : ''}</div>
             <div class="tmsg ${bad ? 'bad' : ''}">${esc(msg)}</div>
-            ${t.status === 'conflict' ? `<div class="tbtns"><button class="btn small" data-f="opencopy" data-id="${f.id}" data-dir="${esc(t.dir)}">Открыть копию</button><button class="btn small red" data-f="replace" data-id="${f.id}" data-dir="${esc(t.dir)}">Заменить копию оригиналом</button></div>` : ''}</div>
+            <div class="tbtns"><button class="btn small" data-f="opencopy" data-id="${f.id}" data-dir="${esc(t.dir)}">Открыть копию</button>${t.status === 'conflict' ? `<button class="btn small red" data-f="replace" data-id="${f.id}" data-dir="${esc(t.dir)}">Заменить копию оригиналом</button>` : ''}</div></div>
             <button class="ibtn" title="Открыть папку с копией" data-f="copyfolder" data-id="${f.id}" data-dir="${esc(t.dir)}">📁</button>
             ${t.common ? '' : `<button class="ibtn" title="Больше не копировать сюда (сама копия останется)" data-f="rmtarget" data-id="${f.id}" data-dir="${esc(t.dir)}">✕</button>`}</div>`;
         }
@@ -271,6 +336,7 @@ const Files = {
       }
       h += '</div>';
     }
+    h += this.scanHtml();
     $('#page').innerHTML = h;
   },
   drawSettings() {
@@ -295,9 +361,20 @@ const Files = {
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-f]'); if (!b || current !== 'files') return;
   const id = b.dataset.id, dir = b.dataset.dir;
+  if (b.dataset.f !== 'toggle') e.stopPropagation();
   switch (b.dataset.f) {
     case 'toggle': Files.open[id] = !Files.open[id]; Files.draw(); break;
     case 'openfile': e.stopPropagation(); Files.act('/api/files/open', { id }); break;
+    case 'verify': Files.act('/api/files/verify', {}); break;
+    case 'risks': Files.risksOpen = !Files.risksOpen; Files.draw(); break;
+    case 'goto': Files.open[id] = true; Files.draw(); { const el = document.querySelector(`.fhead[data-id="${id}"]`); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } break;
+    case 'scan': Files.scanAct('/api/files/scan', { start: true }); break;
+    case 'show': e.preventDefault(); api('/api/files/show', { path: b.dataset.path }).catch(() => { }); break;
+    case 'pickdup': { const g = (Files.scan.dups || [])[+b.dataset.g]; if (g) { const keep = g.files.find(f => f.mine) || g.files[0]; g.files.forEach(f => Files.pick[f.path] = f !== keep && !f.mine); } Files.draw(); } break;
+    case 'trash': {
+      const list = Object.keys(Files.pick).filter(k => Files.pick[k]);
+      if (list.length) Files.scanAct('/api/files/trash', { list });
+    } break;
     case 'add': Files.act('/api/files/add', {}); break;
     case 'addtarget': Files.act('/api/files/addtarget', { id }); break;
     case 'rmtarget': Files.act('/api/files/rmtarget', { id, dir }); break;
@@ -362,4 +439,9 @@ document.getElementById('quit').addEventListener('click', async () => {
   try { await api('/api/quit', {}); } catch (e) {}
   document.body.insertAdjacentHTML('beforeend', '<div class="byebox"><b>Чистка PiCi закрыта</b><span>Окно можно закрыть.</span></div>');
   setTimeout(() => window.close(), 300);
+});
+
+document.addEventListener('change', e => {
+  const c = e.target.closest('[data-pick]'); if (!c || current !== 'files') return;
+  Files.pick[c.dataset.pick] = c.checked; Files.draw();
 });

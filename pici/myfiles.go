@@ -31,6 +31,8 @@ type MFTarget struct {
 	LastOK   time.Time `json:"lastOK,omitempty"`
 	Status   string    `json:"status"` // ok | wait | offline | conflict | err
 	Msg      string    `json:"msg"`
+	Checked  time.Time `json:"checked,omitempty"`  // когда копию последний раз сверяли с оригиналом по содержимому
+	CheckBad bool      `json:"checkBad,omitempty"` // при сверке копия не совпала с оригиналом
 	force    bool
 }
 
@@ -58,6 +60,8 @@ type MyFiles struct {
 	Journal []MFLog   `json:"journal"`
 	quit    chan struct{}
 	dirty   bool
+	vjob    mfJob
+	scan    mfScan
 }
 
 func loadMyFiles(dataDir string) *MyFiles {
@@ -101,6 +105,9 @@ func (m *MyFiles) loop() {
 		case <-t.C:
 			m.pass()
 			n++
+			if n == 60 || n%300 == 0 { // через 2 минуты после запуска и потом раз в 10 минут
+				go m.verify(false)
+			}
 			m.mu.Lock()
 			d := m.dirty
 			m.mu.Unlock()
@@ -214,6 +221,9 @@ func (m *MyFiles) syncOne(f *MFFile, t *MFTarget, st os.FileInfo) {
 			return
 		}
 		if t.SrcMod == srcMod && t.SrcSize == srcSize {
+			if t.CheckBad {
+				return // ждём решения человека: копия испорчена
+			}
 			if t.Status != "ok" {
 				t.Status, t.Msg = "ok", ""
 				m.dirty = true
@@ -241,6 +251,7 @@ func (m *MyFiles) syncOne(f *MFFile, t *MFTarget, st os.FileInfo) {
 		return
 	}
 	first := t.SrcMod == 0
+	t.CheckBad, t.Checked = false, time.Now()
 	t.SrcMod, t.SrcSize, t.CopyMod, t.CopySize = srcMod, srcSize, ns.ModTime().UnixNano(), ns.Size()
 	t.Status, t.Msg, t.LastOK = "ok", "", time.Now()
 	if first {
@@ -536,8 +547,10 @@ func (m *MyFiles) view() map[string]any {
 		j := m.Journal[i]
 		journal = append(journal, map[string]any{"t": j.T.Format("02.01 15:04"), "text": j.Text, "bad": j.Bad})
 	}
+	risks, safe := m.risks()
 	return map[string]any{"files": files, "common": m.Common, "keep": m.Keep, "pause": m.Pause, "bg": m.Bg,
-		"attention": attention, "journal": journal, "dataPath": m.path}
+		"attention": attention, "journal": journal, "dataPath": m.path,
+		"risks": risks, "safe": safe, "verify": m.verifyView()}
 }
 
 func (h *Hub) filesRoutes(api func(string, func(http.ResponseWriter, *http.Request))) {
@@ -558,6 +571,7 @@ func (h *Hub) filesRoutes(api func(string, func(http.ResponseWriter, *http.Reque
 	done := func(w http.ResponseWriter) { m.save(); hubJSON(w, m.view()) }
 
 	api("/api/files", func(w http.ResponseWriter, r *http.Request) { hubJSON(w, m.view()) })
+	m.extraRoutes(api)
 	api("/api/files/add", func(w http.ResponseWriter, r *http.Request) {
 		paths := openFiles("Какие файлы копировать")
 		if len(paths) == 0 {
