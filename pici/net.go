@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-const netVersion = "0.2"
+const netVersion = "0.3"
 
 // ---------- сведения о сети ----------
 
@@ -273,45 +273,68 @@ func scanSubnet(ni netInfo, progress func(int, int)) []netDevice {
 	for i := 1; i <= count; i++ {
 		ips = append(ips, uToIP(base+uint32(i)))
 	}
-	// «стучимся» в каждый адрес — Windows сама узнаёт адреса устройств (ARP)
-	sem := make(chan struct{}, 64)
-	var wg sync.WaitGroup
-	var mu sync.Mutex
-	done := 0
-	for _, ip := range ips {
-		wg.Add(1)
-		sem <- struct{}{}
-		go func(ip string) {
-			defer wg.Done()
-			defer func() { <-sem }()
-			// не больше 3 секунд на адрес, даже если антивирус или сеть «подвесили» соединение
-			fin := make(chan struct{})
-			go func() {
-				defer close(fin)
-				if c, err := net.DialTimeout("udp", ip+":137", time.Second); err == nil {
-					c.SetDeadline(time.Now().Add(300 * time.Millisecond))
-					c.Write([]byte{0})
-					c.Close()
-				}
-				for _, p := range []string{"80", "443", "445", "62078", "8008"} {
-					if c, err := net.DialTimeout("tcp", ip+":"+p, 250*time.Millisecond); err == nil {
-						c.Close()
-						break
+	// будим «сонные» телефоны и телевизоры: общий запрос SSDP и mDNS — многие отвечают на него
+	wakeMulticast()
+	// у каждого адреса прямо спрашиваем MAC (ARP); если не ответил — стучимся в порты,
+	// а потом ещё раз спрашиваем тех, кто молчал (телефоны в режиме экономии отвечают не сразу)
+	found := map[string]string{}
+	var fmu sync.Mutex
+	probe := func(list []string, withPorts bool, from, total int) {
+		sem := make(chan struct{}, 64)
+		var wg sync.WaitGroup
+		done := from
+		for _, ip := range list {
+			wg.Add(1)
+			sem <- struct{}{}
+			go func(ip string) {
+				defer wg.Done()
+				defer func() { <-sem }()
+				fin := make(chan struct{})
+				go func() {
+					defer close(fin)
+					if mac := sendARP(ip); mac != "" {
+						fmu.Lock()
+						found[ip] = mac
+						fmu.Unlock()
+						return
 					}
+					if !withPorts {
+						return
+					}
+					if c, err := net.DialTimeout("udp", ip+":137", time.Second); err == nil {
+						c.SetDeadline(time.Now().Add(300 * time.Millisecond))
+						c.Write([]byte{0})
+						c.Close()
+					}
+					for _, p := range []string{"80", "443", "445", "62078", "8008", "5353"} {
+						if c, err := net.DialTimeout("tcp", ip+":"+p, 300*time.Millisecond); err == nil {
+							c.Close()
+							break
+						}
+					}
+				}()
+				select {
+				case <-fin:
+				case <-time.After(4 * time.Second):
 				}
-			}()
-			select {
-			case <-fin:
-			case <-time.After(3 * time.Second):
-			}
-			mu.Lock()
-			done++
-			progress(done, len(ips))
-			mu.Unlock()
-		}(ip)
+				fmu.Lock()
+				done++
+				progress(done, total)
+				fmu.Unlock()
+			}(ip)
+		}
+		wg.Wait()
 	}
-	wg.Wait()
-	time.Sleep(500 * time.Millisecond)
+	probe(ips, true, 0, len(ips)*2)
+	var again []string
+	for _, ip := range ips {
+		if found[ip] == "" {
+			again = append(again, ip)
+		}
+	}
+	wakeMulticast()
+	time.Sleep(700 * time.Millisecond)
+	probe(again, false, len(ips)*2-len(again), len(ips)*2)
 	out, _ := runHidden(10*time.Second, "arp", "-a")
 	seen := map[string]bool{}
 	var devs []netDevice
@@ -324,6 +347,12 @@ func scanSubnet(ni netInfo, progress func(int, int)) []netDevice {
 		}
 		seen[ip] = true
 		devs = append(devs, netDevice{IP: ip, MAC: mac})
+	}
+	for ip, mac := range found {
+		if !seen[ip] && mac != "ff-ff-ff-ff-ff-ff" && mac != "00-00-00-00-00-00" {
+			seen[ip] = true
+			devs = append(devs, netDevice{IP: ip, MAC: mac})
+		}
 	}
 	if !seen[ni.IP] {
 		devs = append(devs, netDevice{IP: ni.IP, MAC: localMAC(ni.IP)})
@@ -360,6 +389,25 @@ func scanSubnet(ni netInfo, progress func(int, int)) []netDevice {
 	identify(devs, ni.IP)
 	sort.Slice(devs, func(i, j int) bool { return ipToU(net.ParseIP(devs[i].IP)) < ipToU(net.ParseIP(devs[j].IP)) })
 	return devs
+}
+
+// wakeMulticast — общий запрос «кто здесь?» по SSDP (телевизоры, приставки, роутеры) и mDNS (телефоны, Apple).
+func wakeMulticast() {
+	if c, err := net.Dial("udp4", "239.255.255.250:1900"); err == nil {
+		c.Write([]byte("M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\nST: ssdp:all\r\n\r\n"))
+		c.Close()
+	}
+	if c, err := net.Dial("udp4", "224.0.0.251:5353"); err == nil {
+		// запрос PTR _services._dns-sd._udp.local
+		q := []byte{0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0}
+		for _, l := range []string{"_services", "_dns-sd", "_udp", "local"} {
+			q = append(q, byte(len(l)))
+			q = append(q, l...)
+		}
+		q = append(q, 0, 0, 12, 0, 1)
+		c.Write(q)
+		c.Close()
+	}
 }
 
 func localMAC(ip string) string {

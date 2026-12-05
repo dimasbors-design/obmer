@@ -168,8 +168,10 @@ const Master = {
     this.docked = false;
     this.hole(`<div style="font-size:70px"><img src="master.png" class="mico" alt=""></div><h2>Мастерская очистки</h2><div class="tver" style="margin:-6px 0 10px">${esc(this.ver())}</div>
       <p class="note">Мастер по шагам почистит и починит Windows: мусор, кэши, крупные файлы, автозагрузка, ремонт системных ошибок. Откроется прямо в этой вкладке.</p>
-      ${extra || ''}<p><button class="btn or big" id="mGo">Открыть Мастерскую очистки</button></p>`);
+      ${extra || ''}<p><button class="btn or big" id="mGo">Открыть Мастерскую очистки</button></p>
+      <p><button class="btn small" id="mWin">Открыть в отдельном окне</button></p>`);
     $('#mGo').onclick = () => this.start();
+    $('#mWin').onclick = () => act('/api/master/start', { window: true }, 'Мастерская откроется в отдельном окне');
   },
   async start() {
     try { await api('/api/master/start', {}); this.waiting(); }
@@ -198,7 +200,7 @@ const Master = {
       this.dock(true);
       if (++this.n % 4) return;
       const s = await api('/api/master/status').catch(() => ({ state: 'ready' }));
-      if (s.state === 'off') { clearInterval(show.poll); this.intro(s.err ? `<p style="color:#ff8a80">Мастерская закрылась из-за ошибки. Пришлите, пожалуйста, скриншот этого текста:</p><pre class="errlog">${esc(s.err)}</pre>` : '<p>Мастерская закрыта.</p>'); }
+      if (s.state === 'off') { clearInterval(show.poll); this.intro(s.err ? `<p style="color:#ff8a80">Мастерская закрылась сама. Пришлите, пожалуйста, скриншот этого журнала:</p><pre class="errlog">${esc(s.err)}</pre>` : '<p>Мастерская закрыта.</p>'); }
     }, 500);
   },
   dock(on) {

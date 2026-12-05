@@ -45,6 +45,15 @@ try {
 New-Item -ItemType Directory -Force -Path $ToolsDir -ErrorAction SilentlyContinue | Out-Null
 $Stamp = Get-Date -Format 'yyyy-MM-dd_HH-mm'
 $LogFile = Join-Path $LogDir "journal_$Stamp.txt"
+# во вкладке комплекса журнал дублируется рядом с файлом места — комплекс покажет его, если Мастерская закроется сама
+$script:DockLog = ''
+if ($Dock) {
+    try {
+        $script:DockLog = Join-Path (Split-Path -Parent $Dock) 'мастерская-журнал.txt'
+        [IO.File]::WriteAllText($script:DockLog, '')
+        Start-Transcript -LiteralPath (Join-Path (Split-Path -Parent $Dock) 'мастерская-вывод.txt') -Force -ErrorAction SilentlyContinue | Out-Null
+    } catch {}
+}
 $SysDrive = $env:SystemDrive
 $script:Done = New-Object System.Collections.ArrayList
 $script:Busy = $false
@@ -68,6 +77,7 @@ function Format-Size([double]$b) {
 function Write-Log([string]$msg) {
     $line = (Get-Date -Format 'HH:mm:ss') + '  ' + $msg
     try { Add-Content -LiteralPath $LogFile -Value $line -Encoding UTF8 } catch {}
+    if ($script:DockLog) { try { [IO.File]::AppendAllText($script:DockLog, $line + "`r`n") } catch {} }
     if ($script:LogBox) {
         $script:LogBox.AppendText($line + "`r`n")
         Pump
@@ -1387,7 +1397,7 @@ $form.Add_FormClosing({
         if (-not (Ask 'Сейчас идёт операция. Закрыть мастер всё равно? (Начатая очистка Windows доработает сама.)')) { $e.Cancel = $true; return }
     }
     if ($script:UiMark) { Remove-Item $script:UiMark -Force -ErrorAction SilentlyContinue }
-    Write-Log 'Мастер закрыт.'
+    Write-Log ('Мастер закрыт. ' + $(if ($e.CloseReason) { '(' + $e.CloseReason + ')' }))
 })
 
 # ---------- Встраивание во вкладку комплекса «Чистка PiCi» ----------
@@ -1427,12 +1437,12 @@ namespace MODock { public static class W {
         $dockTimer.Add_Tick({
             try {
                 $script:DockTick++
-                if ($HubPid -and ($script:DockTick % 50) -eq 0 -and -not (Get-Process -Id $HubPid -ErrorAction SilentlyContinue)) { $script:ForceClose = $true; $dockTimer.Stop(); $form.Close(); return }
+                if ($HubPid -and ($script:DockTick % 50) -eq 0 -and -not (Get-Process -Id $HubPid -ErrorAction SilentlyContinue)) { Write-Log "док: комплекс (PID $HubPid) не найден — закрываюсь"; $script:ForceClose = $true; $dockTimer.Stop(); $form.Close(); return }
                 $line = ([IO.File]::ReadAllText($Dock)).Trim()
                 if ($line -ne $script:DockStamp) {
                     $script:DockStamp = $line
-                    if ($line -eq 'quit') { $script:ForceClose = $true; $dockTimer.Stop(); $form.Close(); return }
-                    if ($line -like 'close*') { $form.Close(); return }
+                    if ($line -eq 'quit') { Write-Log 'док: комплекс закрывается'; $script:ForceClose = $true; $dockTimer.Stop(); $form.Close(); return }
+                    if ($line -like 'close*') { Write-Log 'док: нажато «Закрыть Мастерскую»'; $form.Close(); return }
                     $a = @($line -split '\s+'); if ($a.Count -ge 6) { $script:DockArgs = $a }
                 }
                 $a = $script:DockArgs
@@ -1453,13 +1463,14 @@ namespace MODock { public static class W {
                     $w = [int]([double]$a[4] * $f); $h = [int]([double]$a[5] * $f)
                     $key = "$x $y $w $h"
                     if ($key -ne $script:DockLast -or -not $script:DockShown) {
+                        if (-not $script:DockLast) { Write-Log "док: окно на месте $x,$y ${w}x$h (масштаб $f, сдвиг $dy)" }
                         [void][MODock.W]::SetWindowPos($form.Handle, [IntPtr]::Zero, $x, $y, $w, $h, 0x54)
                         $script:DockLast = $key; $script:DockShown = $true
                     }
                 } elseif ($script:DockShown) { [void][MODock.W]::ShowWindow($form.Handle, 0); $script:DockShown = $false }
-            } catch { if ($script:UiHook -and $script:DockTick -lt 2000) { [MOUi.T]::Note('место: ' + $_) } }
+            } catch { if ($script:DockTick -lt 2000) { Write-Log ('док: ошибка ' + $_) } }
         })
-        $form.Add_Load({ try { [IO.File]::WriteAllText($Ready, [string]$PID) } catch {}; $dockTimer.Start() })
+        $form.Add_Load({ Write-Log 'док: окно загружено'; try { [IO.File]::WriteAllText($Ready, [string]$PID) } catch {}; $dockTimer.Start() })
 
         # Язык и цвет — как у комплекса: файлы lang.txt и theme.txt рядом с файлом места
         try {
@@ -1577,7 +1588,7 @@ namespace MOUi { public static class T {
 } }
 '@ -ErrorAction Stop
             $script:UiDir = Split-Path -Parent $Dock
-            [MOUi.T]::Hook((Join-Path $script:UiDir 'мастерская-ошибки.txt'))
+            [MOUi.T]::Hook($script:DockLog)
             $script:UiHook = $true
             # если прошлый запуск оборвался, перевод и цвета в этот раз не включаем — Мастерская важнее
             $script:UiMark = Join-Path $script:UiDir 'мастерская-перевод.txt'
@@ -1608,7 +1619,7 @@ namespace MOUi { public static class T {
                     [MOUi.T]::Apply($form)
                     # прошло 20 секунд без сбоев — значит, перевод работает
                     if ($script:UiTick -eq 70) { Remove-Item $script:UiMark -Force -ErrorAction SilentlyContinue }
-                } catch { [MOUi.T]::Note('перевод: ' + $_) }
+                } catch { Write-Log ('перевод: ' + $_) }
                 $script:UiIn = $false
             })
             $form.Add_Load({ try { [MOUi.T]::Apply($form) } catch {}; $uiTimer.Start() })
@@ -1619,8 +1630,10 @@ namespace MOUi { public static class T {
 }
 
 try {
+    Write-Log 'док: показываю окно'
     [void]$form.ShowDialog()
+    Write-Log 'Окно мастера закрылось.'
 } catch {
-    if ($script:UiHook) { [MOUi.T]::Note('ShowDialog: ' + $_) }
+    Write-Log ('СБОЙ окна: ' + $_)
     [System.Windows.Forms.MessageBox]::Show((Tr "Ошибка мастера:") + "`r`n" + $_.Exception.Message + "`r`n`r`n" + (Tr "Журнал: ") + $LogFile, (Tr 'Мастер очистки')) | Out-Null
 }
