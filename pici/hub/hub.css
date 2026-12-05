@@ -222,7 +222,7 @@ code { background: rgba(0,0,0,.35); padding: 1px 6px; border-radius: 4px; font-s
 .help .hlead { color: #c9cdd3; margin: 0 0 14px; font-size: 18px; }
 .htoc { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; }
 .htoc .btn { font-size: 15px; }
-.hgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(620px, 1fr)); gap: 18px; align-items: start; }
+.hgrid { display: flex; flex-direction: column; gap: 18px; }
 .hgrid .sect { margin: 0; }
 .hsec { line-height: 1.6; scroll-margin-top: 14px; }
 .hsec h3 { font-size: 23px; }
