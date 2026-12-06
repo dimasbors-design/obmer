@@ -65,7 +65,7 @@ function show(id) {
   current = id;
   renderTabs();
   clearInterval(show.poll);
-  $('#page').classList.toggle('wide', id === 'help' || id === 'files');
+  $('#page').classList.add('wide'); // все страницы — на всю ширину окна
   { const vp = $('#v-page'); if (vp) vp.scrollTop = 0; }
   if (id === 'home') { showView('home'); return; }
   const t = TABS.find(x => x.id === id);
