@@ -154,8 +154,10 @@
       <label class="field">Папка: <select id="viewFolder"><option value="">Все</option></select></label>
       <label class="field">Тип: <select id="viewKind"><option value="">Фото и видео</option><option value="photo">Только фото</option><option value="video">Только видео</option></select></label>
       <button id="viewScan" class="btn">Обновить</button>
-      <span class="muted">Двойной щелчок — открыть файл</span>
+      <label class="field" title="Не показывать фото, которые уже лежат в папках ящиков"><input type="checkbox" id="viewHideBoxed" checked> Скрыть уже разложенные</label>
+      <span class="muted">Щелчок — выбрать (Ctrl/Shift — несколько), двойной щелчок — крупно. Цифра 1–9 — в ящик, Ctrl+Z — отменить</span>
     </div>
+    <div id="boxbar" class="boxbar"></div>
     <div class="viewer">
       <div id="months" class="months"></div>
       <div id="grid" class="grid"></div>
@@ -206,6 +208,7 @@
     <button id="pvOpen" class="btn small">Открыть</button>
     <button id="pvFolder" class="btn small">Показать в папке</button>
     <button id="pvClose" class="btn small">Закрыть (Esc)</button></div>
+  <div id="pvBoxes" class="pvBoxes"></div>
   <div class="pvBody"><button class="pvNav" id="pvPrev">‹</button><div id="pvMedia"></div><button class="pvNav" id="pvNext">›</button></div>
 </div>
 <div id="toasts"></div>

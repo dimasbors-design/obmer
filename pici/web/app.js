@@ -474,16 +474,114 @@ $('#syncOff').onclick = async () => {
   if (r) { S.settings.syncDays = 0; showSched(S.settings); toast('Автоматическая сверка выключена.'); }
 };
 
-// ---------- 4. просмотр ----------
-let viewLoaded = false, viewItems = [], curMonth = null;
+// ---------- 4. просмотр + ящики 1–9 ----------
+let viewLoaded = false, viewItems = [], curMonth = null, monthItems = [], viewSel = new Set(), lastClick = -1, boxCounts = {}, boxHist = [];
+const BOX_COLORS = ['#e07b00', '#2563eb', '#16a34a', '#9333ea', '#dc2626', '#0891b2', '#ca8a04', '#db2777', '#4b5563'];
+const EVENT_GAP = 3 * 3600; // перерыв больше 3 часов — новое событие
+const normP = p => (p || '').replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase();
+function boxSet() {
+  const st = S.settings;
+  if (!st.boxSets || !st.boxSets.length) st.boxSets = [{ name: 'Основной', boxes: [] }];
+  if (!(st.boxCur >= 0 && st.boxCur < st.boxSets.length)) st.boxCur = 0;
+  const set = st.boxSets[st.boxCur];
+  while (set.boxes.length < 9) set.boxes.push({ name: '', dir: '' });
+  return set;
+}
+function allBoxDirs() {
+  const out = [];
+  for (const set of S.settings.boxSets || []) for (const b of set.boxes || []) if (b.dir) out.push(normP(b.dir) + '\\');
+  return out;
+}
+function renderBoxes() {
+  const set = boxSet();
+  const sets = S.settings.boxSets;
+  let h = `<div class="boxset"><select id="boxSetSel" title="Набор ящиков">${sets.map((s, i) => `<option value="${i}"${i === S.settings.boxCur ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
+    <button class="btn small" id="boxSetAdd" title="Новый набор ящиков (например «Дача», «Работа»)">+</button>
+    <button class="btn small" id="boxSetRen" title="Переименовать набор">✎</button>
+    ${sets.length > 1 ? '<button class="btn small" id="boxSetDel" title="Удалить этот набор (папки и фото остаются)">✕</button>' : ''}</div>`;
+  set.boxes.forEach((b, i) => {
+    const c = BOX_COLORS[i];
+    h += `<div class="box${b.dir ? '' : ' empty'}" data-box="${i}" style="--bc:${c}" title="${b.dir ? esc(b.dir) + '\nЦифра ' + (i + 1) + ' или перетащите фото сюда. ⚙ — настроить' : 'Щёлкните, чтобы задать папку ящика ' + (i + 1)}">
+      <span class="num">${i + 1}</span><div class="bn">${esc(b.name || (b.dir ? b.dir.split(/[\\/]/).pop() : 'не задан'))}</div>
+      <div class="bd">${b.dir ? esc(b.dir) : 'щёлкните, чтобы задать'}</div>${boxCounts[normP(b.dir)] ? `<span class="cnt">+${boxCounts[normP(b.dir)]}</span>` : ''}${b.dir ? '<span class="cfg" data-cfg="' + i + '">⚙</span>' : ''}</div>`;
+  });
+  $('#boxbar').innerHTML = h;
+  $('#pvBoxes').innerHTML = $$('#boxbar .box').map(x => x.outerHTML).join('');
+  $('#boxSetSel').onchange = e => { S.settings.boxCur = +e.target.value; saveSettings(); renderBoxes(); };
+  $('#boxSetAdd').onclick = async () => {
+    const name = await askText('Новый набор ящиков', 'Название набора', 'Набор ' + (sets.length + 1)); if (!name) return;
+    sets.push({ name, boxes: [] }); S.settings.boxCur = sets.length - 1; saveSettings(); renderBoxes(); refreshMonth();
+  };
+  $('#boxSetRen').onclick = async () => { const name = await askText('Переименовать набор', 'Название набора', set.name); if (name) { set.name = name; saveSettings(); renderBoxes(); } };
+  const del = $('#boxSetDel'); if (del) del.onclick = async () => {
+    const ok = await modal(`<h3>Удалить набор «${esc(set.name)}»?</h3><p>Папки ящиков и фото в них останутся на месте.</p>`, [{ text: 'Удалить', value: true, cls: 'danger' }, { text: 'Отмена', value: false }]);
+    if (ok) { sets.splice(S.settings.boxCur, 1); S.settings.boxCur = 0; saveSettings(); renderBoxes(); refreshMonth(); }
+  };
+}
+function askText(title, label, value) {
+  return modal(`<h3>${esc(title)}</h3><div class="boxcfg"><span>${esc(label)}</span><input id="askIn" value="${esc(value || '')}"></div>`,
+    [{ text: 'Готово', cls: 'primary', value: 'ok' }, { text: 'Отмена', value: '' }]).then(v => v ? $('#askIn').value.trim() : '');
+}
+async function configBox(i) {
+  const set = boxSet(), b = set.boxes[i], arch = S.settings.archive || '';
+  let dir = b.dir || '';
+  const html = `<h3>Ящик ${i + 1}</h3><div class="boxcfg">
+    <span>Название</span><input id="bxName" value="${esc(b.name || '')}" placeholder="например, Семья">
+    <span>Папка</span><div><code id="bxDir">${esc(dir || 'не выбрана')}</code></div>
+    <span></span><div><button class="btn small" id="bxAuto">Папка «${esc(arch)}\\<название>»</button> <button class="btn small" id="bxBrowse">Выбрать папку…</button></div>
+    <span></span><div class="muted">Папка должна быть <b>внутри архива</b> — тогда сверка (пункт 5) перенесёт её и в копию. Внутри ящика фото раскладываются по датам: <code>Ящик\\ГГГГ\\ММ\\фото.jpg</code>.</div></div>`;
+  const p = modal(html, [{ text: 'Сохранить', cls: 'primary', value: 'save' }, { text: 'Очистить ящик', value: 'clear' }, { text: 'Отмена', value: '' }]);
+  $('#bxAuto').onclick = () => { const n = $('#bxName').value.trim(); if (!n) { toast('Сначала впишите название', true); return; } dir = arch.replace(/[\\/]+$/, '') + '\\' + n; $('#bxDir').textContent = dir; };
+  $('#bxBrowse').onclick = () => browse('Папка для ящика ' + (i + 1) + ' (внутри архива)', d => { dir = d; $('#bxDir').textContent = d; if (!$('#bxName').value.trim()) $('#bxName').value = d.split(/[\\/]/).pop(); });
+  const v = await p;
+  if (v === 'clear') { set.boxes[i] = { name: '', dir: '' }; }
+  else if (v === 'save') {
+    const name = $('#bxName').value.trim();
+    if (!dir && name && arch) dir = arch.replace(/[\\/]+$/, '') + '\\' + name;
+    if (dir && arch && !normP(dir).startsWith(normP(arch) + '\\')) { toast('Папка ящика должна быть внутри архива ' + arch, true); return; }
+    set.boxes[i] = { name, dir };
+  } else return;
+  saveSettings(); renderBoxes(); refreshMonth();
+}
+async function sendToBox(i, paths, after) {
+  const b = boxSet().boxes[i];
+  if (!b.dir) { configBox(i); return; }
+  if (!paths.length) { toast('Сначала выберите фото (щелчок, Ctrl+щелчок или Ctrl+A).'); return; }
+  const r = await safe(() => api('/api/boxes/move', { paths, dir: b.dir }));
+  if (!r) return;
+  const k = normP(b.dir); boxCounts[k] = (boxCounts[k] || 0) + r.moved; if (r.moved) boxHist.push([k, r.moved]);
+  toast(`В «${b.name || b.dir}»: ${r.moved}${r.failed ? ', не удалось: ' + r.failed : ''}. Ctrl+Z — вернуть.`, !!r.failed);
+  viewSel.clear();
+  await loadView(); renderBoxes();
+  const el = $(`#boxbar .box[data-box="${i}"]`); if (el) { el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 600); }
+  if (after) after();
+}
+async function boxUndo() {
+  const r = await safe(() => api('/api/boxes/undo', {}));
+  if (!r) return;
+  const h = boxHist.pop(); if (h) boxCounts[h[0]] = Math.max(0, (boxCounts[h[0]] || 0) - h[1]);
+  renderBoxes();
+  toast(`Возвращено на место: ${r.back}${r.failed ? ', не удалось: ' + r.failed : ''}.`, !!r.failed);
+  await loadView();
+}
+async function trashSel(paths, after) {
+  if (!paths.length) return;
+  const r = await safe(() => api('/api/boxes/trash', { paths }));
+  if (!r) return;
+  toast(`В Корзину: ${r.deleted}${r.failed ? ', не удалось: ' + r.failed : ''}. Вернуть можно из Корзины Windows.`, !!r.failed);
+  viewSel.clear(); await loadView(); if (after) after();
+}
 async function loadView(force) {
   if (!S.settings.archive) { $('#grid').innerHTML = '<div class="muted">Сначала выберите папку архива.</div>'; return; }
+  renderBoxes();
   const r = await safe(() => api(`/api/view/list?folder=${encodeURIComponent($('#viewFolder').value)}&kind=${$('#viewKind').value}`));
   if (!r) return;
   if (!r.scanned || force) { startJob('/api/view/scan', {}, j => { if (!j.err) loadView(); }); return; }
   const fsel = $('#viewFolder'), cur = fsel.value;
   fsel.innerHTML = '<option value="">Все</option>' + r.folders.map(f => `<option${f === cur ? ' selected' : ''}>${esc(f)}</option>`).join('');
-  viewItems = r.items; viewLoaded = true;
+  let items = r.items;
+  if ($('#viewHideBoxed').checked) { const dirs = allBoxDirs(); if (dirs.length) items = items.filter(it => { const p = normP(it.p); return !dirs.some(d => p.startsWith(d)); }); }
+  viewItems = items; viewLoaded = true;
   const byMonth = new Map();
   for (const it of viewItems) { if (!byMonth.has(it.m)) byMonth.set(it.m, []); byMonth.get(it.m).push(it); }
   const months = [...byMonth.keys()];
@@ -495,25 +593,101 @@ async function loadView(force) {
     else if (y !== lastY) { html += `<div class="yr">${y}</div>`; lastY = y; }
     html += `<div class="mo${m === curMonth ? ' active' : ''}" data-m="${m}"><span>${m === 'Без даты' ? 'все' : mn[+m.slice(5)]}</span><span>${byMonth.get(m).length}</span></div>`;
   }
-  $('#months').innerHTML = html || '<div class="muted">Пусто</div>';
+  $('#months').innerHTML = html || '<div class="muted">Пусто — всё разложено 👍</div>';
   if (!byMonth.has(curMonth)) curMonth = months[0];
-  $$('#months .mo').forEach(el => el.onclick = () => { curMonth = el.dataset.m; $$('#months .mo').forEach(x => x.classList.toggle('active', x === el)); showMonth(byMonth.get(curMonth)); });
+  $$('#months .mo').forEach(el => el.onclick = () => { curMonth = el.dataset.m; viewSel.clear(); $$('#months .mo').forEach(x => x.classList.toggle('active', x === el)); showMonth(byMonth.get(curMonth)); });
   const a = $(`#months .mo[data-m="${curMonth}"]`); if (a) a.classList.add('active');
   showMonth(byMonth.get(curMonth) || []);
 }
+function refreshMonth() { if (viewLoaded) loadView(); }
+const fmtEv = s => { const d = new Date(s * 1000); return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', timeZone: 'UTC' }) + ' ' + d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }); };
 function showMonth(items) {
-  $('#grid').innerHTML = '';
-  items.forEach((it, i) => {
-    const d = document.createElement('div');
-    d.className = 'tile';
-    d.innerHTML = `<div class="img">${it.t ? `<img loading="lazy" src="${thumbURL(it.p)}" alt="">` : (it.v ? '🎬 ' : '') + esc(it.e.toUpperCase())}</div><div class="cap" title="${esc(it.f + ' / ' + it.n)}">${esc(it.d)}</div>`;
-    d.onclick = () => openPreview(items, i, null);
-    d.ondblclick = () => { $('#pvClose').click(); api('/api/open', { p: it.p, how: 'open' }); };
-    $('#grid').appendChild(d);
+  monthItems = items || [];
+  for (const p of [...viewSel]) if (!monthItems.some(it => it.p === p)) viewSel.delete(p);
+  const g = $('#grid'); g.innerHTML = '';
+  // события: подряд идущие снимки без перерыва больше EVENT_GAP
+  let ev = [];
+  const events = [];
+  monthItems.forEach((it, i) => {
+    if (ev.length && (!it.s || !ev[ev.length - 1].it.s || Math.abs(ev[ev.length - 1].it.s - it.s) > EVENT_GAP)) { events.push(ev); ev = []; }
+    ev.push({ it, i });
+  });
+  if (ev.length) events.push(ev);
+  const multi = events.length > 1;
+  events.forEach((ev, ei) => {
+    if (multi || monthItems.length > 1) {
+      const h = document.createElement('div');
+      h.className = 'evhead';
+      const a = ev[ev.length - 1].it.s, b = ev[0].it.s;
+      h.innerHTML = `<span>${a ? 'Событие: ' + fmtEv(a) + (b && b - a > 600 ? ' – ' + fmtEv(b) : '') : 'Без даты'}</span><span class="muted">${ev.length} шт.</span><button class="btn small" data-ev="${ei}">Выбрать событие</button>`;
+      h.querySelector('button').onclick = () => { const all = ev.every(x => viewSel.has(x.it.p)); ev.forEach(x => all ? viewSel.delete(x.it.p) : viewSel.add(x.it.p)); markSel(); };
+      g.appendChild(h);
+    }
+    for (const { it, i } of ev) {
+      const d = document.createElement('div');
+      d.className = 'tile' + (viewSel.has(it.p) ? ' sel' : '');
+      d.dataset.i = i; d.draggable = true;
+      d.innerHTML = `<div class="img">${it.t ? `<img loading="lazy" src="${thumbURL(it.p)}" alt="" draggable="false">` : (it.v ? '🎬 ' : '') + esc(it.e.toUpperCase())}</div><div class="cap" title="${esc(it.f + ' / ' + it.n)}">${esc(it.d)}</div>`;
+      d.onclick = e => {
+        if (e.shiftKey && lastClick >= 0) { const [x, y] = [Math.min(lastClick, i), Math.max(lastClick, i)]; for (let k = x; k <= y; k++) viewSel.add(monthItems[k].p); }
+        else if (e.ctrlKey || e.metaKey) { viewSel.has(it.p) ? viewSel.delete(it.p) : viewSel.add(it.p); }
+        else { const only = viewSel.size === 1 && viewSel.has(it.p); viewSel.clear(); if (!only) viewSel.add(it.p); }
+        lastClick = i; markSel();
+      };
+      d.ondblclick = () => openPreview(monthItems, i, null);
+      d.ondragstart = e => { if (!viewSel.has(it.p)) { viewSel.clear(); viewSel.add(it.p); markSel(); } e.dataTransfer.setData('text/plain', 'boxes'); };
+      g.appendChild(d);
+    }
   });
 }
+function markSel() { $$('#grid .tile').forEach(t => t.classList.toggle('sel', viewSel.has(monthItems[+t.dataset.i].p))); }
+// ящики: щелчок и перетаскивание
+document.addEventListener('click', e => {
+  const cfg = e.target.closest('[data-cfg]'); if (cfg) { e.stopPropagation(); configBox(+cfg.dataset.cfg); return; }
+  const b = e.target.closest('.box[data-box]'); if (!b) return;
+  const i = +b.dataset.box;
+  if (!boxSet().boxes[i].dir) { configBox(i); return; }
+  if (b.closest('#pvBoxes')) { pvToBox(i); return; }
+  if (!viewSel.size) { configBox(i); return; }
+  sendToBox(i, [...viewSel]);
+});
+document.addEventListener('dragover', e => { const b = e.target.closest('#boxbar .box'); if (b) { e.preventDefault(); b.classList.add('drop'); } });
+document.addEventListener('dragleave', e => { const b = e.target.closest('#boxbar .box'); if (b) b.classList.remove('drop'); });
+document.addEventListener('drop', e => { const b = e.target.closest('#boxbar .box'); if (!b) return; e.preventDefault(); b.classList.remove('drop'); sendToBox(+b.dataset.box, [...viewSel]); });
+function boxKey(e) {
+  if (e.ctrlKey || e.altKey || e.metaKey) return -1;
+  const m = /^(?:Digit|Numpad)([1-9])$/.exec(e.code || '');
+  if (m) return +m[1] - 1;
+  return /^[1-9]$/.test(e.key) ? +e.key - 1 : -1;
+}
+// режим «по одному»: в крупном просмотре цифра переносит текущее фото и показывает следующее
+function pvToBox(i) {
+  if (pv.group) return;
+  const it = pv.items[pv.i]; if (!it) return;
+  const idx = pv.i;
+  sendToBox(i, [it.p || it.path], () => { pv.items = monthItems; if (!pv.items.length) { $('#pvClose').click(); return; } pv.i = Math.min(idx, pv.items.length - 1); renderPreview(); });
+}
+document.addEventListener('keydown', e => {
+  if (curTab !== 'view' || $('#modal').classList.contains('hidden') === false) return;
+  if (e.target.matches('input, select, textarea')) return;
+  const inPv = !$('#preview').classList.contains('hidden');
+  if (inPv && pv.group) return;
+  const k = boxKey(e);
+  if (k >= 0) { e.preventDefault(); inPv ? pvToBox(k) : sendToBox(k, [...viewSel]); return; }
+  if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'я' || e.code === 'KeyZ')) { e.preventDefault(); boxUndo().then(() => { if (inPv) { pv.items = monthItems; renderPreview(); } }); return; }
+  if (inPv) {
+    if (e.key === ' ') { e.preventDefault(); $('#pvNext').click(); }
+    if (e.key === 'Delete') { e.preventDefault(); const it = pv.items[pv.i], idx = pv.i; trashSel([it.p || it.path], () => { pv.items = monthItems; if (!pv.items.length) { $('#pvClose').click(); return; } pv.i = Math.min(idx, pv.items.length - 1); renderPreview(); }); }
+    return;
+  }
+  if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyA')) { e.preventDefault(); monthItems.forEach(it => viewSel.add(it.p)); markSel(); }
+  if (e.key === 'Escape') { viewSel.clear(); markSel(); }
+  if (e.key === 'Delete' && viewSel.size) { e.preventDefault(); trashSel([...viewSel]); }
+  if (e.key === 'Enter' && viewSel.size) { const i = monthItems.findIndex(it => viewSel.has(it.p)); if (i >= 0) openPreview(monthItems, i, null); }
+});
 $('#viewFolder').onchange = () => loadView();
 $('#viewKind').onchange = () => loadView();
+$('#viewHideBoxed').onchange = () => loadView();
 $('#viewScan').onclick = () => loadView(true);
 
 // ---------- запуск ----------

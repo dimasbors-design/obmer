@@ -123,6 +123,7 @@ func (a *App) routes() http.Handler {
 	api("/api/thumb", a.hThumb)
 	api("/api/file", a.hFile)
 	api("/api/open", a.hOpen)
+	a.boxRoutes(api)
 	api("/api/openlogs", func(w http.ResponseWriter, r *http.Request) {
 		os.MkdirAll(logDir, 0o755)
 		openPath(logDir)
@@ -854,6 +855,7 @@ func (a *App) hViewList(w http.ResponseWriter, r *http.Request) {
 		V    bool   `json:"v"`
 		T    bool   `json:"t"`
 		Ext  string `json:"e"`
+		Ts   int64  `json:"s"`
 		sort int64
 	}
 	out := []vi{}
@@ -877,7 +879,7 @@ func (a *App) hViewList(w http.ResponseWriter, r *http.Request) {
 			m = t.Format("2006-01")
 			key = t.Unix()
 		}
-		out = append(out, vi{P: rec.Path, N: filepath.Base(rec.Path), F: tf, M: m, D: fmtDate(rec), V: rec.Kind == KindVideo, T: decodableExt[rec.Ext], Ext: strings.TrimPrefix(rec.Ext, "."), sort: key})
+		out = append(out, vi{P: rec.Path, N: filepath.Base(rec.Path), F: tf, M: m, D: fmtDate(rec), V: rec.Kind == KindVideo, T: decodableExt[rec.Ext], Ext: strings.TrimPrefix(rec.Ext, "."), sort: key, Ts: key})
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].sort > out[j].sort })
 	fl := []string{}

@@ -493,6 +493,18 @@ type Settings struct {
 	SyncB    string   `json:"syncB"`
 	SyncDays int      `json:"syncDays"`
 	SyncAt   string   `json:"syncAt"`
+	BoxSets  []BoxSet `json:"boxSets"` // «ящики» 1–9 для раскладки по папкам
+	BoxCur   int      `json:"boxCur"`
+}
+
+type BoxSet struct {
+	Name  string   `json:"name"`
+	Boxes []BoxDef `json:"boxes"`
+}
+
+type BoxDef struct {
+	Name string `json:"name"`
+	Dir  string `json:"dir"`
 }
 
 func loadSettings(dataDir string) Settings {
