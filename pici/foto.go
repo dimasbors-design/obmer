@@ -43,13 +43,7 @@ var (
 	fotoErr  error
 )
 
-func fotoDataDir() string {
-	d := defaultDataDir()
-	if v := os.Getenv("FU_DATA"); v != "" {
-		d = v
-	}
-	return d
-}
+func fotoDataDir() string { return fotoRoot() }
 
 // startFoto запускает ФОТО-укладчик один раз и возвращает адрес его страницы.
 func startFoto() (string, error) {

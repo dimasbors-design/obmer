@@ -49,16 +49,7 @@ type Hub struct {
 	optFails int
 }
 
-func hubDataDir() string {
-	base := os.Getenv("LOCALAPPDATA")
-	if base == "" {
-		base, _ = os.UserCacheDir()
-	}
-	if v := os.Getenv("PICI_DATA"); v != "" {
-		return v
-	}
-	return filepath.Join(base, "Чистка PiCi")
-}
+func hubDataDir() string { return dataRoot() }
 
 func exeDir() string {
 	if v := os.Getenv("PICI_DIR"); v != "" {
@@ -74,8 +65,12 @@ func exeDir() string {
 func main() {
 	dataDir := hubDataDir()
 	os.MkdirAll(dataDir, 0o755)
+	migrateLegacy()
+	cleanupOldData()
 	for _, arg := range os.Args[1:] {
 		switch arg {
+		case "--restart-wait": // перезапуск после переноса данных: ждём, пока закроется прежняя копия
+			time.Sleep(2500 * time.Millisecond)
 		case "--sync": // сверка архивов ФОТО-укладчика по расписанию
 			runScheduledSync(fotoDataDir())
 			return
@@ -121,6 +116,7 @@ func main() {
 	}
 	h.lastPing.Store(time.Now().Unix())
 	win := openWindow(url, dataDir)
+	mainWin = win
 	if win != nil {
 		go func() {
 			win.Wait()
@@ -311,6 +307,7 @@ func (h *Hub) routes() http.Handler {
 	api("/api/opt/status", h.hOptStatus)
 	h.masterRoutes(api)
 	h.filesRoutes(api)
+	dataRoutes(api, h.exit)
 	h.netRoutes(api)
 	h.healthRoutes(api)
 	h.moveRoutes(api)
