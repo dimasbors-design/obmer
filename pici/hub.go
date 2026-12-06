@@ -85,6 +85,7 @@ func main() {
 			}
 			mf := loadMyFiles(dataDir)
 			mf.pass()
+			mf.packTick(true)
 			mf.save()
 			return
 		}

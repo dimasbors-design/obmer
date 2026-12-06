@@ -50,19 +50,20 @@ type MFLog struct {
 }
 
 type MyFiles struct {
-	mu      sync.Mutex
-	path    string
-	Files   []*MFFile `json:"files"`
-	Common  []string  `json:"common"`
-	Keep    int       `json:"keep"`
-	Pause   bool      `json:"pause"`
-	Bg      bool      `json:"bg"`
-	ScanDirs []string `json:"scanDirs,omitempty"` // где искать одинаковые и большие файлы (пусто — Рабочий стол, Документы, Загрузки)
-	Journal []MFLog   `json:"journal"`
-	quit    chan struct{}
-	dirty   bool
-	vjob    mfJob
-	scan    mfScan
+	mu       sync.Mutex
+	path     string
+	Files    []*MFFile `json:"files"`
+	Common   []string  `json:"common"`
+	Keep     int       `json:"keep"`
+	Pause    bool      `json:"pause"`
+	Bg       bool      `json:"bg"`
+	Packs    []*MFPack `json:"packs,omitempty"`    // наборы в архив
+	ScanDirs []string  `json:"scanDirs,omitempty"` // где искать одинаковые и большие файлы (пусто — Рабочий стол, Документы, Загрузки)
+	Journal  []MFLog   `json:"journal"`
+	quit     chan struct{}
+	dirty    bool
+	vjob     mfJob
+	scan     mfScan
 	scanStop bool
 }
 
@@ -109,6 +110,9 @@ func (m *MyFiles) loop() {
 			n++
 			if n == 60 || n%300 == 0 { // через 2 минуты после запуска и потом раз в 10 минут
 				go m.verify(false)
+			}
+			if n%30 == 5 { // наборы в архив: раз в минуту смотрим, не пора ли собирать
+				m.packTick(false)
 			}
 			m.mu.Lock()
 			d := m.dirty
@@ -552,7 +556,7 @@ func (m *MyFiles) view() map[string]any {
 	risks, safe := m.risks()
 	return map[string]any{"files": files, "common": m.Common, "keep": m.Keep, "pause": m.Pause, "bg": m.Bg,
 		"attention": attention, "journal": journal, "dataPath": m.path,
-		"risks": risks, "safe": safe, "verify": m.verifyView()}
+		"risks": risks, "safe": safe, "verify": m.verifyView(), "packs": m.packsView()}
 }
 
 func (h *Hub) filesRoutes(api func(string, func(http.ResponseWriter, *http.Request))) {
@@ -574,6 +578,7 @@ func (h *Hub) filesRoutes(api func(string, func(http.ResponseWriter, *http.Reque
 
 	api("/api/files", func(w http.ResponseWriter, r *http.Request) { hubJSON(w, m.view()) })
 	m.extraRoutes(api)
+	m.packRoutes(api)
 	api("/api/files/add", func(w http.ResponseWriter, r *http.Request) {
 		paths := openFiles("Какие файлы копировать")
 		if len(paths) == 0 {
