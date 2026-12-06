@@ -279,3 +279,16 @@ code { background: rgba(0,0,0,.35); padding: 1px 6px; border-radius: 4px; font-s
 .schip.std { padding-right: 12px; }
 .schip i { font-style: normal; color: var(--muted); }
 .schip .ibtn { padding: 1px 6px; font-size: 13px; }
+/* наборы в архив */
+.pack { background: rgba(0,0,0,.2); border-radius: 8px; padding: 10px 12px; margin-top: 10px; }
+.pkhead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pkhead .sp { flex: 1; }
+.pkname { background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.15); color: #fff; font: 700 16px "Segoe UI", sans-serif; border-radius: 6px; padding: 5px 8px; width: 220px; }
+.pkat { background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.15); color: #fff; border-radius: 6px; padding: 4px 6px; font-size: 14px; color-scheme: dark; }
+.pkmsg { margin: 6px 0 4px; font-size: 14px; color: #d8d2c6; }
+.pkmsg.bad { color: #ff8a80; }
+.pkcols { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; }
+.pkcols h4 { margin: 8px 0 4px; color: #fff; font-size: 15px; }
+.pkrow { display: flex; align-items: center; gap: 6px; font-size: 14px; padding: 2px 0; }
+.pkrow .fp { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pkrow .fp i { font-style: normal; color: var(--muted); margin-left: 8px; }

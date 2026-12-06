@@ -253,6 +253,33 @@ const Files = {
     }
     return h + '</div>';
   },
+  packsHtml(d) {
+    const ps = d.packs || [];
+    let h = `<div class="sect packs"><div class="phead2"><h3>📦 Наборы в архив</h3><span class="note">Выбранные файлы и папки раз в день собираются в ZIP «Имя ГГГГ-ММ-ДД.zip» и копируются в ваши места. Хранятся 2 последних архива.</span><span class="sp"></span>
+      <button class="btn or" data-f="pknew">+ Новый набор</button></div>`;
+    if (!ps.length) return h + `<p class="note">Например: 10 рабочих таблиц из разных папок каждый вечер в 20:00 собираются в <code>D:\\Архив\\Работа 2026-12-06.zip</code>, а копия архива уходит на флешку. Если за день ничего не менялось — новый архив не делается.</p></div>`;
+    for (const p of ps) {
+      const st = p.running ? 'wait' : (p.status || 'none');
+      h += `<div class="pack"><div class="pkhead"><span class="dot ${st === 'none' ? 'wait' : st}"></span>
+        <input class="pkname" data-pkname="${p.id}" value="${esc(p.name)}" title="Имя архива (к нему добавится дата)"><span class="note">${esc(p.name)} ГГГГ-ММ-ДД.zip</span><span class="sp"></span>
+        <span class="note">собирать каждый день в</span><input type="time" class="pkat" data-pkat="${p.id}" value="${esc(p.at || '20:00')}">
+        <button class="btn small or" data-f="pkbuild" data-id="${p.id}" ${p.running ? 'disabled' : ''}>Собрать сейчас</button>
+        <button class="ibtn" data-f="pkrm" data-id="${p.id}" title="Удалить набор (сами файлы и готовые архивы останутся)">✕</button></div>
+        <div class="pkmsg ${st === 'err' ? 'bad' : ''}">${p.running ? '<span class="rspin"></span> Собираю архив…' : esc(p.msg || 'Ещё не собирался')}
+          ${p.builtS ? ` · последний архив: ${esc(p.builtS)}${p.count ? ', файлов ' + p.count : ''}` : ''} · следующая сборка ${esc(p.next)}
+          ${p.file ? `<button class="link" data-f="pkopen" data-id="${p.id}">📁 Показать архив</button>` : ''}</div>
+        <div class="pkcols"><div><h4>Что в архиве</h4>`;
+      for (const it of p.items || []) h += `<div class="pkrow"><span class="fp" title="${esc(it)}"><b>${esc(Files.base(it))}</b><i>${esc(Files.dirOf(it))}</i></span><button class="ibtn" data-f="pkrmitem" data-id="${p.id}" data-dir="${esc(it)}" title="Убрать из набора">✕</button></div>`;
+      if (!(p.items || []).length) h += '<p class="note">Пока пусто — добавьте файлы или папки</p>';
+      h += `<div class="tbtns"><button class="btn small" data-f="pkfiles" data-id="${p.id}">+ Файлы</button><button class="btn small" data-f="pkfolder" data-id="${p.id}">+ Папка целиком</button></div></div>
+        <div><h4>Куда класть архив</h4>${p.dir ? `<div class="pkrow"><span class="fp" title="${esc(p.dir)}">📁 ${esc(p.dir)}</span></div>` : '<p class="note">Не выбрано</p>'}
+        <div class="tbtns"><button class="btn small" data-f="pkdir" data-id="${p.id}">${p.dir ? 'Изменить' : 'Выбрать папку'}</button></div>
+        <h4>Куда ещё копировать архив</h4>`;
+      for (const t of p.targets || []) h += `<div class="pkrow"><span class="fp" title="${esc(t)}">📁 ${esc(t)}</span><button class="ibtn" data-f="pkrmtarget" data-id="${p.id}" data-dir="${esc(t)}" title="Больше не копировать сюда">✕</button></div>`;
+      h += `<div class="tbtns"><button class="btn small" data-f="pktarget" data-id="${p.id}">+ Куда копировать</button></div></div></div></div>`;
+    }
+    return h + '</div>';
+  },
   scanHtml() {
     const s = this.scan || {};
     let h = `<div class="sect tidy"><div class="phead2"><h3>🧹 Порядок в папках</h3><span class="note">Одинаковые файлы и самые большие — в папках, которые вы выберете, или на целом диске</span><span class="sp"></span>
@@ -348,6 +375,7 @@ const Files = {
       }
       h += '</div>';
     }
+    h += this.packsHtml(d);
     h += this.scanHtml();
     $('#page').innerHTML = h;
   },
@@ -381,6 +409,16 @@ document.addEventListener('click', e => {
     case 'risks': Files.risksOpen = !Files.risksOpen; Files.draw(); break;
     case 'goto': Files.open[id] = true; Files.draw(); { const el = document.querySelector(`.fhead[data-id="${id}"]`); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } break;
     case 'scan': Files.scanAct('/api/files/scan', { start: true }); break;
+    case 'pknew': Files.act('/api/files/pack', { what: 'new', name: 'Архив' }); break;
+    case 'pkbuild': Files.act('/api/files/pack', { what: 'build', id }); break;
+    case 'pkrm': Files.act('/api/files/pack', { what: 'remove', id }); break;
+    case 'pkopen': Files.act('/api/files/pack', { what: 'open', id }); break;
+    case 'pkfiles': Files.act('/api/files/pack', { what: 'addfiles', id }); break;
+    case 'pkfolder': Files.act('/api/files/pack', { what: 'addfolder', id }); break;
+    case 'pkdir': Files.act('/api/files/pack', { what: 'dir', id }); break;
+    case 'pktarget': Files.act('/api/files/pack', { what: 'addtarget', id }); break;
+    case 'pkrmitem': Files.act('/api/files/pack', { what: 'rmitem', id, path: dir }); break;
+    case 'pkrmtarget': Files.act('/api/files/pack', { what: 'rmtarget', id, path: dir }); break;
     case 'scanstop': Files.scanAct('/api/files/scanstop', {}); break;
     case 'sdadd': Files.scanAct('/api/files/scandirs', { what: 'add' }); break;
     case 'sddrive': Files.scanAct('/api/files/scandirs', { what: 'drive', dir }); break;
@@ -461,4 +499,10 @@ document.getElementById('quit').addEventListener('click', async () => {
 document.addEventListener('change', e => {
   const c = e.target.closest('[data-pick]'); if (!c || current !== 'files') return;
   Files.pick[c.dataset.pick] = c.checked; Files.draw();
+});
+document.addEventListener('change', e => {
+  if (current !== 'files') return;
+  const n = e.target.closest('[data-pkname]'), a = e.target.closest('[data-pkat]');
+  if (n) Files.act('/api/files/pack', { what: 'name', id: n.dataset.pkname, name: n.value });
+  if (a && a.value) Files.act('/api/files/pack', { what: 'at', id: a.dataset.pkat, at: a.value });
 });
