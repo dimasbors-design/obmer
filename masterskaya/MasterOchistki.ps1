@@ -1693,12 +1693,29 @@ namespace MOUi { public static class T {
   static Dictionary<object, bool> seen = new Dictionary<object, bool>();
   public static string CrashLog;
   public static bool Uk = false;
-  public static int Theme = 0;
+  public static int Theme = 0, Bg = 0;
   public static Control Skip;
   static readonly Color[][] Acc = {
     new Color[] { Color.FromArgb(245, 154, 31), Color.FromArgb(255, 180, 58) },
     new Color[] { Color.FromArgb(61, 157, 246), Color.FromArgb(108, 184, 255) },
-    new Color[] { Color.FromArgb(91, 191, 71), Color.FromArgb(127, 211, 108) } };
+    new Color[] { Color.FromArgb(91, 191, 71), Color.FromArgb(127, 211, 108) },
+    new Color[] { Color.FromArgb(166, 120, 240), Color.FromArgb(191, 155, 255) } };
+  // фон: тёмный / светлый / бежевый / тёмно-синий — для каждого цвета рамки свой вариант
+  static Color C(int r, int g, int b) { return Color.FromArgb(r, g, b); }
+  static readonly Color[][] BackT = {
+    new Color[] { C(27, 29, 32), C(217, 221, 227), C(226, 212, 181), C(11, 18, 32) },
+    new Color[] { C(36, 39, 43), C(228, 231, 236), C(233, 221, 196), C(17, 26, 43) },
+    new Color[] { C(46, 50, 55), C(238, 240, 243), C(239, 230, 210), C(26, 39, 64) },
+    new Color[] { C(63, 68, 75), C(208, 213, 220), C(220, 204, 170), C(34, 50, 79) },
+    new Color[] { C(21, 23, 26), C(201, 206, 214), C(212, 195, 161), C(10, 16, 28) },
+    new Color[] { C(245, 246, 247), C(245, 246, 247), C(248, 241, 225), C(245, 246, 247) },
+    new Color[] { C(248, 249, 250), C(248, 249, 250), C(250, 244, 230), C(248, 249, 250) },
+    new Color[] { C(230, 232, 235), C(230, 232, 235), C(242, 232, 212), C(230, 232, 235) } };
+  static readonly Color[][] ForeT = {
+    new Color[] { C(230, 232, 235), C(31, 35, 40), C(59, 47, 34), C(223, 231, 245) },
+    new Color[] { C(200, 204, 210), C(68, 75, 85), C(90, 74, 55), C(181, 195, 220) },
+    new Color[] { C(139, 145, 152), C(95, 102, 112), C(122, 106, 86), C(143, 160, 189) },
+    new Color[] { C(143, 209, 106), C(46, 125, 51), C(46, 107, 42), C(143, 209, 106) } };
   public static void Load(string path) {
     foreach (string line in File.ReadAllLines(path, Encoding.UTF8)) {
       int t = line.IndexOf('\t'); if (t <= 0) continue;
@@ -1754,13 +1771,19 @@ namespace MOUi { public static class T {
       if (k != Theme && Acc[k][j].ToArgb() == a) return Acc[Theme][j];
     return c;
   }
+  static Color MapT(Color c, Color[][] t) {
+    int a = c.ToArgb();
+    foreach (var row in t) for (int k = 0; k < row.Length; k++)
+      if (row[k].ToArgb() == a) return k == Bg ? c : row[Bg];
+    return c;
+  }
   static void Paint(Control c) {
-    Color b = Map(c.BackColor); if (b != c.BackColor) c.BackColor = b;
-    Color f = Map(c.ForeColor); if (f != c.ForeColor) c.ForeColor = f;
+    Color b = MapT(Map(c.BackColor), BackT); if (b != c.BackColor) c.BackColor = b;
+    Color f = MapT(Map(c.ForeColor), ForeT); if (f != c.ForeColor) c.ForeColor = f;
     var bt = c as ButtonBase;
     if (bt != null && bt.FlatStyle == FlatStyle.Flat) {
-      Color h = Map(bt.FlatAppearance.MouseOverBackColor); if (h != bt.FlatAppearance.MouseOverBackColor) bt.FlatAppearance.MouseOverBackColor = h;
-      Color d = Map(bt.FlatAppearance.BorderColor); if (d != bt.FlatAppearance.BorderColor) bt.FlatAppearance.BorderColor = d;
+      Color h = MapT(Map(bt.FlatAppearance.MouseOverBackColor), BackT); if (h != bt.FlatAppearance.MouseOverBackColor) bt.FlatAppearance.MouseOverBackColor = h;
+      Color d = MapT(Map(bt.FlatAppearance.BorderColor), BackT); if (d != bt.FlatAppearance.BorderColor) bt.FlatAppearance.BorderColor = d;
     }
   }
   static void Walk(Control c) {
@@ -1810,9 +1833,11 @@ namespace MOUi { public static class T {
                 $l = ''; $t = ''
                 try { $l = ([IO.File]::ReadAllText((Join-Path $script:UiDir 'lang.txt'))).Trim() } catch {}
                 try { $t = ([IO.File]::ReadAllText((Join-Path $script:UiDir 'theme.txt'))).Trim() } catch {}
+                $g = ''; try { $g = ([IO.File]::ReadAllText((Join-Path $script:UiDir 'bg.txt'))).Trim() } catch {}
                 $script:UiLang = $l; $script:UiTheme = $t
                 [MOUi.T]::Uk = ($l -eq 'uk')
-                [MOUi.T]::Theme = $(if ($t -eq 'blue') { 1 } elseif ($t -eq 'green') { 2 } else { 0 })
+                [MOUi.T]::Theme = $(if ($t -eq 'blue') { 1 } elseif ($t -eq 'green') { 2 } elseif ($t -eq 'purple') { 3 } else { 0 })
+                [MOUi.T]::Bg = $(if ($g -eq 'light') { 1 } elseif ($g -eq 'sepia') { 2 } elseif ($g -eq 'navy') { 3 } else { 0 })
             }
             Read-UiPrefs
             $script:UiOn = $true

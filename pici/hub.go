@@ -246,18 +246,25 @@ func (h *Hub) routes() http.Handler {
 		hubJSON(w, "ok")
 	})
 	api("/api/theme", func(w http.ResponseWriter, r *http.Request) {
-		var q struct{ Theme string }
+		var q struct{ Theme, Bg string }
 		json.NewDecoder(r.Body).Decode(&q)
-		if q.Theme == "orange" || q.Theme == "blue" || q.Theme == "green" {
+		switch q.Theme {
+		case "orange", "blue", "green", "purple":
 			os.WriteFile(filepath.Join(h.dataDir, "theme.txt"), []byte(q.Theme), 0o644)
+		}
+		switch q.Bg {
+		case "dark", "light", "sepia", "navy":
+			os.WriteFile(filepath.Join(h.dataDir, "bg.txt"), []byte(q.Bg), 0o644)
 		}
 		hubJSON(w, "ok")
 	})
 	api("/api/info", func(w http.ResponseWriter, r *http.Request) {
 		lang, _ := os.ReadFile(filepath.Join(h.dataDir, "lang.txt"))
 		theme, _ := os.ReadFile(filepath.Join(h.dataDir, "theme.txt"))
+		bg, _ := os.ReadFile(filepath.Join(h.dataDir, "bg.txt"))
 		hubJSON(w, map[string]any{
 			"theme":  strings.TrimSpace(string(theme)),
+			"bg":     strings.TrimSpace(string(bg)),
 			"lang":   strings.TrimSpace(string(lang)),
 			"hub":    hubVersion,
 			"foto":   appVersion,

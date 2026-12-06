@@ -116,7 +116,7 @@ async function showOpt() {
 }
 async function startOpt() {
   try { await api('/api/opt/start', {}); optWaiting(); }
-  catch (e) { optIntro(`<p style="color:#ff8a80">${esc(e.message)}</p>`); }
+  catch (e) { optIntro(`<p style="color:var(--badtx)">${esc(e.message)}</p>`); }
 }
 function optWaiting() {
   frameMsg(`<h2>Запускаю…</h2><p>Если Windows спрашивает «Разрешить этому приложению вносить изменения?» — нажмите «Да».</p>`);
@@ -125,7 +125,7 @@ function optWaiting() {
     if (current !== 'opt') return;
     const s = await api('/api/opt/status').catch(() => ({ state: 'off' }));
     if (s.state === 'ready') { clearInterval(show.poll); openOpt(s.url); }
-    else if (s.state === 'off') { clearInterval(show.poll); optIntro(`<p style="color:#ff8a80">Оптимизатор не запустился. Возможно, в окне Windows нажали «Нет».</p>`); }
+    else if (s.state === 'off') { clearInterval(show.poll); optIntro(`<p style="color:var(--badtx)">Оптимизатор не запустился. Возможно, в окне Windows нажали «Нет».</p>`); }
   }, 1000);
 }
 function openOpt(url) {
@@ -177,7 +177,7 @@ const Master = {
   },
   async start() {
     try { await api('/api/master/start', {}); this.waiting(); }
-    catch (e) { this.intro(`<p style="color:#ff8a80">${esc(e.message)}</p>`); }
+    catch (e) { this.intro(`<p style="color:var(--badtx)">${esc(e.message)}</p>`); }
   },
   waiting() {
     this.hole(`<h2>Запускаю Мастерскую…</h2><p class="note">Если Windows спрашивает «Разрешить этому приложению вносить изменения?» — нажмите «Да».</p>`);
@@ -186,7 +186,7 @@ const Master = {
       if (current !== 'master') return;
       const s = await api('/api/master/status').catch(() => ({ state: 'off' }));
       if (s.state === 'ready') this.attach();
-      else if (s.state === 'off') { clearInterval(show.poll); this.intro('<p style="color:#ff8a80">Мастерская не запустилась. Возможно, в окне Windows нажали «Нет».</p>'); }
+      else if (s.state === 'off') { clearInterval(show.poll); this.intro('<p style="color:var(--badtx)">Мастерская не запустилась. Возможно, в окне Windows нажали «Нет».</p>'); }
     }, 1000);
   },
   attach() {
@@ -202,7 +202,7 @@ const Master = {
       this.dock(true);
       if (++this.n % 4) return;
       const s = await api('/api/master/status').catch(() => ({ state: 'ready' }));
-      if (s.state === 'off') { clearInterval(show.poll); this.intro(s.err ? `<p style="color:#ff8a80">Мастерская закрылась сама. Пришлите, пожалуйста, скриншот этого журнала:</p><pre class="errlog">${esc(s.err)}</pre>` : '<p>Мастерская закрыта.</p>'); }
+      if (s.state === 'off') { clearInterval(show.poll); this.intro(s.err ? `<p style="color:var(--badtx)">Мастерская закрылась сама. Пришлите, пожалуйста, скриншот этого журнала:</p><pre class="errlog">${esc(s.err)}</pre>` : '<p>Мастерская закрыта.</p>'); }
     }, 500);
   },
   dock(on) {
@@ -371,7 +371,7 @@ const Files = {
             ${t.common ? '' : `<button class="ibtn" title="Больше не копировать сюда (сама копия останется)" data-f="rmtarget" data-id="${f.id}" data-dir="${esc(t.dir)}">✕</button>`}</div>`;
         }
         h += `<div class="ffoot"><button class="link" data-f="addtarget" data-id="${f.id}">+ Куда ещё копировать</button><span class="sp"></span>
-          <button class="link" data-f="folder" data-id="${f.id}">📁 Папка</button><button class="link" style="color:#c9c4b8" data-f="remove" data-id="${f.id}">Убрать из списка</button></div></div>`;
+          <button class="link" data-f="folder" data-id="${f.id}">📁 Папка</button><button class="link" style="color:var(--soft)" data-f="remove" data-id="${f.id}">Убрать из списка</button></div></div>`;
       }
       h += '</div>';
     }
@@ -451,7 +451,7 @@ document.addEventListener('click', e => {
   I18N.start();
   try { INFO = await api('/api/info'); } catch (e) { }
   if (INFO.lang === 'uk') I18N.set('uk');
-  setTheme(INFO.theme || 'orange');
+  setTheme(INFO.theme || 'orange', INFO.bg || 'dark');
   langBtn();
   if (INFO.hub) $('#hver').textContent = 'версия ' + INFO.hub;
   renderTabs(); renderTiles();
@@ -464,20 +464,30 @@ function frameReady(f) {
   try { I18N.attach(f.contentDocument); } catch (e) { }
   setTheme(THEME);
 }
-// цветовая тема: оранжевая / синяя / зелёная (передаётся и во вкладку «Фото»)
-let THEME = 'orange';
-function setTheme(t) {
-  THEME = t;
-  if (t === 'orange') document.documentElement.removeAttribute('data-theme'); else document.documentElement.dataset.theme = t;
-  document.querySelectorAll('#themes button').forEach(b => b.classList.toggle('on', b.dataset.th === t));
+// цветовая тема: цвет кнопок (оранжевый / синий / зелёный / фиолетовый) и фон (тёмный / светлый / бежевый / тёмно-синий).
+// Передаётся во вкладки-окна («Фото», «Оптимизатор»).
+let THEME = 'orange', BG = 'dark';
+function applyLook(d) {
+  if (!d) return;
+  const r = d.documentElement;
+  if (THEME === 'orange') r.removeAttribute('data-theme'); else r.dataset.theme = THEME;
+  if (BG === 'dark') r.removeAttribute('data-bg'); else r.dataset.bg = BG;
+}
+function setTheme(t, bg) {
+  if (t) THEME = t;
+  if (bg) BG = bg;
+  applyLook(document);
+  document.querySelectorAll('#themes [data-th]').forEach(b => b.classList.toggle('on', b.dataset.th === THEME));
+  document.querySelectorAll('#themes [data-bgc]').forEach(b => b.classList.toggle('on', b.dataset.bgc === BG));
   document.querySelectorAll('#v-frame iframe').forEach(f => {
-    try { f.contentWindow.postMessage({ theme: t }, '*'); } catch (e) { }
-    try { const d = f.contentDocument; if (d) { if (t === 'orange') d.documentElement.removeAttribute('data-theme'); else d.documentElement.dataset.theme = t; } } catch (e) { }
+    try { f.contentWindow.postMessage({ theme: THEME, bg: BG }, '*'); } catch (e) { }
+    try { applyLook(f.contentDocument); } catch (e) { }
   });
 }
 $('#themes').addEventListener('click', e => {
-  const b = e.target.closest('[data-th]'); if (!b) return;
-  setTheme(b.dataset.th); api('/api/theme', { theme: b.dataset.th }).catch(() => { });
+  const b = e.target.closest('[data-th]'), g = e.target.closest('[data-bgc]');
+  if (b) { setTheme(b.dataset.th); api('/api/theme', { theme: THEME }).catch(() => { }); }
+  if (g) { setTheme(null, g.dataset.bgc); api('/api/theme', { bg: BG }).catch(() => { }); }
 });
 
 // переключатель языка: УКР / РУС

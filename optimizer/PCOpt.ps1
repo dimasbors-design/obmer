@@ -868,6 +868,7 @@ body{font-family:"Segoe UI",Arial,sans-serif;margin:0;color:#e8e2d6;background:#
 :root{--acc:#f5a623;--accd:#c77d0a;--acc3:#f5c66b}
 :root[data-theme=blue]{--acc:#3d9df6;--accd:#1b6fc0;--acc3:#8cc8ff}
 :root[data-theme=green]{--acc:#5bbf47;--accd:#2f8a22;--acc3:#a8e08f}
+:root[data-theme=purple]{--acc:#a678f0;--accd:#6f45b8;--acc3:#c9aefc}
 .hazard{height:14px;background:repeating-linear-gradient(-45deg,var(--acc) 0 18px,#1b1b1b 18px 36px)}
 .hazard.run{background-size:51px 51px;animation:hz 1s linear infinite}
 @keyframes hz{from{background-position:0 0}to{background-position:51px 0}}
@@ -931,6 +932,29 @@ body.dry .viz{display:none!important}
 body.dry .bar{background:none;box-shadow:none;height:auto;min-width:0}
 body.dry .bar i{display:none}
 body.dry .bar span{position:static;color:#e8e2d6;text-shadow:none;font-weight:400;line-height:normal}
+/* фоны комплекса: светлый, бежевый, тёмно-синий */
+:root[data-bg=light]{--o-bg:#eef0f3;--o-card:#fff;--o-deep:#f1f3f6;--o-alt:#f6f7f9;--o-th:#e4e7ec;--o-line:#cfd4db;--o-ink:#1f2328;--o-head:#111418;--o-soft:#5f6670;--o-grid:rgba(0,0,0,.035);--o-sh:#c3c8d0;--o-bar:#dfe3e9;--o-ok:#2e7d32;--o-warn:#a15c00;--o-bad:#c62828;--o-acc3:var(--accd)}
+:root[data-bg=sepia]{--o-bg:#efe6d2;--o-card:#f8f1e1;--o-deep:#f2e8d4;--o-alt:#f4ecda;--o-th:#e6d9bd;--o-line:#d4c3a0;--o-ink:#3b2f22;--o-head:#2b2016;--o-soft:#7a6a55;--o-grid:rgba(90,60,20,.05);--o-sh:#cdbb94;--o-bar:#e2d4b5;--o-ok:#2e6b2a;--o-warn:#8a5200;--o-bad:#b3261e;--o-acc3:var(--accd)}
+:root[data-bg=navy]{--o-bg:#111a2b;--o-card:#1a2740;--o-deep:#16223a;--o-alt:#1d2b47;--o-th:#22324f;--o-line:#2a3a58;--o-ink:#dfe7f5;--o-head:#fff;--o-soft:#8fa0bd;--o-grid:rgba(120,160,255,.04);--o-sh:#070b14;--o-bar:#0c1422;--o-ok:#9fd39b;--o-warn:#f5c66b;--o-bad:#ff7a6b;--o-acc3:var(--acc3)}
+:root[data-bg] body{color:var(--o-ink);background-color:var(--o-bg);background-image:linear-gradient(var(--o-grid) 1px,transparent 1px),linear-gradient(90deg,var(--o-grid) 1px,transparent 1px)}
+:root[data-bg] .top,:root[data-bg] .hero,:root[data-bg] .card,:root[data-bg] .hole{background:var(--o-card)}
+:root[data-bg] .top,:root[data-bg] .hero,:root[data-bg] .card,:root[data-bg] h2,:root[data-bg] .rec{box-shadow:0 4px 0 var(--o-sh)}
+:root[data-bg] .card{border-color:var(--o-line)}
+:root[data-bg] table,:root[data-bg] .rec{background:var(--o-deep)}
+:root[data-bg] tr:nth-child(even) td{background:var(--o-alt)}
+:root[data-bg] th{background:var(--o-th)}:root[data-bg] th,:root[data-bg] td{border-color:var(--o-line)}
+:root[data-bg] h3,:root[data-bg] th,:root[data-bg] .dt{color:var(--o-acc3)}
+:root[data-bg] .sub,:root[data-bg] .note,:root[data-bg] .legend,:root[data-bg] .muted,:root[data-bg] .hole small,:root[data-bg] .kpi span,:root[data-bg] .chips,:root[data-bg] .info .d{color:var(--o-soft)}
+:root[data-bg] .hole b{color:var(--o-head)}
+:root[data-bg] .fix,:root[data-bg] .done,:root[data-bg] .st-ok{color:var(--o-ok)}:root[data-bg] .st-warn{color:var(--o-warn)}:root[data-bg] .st-bad{color:var(--o-bad)}
+:root[data-bg] .bar,:root[data-bg] .map,:root[data-bg] .pbar{background:var(--o-bar);box-shadow:inset 0 1px 3px rgba(0,0,0,.25)}
+:root[data-bg] .map div.free{background:repeating-linear-gradient(-45deg,var(--o-deep) 0 8px,var(--o-bar) 8px 16px)}
+:root[data-bg] .ring{box-shadow:0 0 0 4px var(--o-line),0 4px 0 6px var(--o-sh)}:root[data-bg] .hole{box-shadow:inset 0 2px 5px rgba(0,0,0,.25)}
+:root[data-bg] .card.mem{background:var(--o-card)}
+:root[data-bg] h1,:root[data-bg] .kpi b,:root[data-bg] .info .s{text-shadow:none}
+:root[data-bg] .b.gray{background:var(--o-th);color:var(--o-ink);box-shadow:inset 0 -3px 0 var(--o-line)}
+:root[data-bg] body.dry .bar span{color:var(--o-ink)}
+:root[data-bg=navy] .rec,:root[data-bg=navy] table{background:var(--o-deep)}
 '@
 
 $SCANCSS = @'
