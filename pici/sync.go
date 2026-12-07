@@ -26,7 +26,7 @@ func sameTime(a, b *Rec) bool {
 	return d <= int64(2*time.Second)
 }
 
-func planMirror(j *Job, A, B string, aRecs, bRecs []*Rec) *Plan {
+func planMirror(j *Job, ix *Index, A, B string, aRecs, bRecs []*Rec) *Plan {
 	pl := &Plan{Kind: "sync", Root: A, Dest: B, Move: true, Counts: map[string]int{}, Created: time.Now()}
 	bByRel := map[string]*Rec{}
 	for _, r := range bRecs {
@@ -72,14 +72,59 @@ func planMirror(j *Job, A, B string, aRecs, bRecs []*Rec) *Plan {
 			need = append(need, r)
 		}
 	}
-	for i, r := range need {
-		if j.Cancelled() {
-			return pl
+	// 2а. быстрое сравнение: начало и конец файла (по 64 КБ) — читается мало, идёт в 4 потока
+	chunked(need, j, ix, "Быстро сравниваю начало и конец файлов", 4, func(r *Rec) { ensureQuickHash(r) })
+	if j.Cancelled() {
+		return pl
+	}
+	qk := func(r *Rec) string { return fmt.Sprintf("%d|%s", r.Size, r.QHash) }
+	// тот же путь, размер и совпали начало и конец — тот же файл (менялось только время), полностью не читаем
+	for _, r := range restA {
+		if !sizeB[r.Size] || r.QHash == "" {
+			continue
 		}
-		if i%20 == 0 {
-			j.SetPhase("Сравниваю содержимое", i, len(need))
+		if b := bByRel[relKey(A, r.Path)]; b != nil && !usedB[b] && b.Size == r.Size && b.QHash == r.QHash {
+			usedA[r], usedB[b] = true, true
+			pl.Counts["same"]++
 		}
-		ensureFullHash(r)
+	}
+	restA, restB = restA[:0:0], restB[:0:0]
+	for _, r := range aRecs {
+		if !usedA[r] {
+			restA = append(restA, r)
+		}
+	}
+	for _, r := range bRecs {
+		if !usedB[r] {
+			restB = append(restB, r)
+		}
+	}
+	// 2б. полное чтение — только где начало и конец совпали с файлом на другой стороне (переложенные)
+	qa, qb := map[string]bool{}, map[string]bool{}
+	for _, r := range restA {
+		if r.QHash != "" {
+			qa[qk(r)] = true
+		}
+	}
+	for _, r := range restB {
+		if r.QHash != "" {
+			qb[qk(r)] = true
+		}
+	}
+	var full []*Rec
+	for _, r := range restA {
+		if r.QHash != "" && qb[qk(r)] {
+			full = append(full, r)
+		}
+	}
+	for _, r := range restB {
+		if r.QHash != "" && qa[qk(r)] {
+			full = append(full, r)
+		}
+	}
+	chunked(full, j, ix, "Сравниваю содержимое переложенных файлов", 3, func(r *Rec) { ensureFullHashJ(r, j) })
+	if j.Cancelled() {
+		return pl
 	}
 	key := func(r *Rec) string {
 		if r.FHash == "" {
@@ -308,6 +353,8 @@ func runMirror(a *App, j *Job, A, B string) (*Plan, error) {
 	if isUnder(A, B) || isUnder(B, A) {
 		return nil, fmt.Errorf("главный архив и копия не должны лежать друг в друге")
 	}
+	j.SetSteps(4) // главный, копия, быстрое сравнение, полное
+	j.NextStage()
 	aRecs, err := walkMedia(a.ix, A, nil, j)
 	if err != nil {
 		return nil, err
@@ -315,11 +362,12 @@ func runMirror(a *App, j *Job, A, B string) (*Plan, error) {
 	if len(aRecs) == 0 {
 		return nil, fmt.Errorf("в главном архиве не найдено ни одного фото — сверка остановлена, чтобы не очистить копию")
 	}
+	j.NextStage()
 	bRecs, err := walkMedia(a.ix, B, nil, j)
 	if err != nil {
 		return nil, err
 	}
-	pl := planMirror(j, A, B, aRecs, bRecs)
+	pl := planMirror(j, a.ix, A, B, aRecs, bRecs)
 	if j.Cancelled() {
 		return nil, errCancelled
 	}

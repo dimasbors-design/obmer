@@ -28,6 +28,9 @@ func chunked(items []*Rec, j *Job, ix *Index, label string, workers int, fn func
 		}
 		end := min(total, start+chunk)
 		parallel(items[start:end], workers, nil, func(r *Rec) {
+			if j.Cancelled() {
+				return // «Остановить» срабатывает сразу, не дожидаясь конца пачки
+			}
 			fn(r)
 			j.SetProgress(int(done.Add(1)), total) // счётчик растёт после каждого файла
 		})
@@ -117,9 +120,9 @@ type DupeResult struct {
 }
 
 type ruleCtx struct {
-	root  string
-	prio  map[string]int
-	rule  string
+	root string
+	prio map[string]int
+	rule string
 }
 
 func (c ruleCtx) prioOf(r *Rec) int {

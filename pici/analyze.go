@@ -332,6 +332,35 @@ func ensureFullHash(r *Rec) string {
 	return r.FHash
 }
 
+// ensureFullHashJ — то же, но чтение большого файла прерывается кнопкой «Остановить».
+func ensureFullHashJ(r *Rec, j *Job) string {
+	if r.FHash != "" {
+		return r.FHash
+	}
+	f, err := os.Open(r.Path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	h := md5.New()
+	buf := make([]byte, 1<<20)
+	for {
+		if j != nil && j.Cancelled() {
+			return ""
+		}
+		n, err := f.Read(buf)
+		h.Write(buf[:n])
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return ""
+		}
+	}
+	r.FHash = hex.EncodeToString(h.Sum(nil))
+	return r.FHash
+}
+
 func ensureQuickHash(r *Rec) string {
 	if r.QHash == "" {
 		if h, err := quickHash(r.Path, r.Size); err == nil {
