@@ -95,14 +95,14 @@ async function loadState() {
 function renderFolders() {
   let bx = 0;
   const f = S.folders || [];
-  const boxNo = f.map(x => x.on && bx < 9 ? ++bx : 0);
+  const boxNo = f.map(x => x.on && bx < 27 ? ++bx : 0);
   for (const slot of $$('.foldersSlot')) {
     if (!slot.firstElementChild) slot.appendChild($('#foldersTpl').content.cloneNode(true));
     const list = $('.folderList', slot);
     if (!f.length) { list.innerHTML = S.settings.archive ? '<span class="muted">В этой папке нет подпапок событий — обрабатываются все файлы в ней.</span>' : '<span class="muted">Выберите папку архива вверху — здесь появятся её папки.</span>'; continue; }
-    list.innerHTML = f.map((x, i) => `<div class="frow${boxNo[i] ? ' inbox' : ''}" draggable="true" data-fi="${i}" style="${boxNo[i] ? '--bc:' + BOX_COLORS[boxNo[i] - 1] : ''}"><span class="pos">${i + 1}.</span>
+    list.innerHTML = f.map((x, i) => `<div class="frow${boxNo[i] ? ' inbox' : ''}" draggable="true" data-fi="${i}" style="${boxNo[i] ? '--bc:' + BOX_COLORS[(boxNo[i] - 1) % 9] : ''}"><span class="pos">${i + 1}.</span>
       <input type="checkbox" data-i="${i}" ${x.on ? 'checked' : ''}>
-      ${boxNo[i] ? `<span class="bxn" title="Ящик ${boxNo[i]} в «Просмотре»: цифра ${boxNo[i]}">${boxNo[i]}</span>` : ''}
+      ${boxNo[i] ? `<span class="bxn" title="Ящик ${boxNo[i]} в «Просмотре»: страница ${Math.ceil(boxNo[i] / 9)}, цифра ${(boxNo[i] - 1) % 9 + 1}">${boxNo[i] > 9 ? Math.ceil(boxNo[i] / 9) + '·' : ''}${(boxNo[i] - 1) % 9 + 1}</span>` : ''}
       <span class="fname" title="${esc(x.name)}">${esc(x.name)}</span>
       <button data-up="${i}" title="Выше">↑</button><button data-down="${i}" title="Ниже">↓</button></div>`).join('');
   }
@@ -502,22 +502,29 @@ const normP = p => (p || '').replace(/\//g, '\\').replace(/\\+$/, '').toLowerCas
 // ящики 1–9 — первые 9 папок архива с галочкой (порядок — в «Папки архива», пункт 2)
 function boxSet() {
   const arch = (S.settings.archive || '').replace(/[\\/]+$/, '');
-  const boxes = (S.folders || []).filter(x => x.on).slice(0, 9).map(x => ({ name: x.name, dir: arch + (arch.includes('\\') || !arch.includes('/') ? '\\' : '/') + x.name }));
+  const sep = arch.includes('\\') || !arch.includes('/') ? '\\' : '/';
+  const on = (S.folders || []).filter(x => x.on).slice(0, 27);
+  const pages = Math.max(1, Math.ceil(on.length / 9));
+  if (!(boxPage < pages)) boxPage = 0;
+  const boxes = on.slice(boxPage * 9, boxPage * 9 + 9).map(x => ({ name: x.name, dir: arch + sep + x.name }));
   while (boxes.length < 9) boxes.push({ name: '', dir: '' });
-  return { boxes };
+  return { boxes, pages, all: on.map(x => arch + sep + x.name) };
 }
-function allBoxDirs() { return boxSet().boxes.filter(b => b.dir).map(b => normP(b.dir) + '\\'); }
+let boxPage = 0;
+function setBoxPage(n) { const { pages } = boxSet(); if (n < 0 || n >= pages || n === boxPage) return; boxPage = n; renderBoxes(); toast(`Ящики ${n * 9 + 1}–${n * 9 + 9}`); }
+function allBoxDirs() { return boxSet().all.map(d => normP(d) + '\\'); }
 function renderBoxes() {
   if (!$('#boxbar')) return;
   const set = boxSet();
   let h = '';
+  if (set.pages > 1) h += `<div class="boxpages" title="Страницы ящиков: Ctrl+1/2/3 или Alt+1/2/3">${[...Array(set.pages).keys()].map(n => `<button class="btn small${n === boxPage ? ' primary' : ''}" data-bpage="${n}">${n * 9 + 1}–${n * 9 + 9}</button>`).join('')}</div>`;
   set.boxes.forEach((b, i) => {
     const c = BOX_COLORS[i];
     h += `<div class="box${b.dir ? '' : ' empty'}" data-box="${i}" style="--bc:${c}" title="${b.dir ? esc(b.dir) + '\nЦифра ' + (i + 1) + ' или перетащите фото сюда' : 'Щёлкните, чтобы создать новую папку в архиве'}">
-      <span class="num">${i + 1}</span><div class="bn">${esc(b.name || 'свободно')}</div>
+      <span class="num">${i + 1}</span><div class="bn">${set.pages > 1 ? `<small>${boxPage * 9 + i + 1}.</small> ` : ''}${esc(b.name || 'свободно')}</div>
       <div class="bd">${b.dir ? esc(b.dir) : 'новая папка…'}</div>${boxCounts[normP(b.dir)] ? `<span class="cnt">+${boxCounts[normP(b.dir)]}</span>` : ''}</div>`;
   });
-  h += `<div class="boxhint muted">Ящики — первые 9 папок архива с галочкой. Порядок меняется перетаскиванием в «2. Разложить по датам» → «Папки архива».</div>`;
+  h += `<div class="boxhint muted">Ящики — папки архива с галочкой по порядку: 1–9, 10–18, 19–27 (страницы — Ctrl+1/2/3 или Alt+1/2/3). Порядок меняется перетаскиванием в «2. Разложить по датам» → «Папки архива».</div>`;
   $('#boxbar').innerHTML = h;
   $('#pvBoxes').innerHTML = $$('#boxbar .box').map(x => x.outerHTML).join('');
 }
@@ -645,6 +652,7 @@ function showMonth(items) {
 function markSel() { $$('#grid .tile').forEach(t => { const p = monthItems[+t.dataset.i].p; t.classList.toggle('sel', viewSel.has(p)); t.classList.toggle('best', seriesBest.has(p)); }); }
 // ящики: щелчок и перетаскивание
 document.addEventListener('click', e => {
+  const pg = e.target.closest('[data-bpage]'); if (pg) { setBoxPage(+pg.dataset.bpage); return; }
   const b = e.target.closest('.box[data-box]'); if (!b) return;
   const i = +b.dataset.box;
   if (!boxSet().boxes[i].dir) { configBox(i); return; }
@@ -673,6 +681,8 @@ document.addEventListener('keydown', e => {
   if (e.target.matches('input, select, textarea')) return;
   const inPv = !$('#preview').classList.contains('hidden');
   if (inPv && pv.group) return;
+  const pk = /^(?:Digit|Numpad)([1-3])$/.exec(e.code || '');
+  if (pk && (e.ctrlKey || e.altKey) && !e.shiftKey) { e.preventDefault(); setBoxPage(+pk[1] - 1); return; }
   const k = boxKey(e);
   if (k >= 0) { e.preventDefault(); inPv ? pvToBox(k) : sendToBox(k, [...viewSel]); return; }
   if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'я' || e.code === 'KeyZ')) { e.preventDefault(); boxUndo().then(() => { if (inPv) { pv.items = monthItems; renderPreview(); } }); return; }

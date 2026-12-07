@@ -253,3 +253,6 @@ table.plan td.st { white-space: nowrap; word-break: normal; }
 .boxhint { flex-basis: 100%; font-size: 12px; }
 .tile.best { outline: 3px solid #f2b705; outline-offset: -3px; }
 .tile.best .cap::before { content: "★ "; color: #f2b705; }
+.boxpages { display: flex; flex-direction: column; gap: 4px; margin-right: 6px; }
+.box .bn small { opacity: .7; }
+.bxn { width: auto; min-width: 20px; padding: 0 4px; }
