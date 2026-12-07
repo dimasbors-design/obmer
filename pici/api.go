@@ -605,12 +605,16 @@ func (a *App) hSortPlan(w http.ResponseWriter, r *http.Request) {
 		FileDate bool   `json:"fileDate"`
 		Rename   string `json:"rename"`
 		RenAll   bool   `json:"renAll"`
+		Simplify bool   `json:"simplify"`
 	}
 	if err := readBody(r, &req); err != nil {
 		writeErr(w, "неверные данные")
 		return
 	}
 	s := a.getSettings()
+	if req.Simplify {
+		req.Move, req.Rename = true, "none"
+	}
 	if err := checkArchive(s); err != nil {
 		writeErr(w, err.Error())
 		return
@@ -636,7 +640,7 @@ func (a *App) hSortPlan(w http.ResponseWriter, r *http.Request) {
 			return "", err
 		}
 		j.SetPhase("Составляю план", 0, 0)
-		pl := planSort(s.Archive, req.Dest, req.Move, req.FileDate, recs, renameOpts{req.Rename, req.RenAll})
+		pl := planSort(s.Archive, req.Dest, req.Move, req.FileDate, recs, renameOpts{req.Rename, req.RenAll}, s.MonthMin, req.Simplify)
 		a.mu.Lock()
 		a.plan = pl
 		a.mu.Unlock()
@@ -688,7 +692,7 @@ func (a *App) hAddPlan(w http.ResponseWriter, r *http.Request) {
 		if err := prepare(a, j, all, prepOpts{meta: true}); err != nil {
 			return "", err
 		}
-		pl := planAdd(a, j, src, s.Archive, req.FileDate, srcRecs, arcRecs, renameOpts{req.Rename, req.RenAll})
+		pl := planAdd(a, j, src, s.Archive, req.FileDate, srcRecs, arcRecs, renameOpts{req.Rename, req.RenAll}, s.MonthMin)
 		if j.Cancelled() {
 			return "", errCancelled
 		}

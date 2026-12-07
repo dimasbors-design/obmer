@@ -70,14 +70,19 @@ func dateFolders(t time.Time) string {
 	return filepath.Join(fmt.Sprintf("%04d", t.Year()), fmt.Sprintf("%02d", int(t.Month())))
 }
 
-// planSort: раскладка «папка\год\месяц». move=true — внутри архива; иначе копия в dest.
-func planSort(root, dest string, move, fileDate bool, recs []*Rec, ro renameOpts) *Plan {
+// planSort: раскладка «папка\год[\месяц]». move=true — внутри архива; иначе копия в dest.
+// Месяцы — только там, где фото много (см. layout.go); мелкие месяцы поднимаются в папку года.
+// simplify=true — «Упростить папки»: трогаем только то, что уже лежит в папках дат (мелкие месяцы → в год).
+func planSort(root, dest string, move, fileDate bool, recs []*Rec, ro renameOpts, monthMin int, simplify bool) *Plan {
 	pl := &Plan{Kind: "sort", Root: root, Dest: dest, Move: move, Counts: map[string]int{}, Created: time.Now()}
 	var reqs []nameReq
+	lay := newLayout(monthMin)
 	for _, r := range recs {
-		ev, placed := eventDir(filepath.Dir(r.Path))
 		t, _ := r.EffectiveDate(fileDate)
-		_ = placed
+		ev, y, m, ok := fileYM(filepath.Dir(r.Path), t)
+		if ok {
+			lay.add(ev, y, m)
+		}
 		if wantRename(r, t, ro) {
 			reqs = append(reqs, nameReq{r.Path, t, filepath.Base(ev), r.Ext})
 		}
@@ -87,7 +92,6 @@ func planSort(root, dest string, move, fileDate bool, recs []*Rec, ro renameOpts
 	byTarget := map[string]*Rec{}
 	for _, r := range recs {
 		dir := filepath.Dir(r.Path)
-		ev, placed := eventDir(dir)
 		row := PlanRow{From: r.Path, Kind: kindName(r), Size: r.Size}
 		t, src := r.EffectiveDate(fileDate)
 		row.DateSrc = src
@@ -98,46 +102,59 @@ func planSort(root, dest string, move, fileDate bool, recs []*Rec, ro renameOpts
 		if src == "дата файла" {
 			pl.Counts["filedate"]++
 		}
-		var target string
+		name := filepath.Base(r.Path)
+		n, ren := names[r.Path]
+		if ren {
+			name = n
+		}
+		ev, y, m, ok := fileYM(dir, t)
+		_, _, _, _, inDate := folderDate(dir)
+		var tdir string
 		switch {
-		case placed:
-			// уже лежит в «год\месяц» — не перекладываем, только меняем имя, если выбрано
+		case simplify && (!inDate || !ok):
+			tdir, ren = dir, false // «Упростить папки» не трогает неразложенное и «Без даты»
+		case ok:
+			tdir = filepath.Join(ev, lay.sub(ev, y, m))
+		case inDate:
+			tdir = dir // уже в «Без даты»
+		default:
+			tdir = filepath.Join(ev, noDateFolder)
+			name = filepath.Base(r.Path)
+			ren = false
+		}
+		target := filepath.Join(tdir, name)
+		switch {
+		case pathKey(tdir) == pathKey(dir) && !ren:
 			row.Status = "placed"
-			n, ren := names[r.Path]
-			if !move {
-				target = filepath.Join(dest, relPath(root, r.Path))
-				if ren {
-					target = filepath.Join(filepath.Dir(target), n)
-					row.Note = "новое имя"
-					pl.Counts["renamed"]++
-				}
-			} else if ren {
-				row.Status = "rename"
-				target = filepath.Join(dir, n)
-				row.Note = "новое имя"
-				pl.Counts["renamed"]++
-			}
-		case t.IsZero():
+			target = ""
+		case pathKey(tdir) == pathKey(dir):
+			row.Status = "rename"
+		case !ok:
 			row.Status = "nodate"
-			target = filepath.Join(ev, noDateFolder, filepath.Base(r.Path))
 		default:
 			row.Status = "move"
-			name := filepath.Base(r.Path)
-			if n, ok := names[r.Path]; ok {
-				name = n
-				row.Note = "новое имя"
-				pl.Counts["renamed"]++
+			if inDate {
+				row.Note = "папка проще: " + relPath(ev, tdir)
+				pl.Counts["simpler"]++
 			}
-			target = filepath.Join(ev, dateFolders(t), name)
 		}
-		if target != "" && row.Status != "placed" && row.Status != "rename" && !move {
-			target = filepath.Join(dest, relPath(root, target))
-		}
-		if target != "" {
-			if pathKey(target) == pathKey(r.Path) {
-				row.Status = "placed"
-				target = ""
+		if ren {
+			if row.Note != "" {
+				row.Note += "; "
 			}
+			row.Note += "новое имя"
+			pl.Counts["renamed"]++
+		}
+		if !move {
+			if target == "" {
+				target = filepath.Join(dest, relPath(root, r.Path))
+			} else {
+				target = filepath.Join(dest, relPath(root, target))
+			}
+		}
+		if target != "" && pathKey(target) == pathKey(r.Path) {
+			row.Status = "placed"
+			target = ""
 		}
 		if target != "" {
 			// одинаковое содержимое по тому же адресу — это дубль, не кладём второй раз
@@ -185,7 +202,12 @@ func sortRows(rows []PlanRow) {
 // ---------- «Добавить новое» ----------
 
 // planAdd: что из первоисточника src ещё нет в архиве. Источник только читается.
-func planAdd(a *App, j *Job, src, archive string, fileDate bool, srcRecs, arcRecs []*Rec, ro renameOpts) *Plan {
+func planAdd(a *App, j *Job, src, archive string, fileDate bool, srcRecs, arcRecs []*Rec, ro renameOpts, monthMin int) *Plan {
+	type pend struct {
+		i, y, m int
+		ev      string
+	}
+	var pends []pend
 	pl := &Plan{Kind: "add", Root: src, Dest: archive, Counts: map[string]int{}, Created: time.Now()}
 	arcBySize := map[int64][]*Rec{}
 	type shotKey struct {
@@ -287,6 +309,7 @@ func planAdd(a *App, j *Job, src, archive string, fileDate bool, srcRecs, arcRec
 				}
 			}
 			target = filepath.Join(archive, rel, dateFolders(t), name)
+			pends = append(pends, pend{len(pl.Rows), t.Year(), int(t.Month()), filepath.Join(archive, rel)})
 		}
 		u := uniqueTarget(target, reserved)
 		if u != target {
@@ -308,6 +331,36 @@ func planAdd(a *App, j *Job, src, archive string, fileDate bool, srcRecs, arcRec
 		pl.Counts["k:"+row.Kind]++
 		pl.Bytes += r.Size
 		pl.Rows = append(pl.Rows, row)
+	}
+	// месяцы — только где фото много: считаем то, что уже в архиве, вместе с новыми
+	if monthMin > 0 && len(pends) > 0 {
+		lay := newLayout(monthMin)
+		for _, r := range arcRecs {
+			t, _ := r.EffectiveDate(fileDate)
+			if ev, y, m, ok := fileYM(filepath.Dir(r.Path), t); ok {
+				lay.add(ev, y, m)
+			}
+		}
+		for _, p := range pends {
+			lay.add(p.ev, p.y, p.m)
+		}
+		res := map[string]bool{}
+		for _, row := range pl.Rows {
+			if row.To != "" {
+				res[pathKey(row.To)] = true
+			}
+		}
+		for _, p := range pends {
+			row := &pl.Rows[p.i]
+			nt := filepath.Join(p.ev, lay.sub(p.ev, p.y, p.m), filepath.Base(row.To))
+			if pathKey(nt) == pathKey(row.To) {
+				continue
+			}
+			delete(res, pathKey(row.To))
+			u := uniqueTarget(nt, res)
+			res[pathKey(u)] = true
+			row.To = u
+		}
 	}
 	sortRows(pl.Rows)
 	return pl

@@ -495,6 +495,7 @@ type Settings struct {
 	SyncAt   string   `json:"syncAt"`
 	BoxSets  []BoxSet `json:"boxSets"` // «ящики» 1–9 для раскладки по папкам
 	BoxCur   int      `json:"boxCur"`
+	MonthMin int      `json:"monthMin"` // папка месяца — от N фото (0 — всегда по месяцам)
 }
 
 type BoxSet struct {
@@ -508,7 +509,7 @@ type BoxDef struct {
 }
 
 func loadSettings(dataDir string) Settings {
-	s := Settings{Rule: "quality", FileDate: true, Sens: "mid", Rename: "date"}
+	s := Settings{Rule: "quality", FileDate: true, Sens: "mid", Rename: "date", MonthMin: 10}
 	if b, err := os.ReadFile(filepath.Join(dataDir, "settings.json")); err == nil {
 		json.Unmarshal(b, &s)
 	}

@@ -60,7 +60,7 @@ function saveSettings() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
     const r = await safe(() => api('/api/settings', S.settings));
-    if (r) { S.folders = r.folders || []; renderFolders(); }
+    if (r) { S.folders = r.folders || []; renderFolders(); renderBoxes(); }
   }, 300);
 }
 
@@ -74,6 +74,7 @@ async function loadState() {
   $('#rule').value = st.settings.rule || 'quality';
   $('#sens').value = st.settings.sens || 'mid';
   $('#sortFileDate').checked = st.settings.fileDate !== false;
+  $('#monthMin').value = st.settings.monthMin ?? 10;
   $('#addFileDate').checked = st.settings.fileDate !== false;
   $$('.renMode').forEach(x => x.value = st.settings.rename || 'date');
   $$('.renAll').forEach(x => x.checked = !!st.settings.renAll);
@@ -92,33 +93,46 @@ async function loadState() {
 
 // ---------- папки архива ----------
 function renderFolders() {
+  let bx = 0;
+  const f = S.folders || [];
+  const boxNo = f.map(x => x.on && bx < 9 ? ++bx : 0);
   for (const slot of $$('.foldersSlot')) {
     if (!slot.firstElementChild) slot.appendChild($('#foldersTpl').content.cloneNode(true));
     const list = $('.folderList', slot);
-    const f = S.folders || [];
     if (!f.length) { list.innerHTML = S.settings.archive ? '<span class="muted">В этой папке нет подпапок событий — обрабатываются все файлы в ней.</span>' : '<span class="muted">Выберите папку архива вверху — здесь появятся её папки.</span>'; continue; }
-    list.innerHTML = f.map((x, i) => `<div class="frow"><span class="pos">${i + 1}.</span>
+    list.innerHTML = f.map((x, i) => `<div class="frow${boxNo[i] ? ' inbox' : ''}" draggable="true" data-fi="${i}" style="${boxNo[i] ? '--bc:' + BOX_COLORS[boxNo[i] - 1] : ''}"><span class="pos">${i + 1}.</span>
       <input type="checkbox" data-i="${i}" ${x.on ? 'checked' : ''}>
+      ${boxNo[i] ? `<span class="bxn" title="Ящик ${boxNo[i]} в «Просмотре»: цифра ${boxNo[i]}">${boxNo[i]}</span>` : ''}
       <span class="fname" title="${esc(x.name)}">${esc(x.name)}</span>
       <button data-up="${i}" title="Выше">↑</button><button data-down="${i}" title="Ниже">↓</button></div>`).join('');
   }
 }
+function moveFolder(i, j) {
+  const f = S.folders;
+  if (i === j || i < 0 || j < 0 || i >= f.length || j >= f.length) return;
+  const [x] = f.splice(i, 1); f.splice(j, 0, x);
+  S.settings.order = f.map(x => x.name);
+  renderFolders(); renderBoxes(); saveSettings();
+}
 document.addEventListener('click', e => {
   const up = e.target.dataset.up, down = e.target.dataset.down;
   if (up === undefined && down === undefined) return;
-  const f = S.folders, i = +(up ?? down), j = up !== undefined ? i - 1 : i + 1;
-  if (j < 0 || j >= f.length) return;
-  [f[i], f[j]] = [f[j], f[i]];
-  S.settings.order = f.map(x => x.name);
-  renderFolders(); saveSettings();
+  const i = +(up ?? down);
+  moveFolder(i, up !== undefined ? i - 1 : i + 1);
 });
+// перетаскивание папок мышкой
+let dragFolder = -1;
+document.addEventListener('dragstart', e => { const r = e.target.closest && e.target.closest('.folderList .frow'); if (r) { dragFolder = +r.dataset.fi; e.dataTransfer.setData('text/plain', 'folder'); r.classList.add('dragging'); } });
+document.addEventListener('dragend', () => { dragFolder = -1; $$('.folderList .frow').forEach(x => x.classList.remove('dragging', 'dropbefore')); });
+document.addEventListener('dragover', e => { if (dragFolder < 0) return; const r = e.target.closest('.folderList .frow'); if (!r) return; e.preventDefault(); $$('.folderList .frow').forEach(x => x.classList.toggle('dropbefore', x === r)); });
+document.addEventListener('drop', e => { if (dragFolder < 0) return; const r = e.target.closest('.folderList .frow'); if (!r) return; e.preventDefault(); const from = dragFolder; dragFolder = -1; moveFolder(from, +r.dataset.fi); });
 document.addEventListener('change', e => {
   if (!e.target.closest('.folderList')) return;
   const i = +e.target.dataset.i;
   S.folders[i].on = e.target.checked;
   S.settings.order = S.folders.map(x => x.name);
   S.settings.excluded = S.folders.filter(x => !x.on).map(x => x.name);
-  renderFolders(); saveSettings();
+  renderFolders(); renderBoxes(); saveSettings();
 });
 
 // ---------- верхняя панель ----------
@@ -359,6 +373,8 @@ document.addEventListener('keydown', e => {
 const stName = { scopy: 'дописать', smove: 'переложить', sdel: 'в корзину', move: 'переедет', rename: 'новое имя', new: 'новое', nodate: 'без даты', placed: 'уже на месте', same: 'такой же уже есть', exists: 'уже в архиве', srcdup: 'повтор в источнике', error: 'ошибка' };
 let planFilter = '', planOffset = 0;
 
+$('#monthMin').onchange = e => { const v = Math.max(0, Math.min(999, parseInt(e.target.value) || 0)); e.target.value = v; S.settings.monthMin = v; saveSettings(); };
+$('#sortSimplify').onclick = () => startJob('/api/sort/plan', { move: true, simplify: true, fileDate: $('#sortFileDate').checked }, j => { if (!j.err) showPlan('sort'); });
 $('#sortPlan').onclick = () => {
   const move = $('input[name=sortMode]:checked').value === 'move';
   startJob('/api/sort/plan', { move, dest: $('#sortDest').value.trim(), fileDate: $('#sortFileDate').checked, ...renOpts() }, j => { if (!j.err) showPlan('sort'); });
@@ -483,69 +499,50 @@ let viewLoaded = false, viewItems = [], curMonth = null, monthItems = [], viewSe
 const BOX_COLORS = ['#e07b00', '#2563eb', '#16a34a', '#9333ea', '#dc2626', '#0891b2', '#ca8a04', '#db2777', '#4b5563'];
 const EVENT_GAP = 3 * 3600; // перерыв больше 3 часов — новое событие
 const normP = p => (p || '').replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase();
+// ящики 1–9 — первые 9 папок архива с галочкой (порядок — в «Папки архива», пункт 2)
 function boxSet() {
-  const st = S.settings;
-  if (!st.boxSets || !st.boxSets.length) st.boxSets = [{ name: 'Основной', boxes: [] }];
-  if (!(st.boxCur >= 0 && st.boxCur < st.boxSets.length)) st.boxCur = 0;
-  const set = st.boxSets[st.boxCur];
-  while (set.boxes.length < 9) set.boxes.push({ name: '', dir: '' });
-  return set;
+  const arch = (S.settings.archive || '').replace(/[\\/]+$/, '');
+  const boxes = (S.folders || []).filter(x => x.on).slice(0, 9).map(x => ({ name: x.name, dir: arch + (arch.includes('\\') || !arch.includes('/') ? '\\' : '/') + x.name }));
+  while (boxes.length < 9) boxes.push({ name: '', dir: '' });
+  return { boxes };
 }
-function allBoxDirs() {
-  const out = [];
-  for (const set of S.settings.boxSets || []) for (const b of set.boxes || []) if (b.dir) out.push(normP(b.dir) + '\\');
-  return out;
-}
+function allBoxDirs() { return boxSet().boxes.filter(b => b.dir).map(b => normP(b.dir) + '\\'); }
 function renderBoxes() {
+  if (!$('#boxbar')) return;
   const set = boxSet();
-  const sets = S.settings.boxSets;
-  let h = `<div class="boxset"><select id="boxSetSel" title="Набор ящиков">${sets.map((s, i) => `<option value="${i}"${i === S.settings.boxCur ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
-    <button class="btn small" id="boxSetAdd" title="Новый набор ящиков (например «Дача», «Работа»)">+</button>
-    <button class="btn small" id="boxSetRen" title="Переименовать набор">✎</button>
-    ${sets.length > 1 ? '<button class="btn small" id="boxSetDel" title="Удалить этот набор (папки и фото остаются)">✕</button>' : ''}</div>`;
+  let h = '';
   set.boxes.forEach((b, i) => {
     const c = BOX_COLORS[i];
-    h += `<div class="box${b.dir ? '' : ' empty'}" data-box="${i}" style="--bc:${c}" title="${b.dir ? esc(b.dir) + '\nЦифра ' + (i + 1) + ' или перетащите фото сюда. ⚙ — настроить' : 'Щёлкните, чтобы задать папку ящика ' + (i + 1)}">
-      <span class="num">${i + 1}</span><div class="bn">${esc(b.name || (b.dir ? b.dir.split(/[\\/]/).pop() : 'не задан'))}</div>
-      <div class="bd">${b.dir ? esc(b.dir) : 'щёлкните, чтобы задать'}</div>${boxCounts[normP(b.dir)] ? `<span class="cnt">+${boxCounts[normP(b.dir)]}</span>` : ''}${b.dir ? '<span class="cfg" data-cfg="' + i + '">⚙</span>' : ''}</div>`;
+    h += `<div class="box${b.dir ? '' : ' empty'}" data-box="${i}" style="--bc:${c}" title="${b.dir ? esc(b.dir) + '\nЦифра ' + (i + 1) + ' или перетащите фото сюда' : 'Щёлкните, чтобы создать новую папку в архиве'}">
+      <span class="num">${i + 1}</span><div class="bn">${esc(b.name || 'свободно')}</div>
+      <div class="bd">${b.dir ? esc(b.dir) : 'новая папка…'}</div>${boxCounts[normP(b.dir)] ? `<span class="cnt">+${boxCounts[normP(b.dir)]}</span>` : ''}</div>`;
   });
+  h += `<div class="boxhint muted">Ящики — первые 9 папок архива с галочкой. Порядок меняется перетаскиванием в «2. Разложить по датам» → «Папки архива».</div>`;
   $('#boxbar').innerHTML = h;
   $('#pvBoxes').innerHTML = $$('#boxbar .box').map(x => x.outerHTML).join('');
-  $('#boxSetSel').onchange = e => { S.settings.boxCur = +e.target.value; saveSettings(); renderBoxes(); };
-  $('#boxSetAdd').onclick = async () => {
-    const name = await askText('Новый набор ящиков', 'Название набора', 'Набор ' + (sets.length + 1)); if (!name) return;
-    sets.push({ name, boxes: [] }); S.settings.boxCur = sets.length - 1; saveSettings(); renderBoxes(); refreshMonth();
-  };
-  $('#boxSetRen').onclick = async () => { const name = await askText('Переименовать набор', 'Название набора', set.name); if (name) { set.name = name; saveSettings(); renderBoxes(); } };
-  const del = $('#boxSetDel'); if (del) del.onclick = async () => {
-    const ok = await modal(`<h3>Удалить набор «${esc(set.name)}»?</h3><p>Папки ящиков и фото в них останутся на месте.</p>`, [{ text: 'Удалить', value: true, cls: 'danger' }, { text: 'Отмена', value: false }]);
-    if (ok) { sets.splice(S.settings.boxCur, 1); S.settings.boxCur = 0; saveSettings(); renderBoxes(); refreshMonth(); }
-  };
 }
 function askText(title, label, value) {
   return modal(`<h3>${esc(title)}</h3><div class="boxcfg"><span>${esc(label)}</span><input id="askIn" value="${esc(value || '')}"></div>`,
     [{ text: 'Готово', cls: 'primary', value: 'ok' }, { text: 'Отмена', value: '' }]).then(v => v ? $('#askIn').value.trim() : '');
 }
+// пустой ящик: новая папка в архиве — она встанет в список и займёт этот ящик
 async function configBox(i) {
-  const set = boxSet(), b = set.boxes[i], arch = S.settings.archive || '';
-  let dir = b.dir || '';
-  const html = `<h3>Ящик ${i + 1}</h3><div class="boxcfg">
-    <span>Название</span><input id="bxName" value="${esc(b.name || '')}" placeholder="например, Семья">
-    <span>Папка</span><div><code id="bxDir">${esc(dir || 'не выбрана')}</code></div>
-    <span></span><div><button class="btn small" id="bxAuto">Папка «${esc(arch)}\\<название>»</button> <button class="btn small" id="bxBrowse">Выбрать папку…</button></div>
-    <span></span><div class="muted">Папка должна быть <b>внутри архива</b> — тогда сверка (пункт 5) перенесёт её и в копию. Внутри ящика фото раскладываются по датам: <code>Ящик\\ГГГГ\\ММ\\фото.jpg</code>.</div></div>`;
-  const p = modal(html, [{ text: 'Сохранить', cls: 'primary', value: 'save' }, { text: 'Очистить ящик', value: 'clear' }, { text: 'Отмена', value: '' }]);
-  $('#bxAuto').onclick = () => { const n = $('#bxName').value.trim(); if (!n) { toast('Сначала впишите название', true); return; } dir = arch.replace(/[\\/]+$/, '') + '\\' + n; $('#bxDir').textContent = dir; };
-  $('#bxBrowse').onclick = () => browse('Папка для ящика ' + (i + 1) + ' (внутри архива)', d => { dir = d; $('#bxDir').textContent = d; if (!$('#bxName').value.trim()) $('#bxName').value = d.split(/[\\/]/).pop(); });
-  const v = await p;
-  if (v === 'clear') { set.boxes[i] = { name: '', dir: '' }; }
-  else if (v === 'save') {
-    const name = $('#bxName').value.trim();
-    if (!dir && name && arch) dir = arch.replace(/[\\/]+$/, '') + '\\' + name;
-    if (dir && arch && !normP(dir).startsWith(normP(arch) + '\\')) { toast('Папка ящика должна быть внутри архива ' + arch, true); return; }
-    set.boxes[i] = { name, dir };
-  } else return;
-  saveSettings(); renderBoxes(); refreshMonth();
+  const name = await askText('Новая папка для ящика ' + (i + 1), 'Название папки в архиве', '');
+  if (!name) return;
+  const r = await safe(() => api('/api/boxes/mkdir', { name }));
+  if (!r) return;
+  S.folders = r.folders || S.folders;
+  const k = S.folders.findIndex(x => x.name.toLowerCase() === name.toLowerCase());
+  if (k >= 0) {
+    const [x] = S.folders.splice(k, 1);
+    x.on = true;
+    const on = S.folders.map((f, j) => f.on ? j : -1).filter(j => j >= 0);
+    const at = i < on.length ? on[i] : (on.length ? on[on.length - 1] + 1 : 0); // встать на место ящика i
+    S.folders.splice(at, 0, x);
+    S.settings.order = S.folders.map(x => x.name);
+    S.settings.excluded = S.folders.filter(x => !x.on).map(x => x.name);
+  }
+  renderFolders(); renderBoxes(); saveSettings(); refreshMonth();
 }
 async function sendToBox(i, paths, after) {
   const b = boxSet().boxes[i];
@@ -607,6 +604,7 @@ function refreshMonth() { if (viewLoaded) loadView(); }
 const fmtEv = s => { const d = new Date(s * 1000); return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', timeZone: 'UTC' }) + ' ' + d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }); };
 function showMonth(items) {
   monthItems = items || [];
+  seriesBest = new Set();
   for (const p of [...viewSel]) if (!monthItems.some(it => it.p === p)) viewSel.delete(p);
   const g = $('#grid'); g.innerHTML = '';
   // события: подряд идущие снимки без перерыва больше EVENT_GAP
@@ -644,18 +642,17 @@ function showMonth(items) {
     }
   });
 }
-function markSel() { $$('#grid .tile').forEach(t => t.classList.toggle('sel', viewSel.has(monthItems[+t.dataset.i].p))); }
+function markSel() { $$('#grid .tile').forEach(t => { const p = monthItems[+t.dataset.i].p; t.classList.toggle('sel', viewSel.has(p)); t.classList.toggle('best', seriesBest.has(p)); }); }
 // ящики: щелчок и перетаскивание
 document.addEventListener('click', e => {
-  const cfg = e.target.closest('[data-cfg]'); if (cfg) { e.stopPropagation(); configBox(+cfg.dataset.cfg); return; }
   const b = e.target.closest('.box[data-box]'); if (!b) return;
   const i = +b.dataset.box;
   if (!boxSet().boxes[i].dir) { configBox(i); return; }
   if (b.closest('#pvBoxes')) { pvToBox(i); return; }
-  if (!viewSel.size) { configBox(i); return; }
+  if (!viewSel.size) { toast('Сначала выберите фото (щелчок, Ctrl+щелчок или Ctrl+A).'); return; }
   sendToBox(i, [...viewSel]);
 });
-document.addEventListener('dragover', e => { const b = e.target.closest('#boxbar .box'); if (b) { e.preventDefault(); b.classList.add('drop'); } });
+document.addEventListener('dragover', e => { if (dragFolder >= 0) return; const b = e.target.closest('#boxbar .box'); if (b) { e.preventDefault(); b.classList.add('drop'); } });
 document.addEventListener('dragleave', e => { const b = e.target.closest('#boxbar .box'); if (b) b.classList.remove('drop'); });
 document.addEventListener('drop', e => { const b = e.target.closest('#boxbar .box'); if (!b) return; e.preventDefault(); b.classList.remove('drop'); sendToBox(+b.dataset.box, [...viewSel]); });
 function boxKey(e) {
@@ -680,7 +677,8 @@ document.addEventListener('keydown', e => {
   if (k >= 0) { e.preventDefault(); inPv ? pvToBox(k) : sendToBox(k, [...viewSel]); return; }
   if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'я' || e.code === 'KeyZ')) { e.preventDefault(); boxUndo().then(() => { if (inPv) { pv.items = monthItems; renderPreview(); } }); return; }
   if (inPv) {
-    if (e.key === ' ') { e.preventDefault(); $('#pvNext').click(); }
+    if (e.key === ' ' || e.code === 'Digit0' || e.code === 'Numpad0') { e.preventDefault(); $('#pvNext').click(); }
+    if (e.key === 'Backspace') { e.preventDefault(); $('#pvPrev').click(); }
     if (e.key === 'Delete') { e.preventDefault(); const it = pv.items[pv.i], idx = pv.i; trashSel([it.p || it.path], () => { pv.items = monthItems; if (!pv.items.length) { $('#pvClose').click(); return; } pv.i = Math.min(idx, pv.items.length - 1); renderPreview(); }); }
     return;
   }
@@ -693,6 +691,19 @@ $('#viewFolder').onchange = () => loadView();
 $('#viewKind').onchange = () => loadView();
 $('#viewHideBoxed').onchange = () => loadView();
 $('#viewScan').onclick = () => loadView(true);
+// серии похожих: лучший кадр — ★, остальные выделяются (Delete — в корзину)
+let seriesBest = new Set();
+$('#viewSeries').onclick = async () => {
+  if (!monthItems.length) return;
+  const b = $('#viewSeries'); b.disabled = true; b.textContent = 'Ищу серии…';
+  const r = await safe(() => api('/api/view/series', { paths: monthItems.filter(it => !it.v).map(it => it.p) }));
+  b.disabled = false; b.textContent = 'Серии похожих';
+  if (!r) return;
+  seriesBest = new Set(r.groups.map(g => g.best));
+  viewSel.clear(); r.groups.forEach(g => g.others.forEach(p => viewSel.add(p)));
+  markSel();
+  toast(r.groups.length ? `Серий: ${r.groups.length}. Самые резкие кадры отмечены ★ и остаются, лишние (${viewSel.size}) выделены: Delete — в Корзину, Esc — снять выделение.` : 'Серий похожих снимков в этом месяце нет.');
+};
 
 // ---------- запуск ----------
 setInterval(() => api('/api/ping', {}).catch(() => { }), 5000);

@@ -47,7 +47,7 @@
   <!-- папки архива: общий блок для шагов 1 и 2 -->
   <template id="foldersTpl">
     <details class="folders" open>
-      <summary>Папки архива <span class="muted">(галочка — обрабатывать, стрелки — приоритет: при одинаковом качестве остаётся копия из папки выше)</span></summary>
+      <summary>Папки архива <span class="muted">(галочка — обрабатывать; порядок — перетащите мышкой или стрелками: при одинаковом качестве остаётся копия из папки выше; первые 9 с галочкой — ящики 1–9 в «Просмотре»)</span></summary>
       <div class="folderList"></div>
     </details>
   </template>
@@ -97,8 +97,13 @@
   <section id="tab-sort" class="pane hidden">
     <h2>Разложить по датам</h2>
     <div class="foldersSlot"></div>
-    <p class="hint">Файлы раскладываются <b>внутри своих папок</b>: <code>Папка\год\месяц\фото</code>, например
-      <code>Акробатика\2011\02</code>. Названия ваших папок не меняются. То, что уже лежит в <code>…\год\месяц</code> <b>не трогается</b>.</p>
+    <p class="hint">Файлы раскладываются <b>внутри своих папок</b>: <code>Папка\год\фото</code>, а где за месяц много фото — <code>Папка\год\месяц\фото</code>.
+      Так не придётся заходить в четыре папки ради одного снимка: дата всё равно есть в имени файла. Названия ваших папок не меняются.</p>
+    <div class="opts">
+      <label class="field" title="Если за месяц меньше — фото лежат прямо в папке года. 0 — всегда по месяцам, как раньше">Папка месяца — от
+        <input id="monthMin" type="number" min="0" max="999" style="width:64px"> фото</label>
+      <button id="sortSimplify" class="btn" title="Мелкие месяцы поднимутся в папку года, пустые папки уберутся. Сначала покажу план, потом можно отменить">Упростить папки</button>
+    </div>
     <div class="opts">
       <label class="radio"><input type="radio" name="sortMode" value="move" checked> Переместить внутри архива</label>
       <label class="radio"><input type="radio" name="sortMode" value="copy"> Скопировать в другую папку:</label>
@@ -154,8 +159,9 @@
       <label class="field">Папка: <select id="viewFolder"><option value="">Все</option></select></label>
       <label class="field">Тип: <select id="viewKind"><option value="">Фото и видео</option><option value="photo">Только фото</option><option value="video">Только видео</option></select></label>
       <button id="viewScan" class="btn">Обновить</button>
+      <button id="viewSeries" class="btn" title="Подряд снятые почти одинаковые кадры: самый резкий отмечается ★, остальные выделяются — Delete отправит их в корзину">Серии похожих</button>
       <label class="field" title="Не показывать фото, которые уже лежат в папках ящиков"><input type="checkbox" id="viewHideBoxed" checked> Скрыть уже разложенные</label>
-      <span class="muted">Щелчок — выбрать (Ctrl/Shift — несколько), двойной щелчок — крупно. Цифра 1–9 — в ящик, Ctrl+Z — отменить</span>
+      <span class="muted">Щелчок — выбрать (Ctrl/Shift — несколько), двойной щелчок — крупно. Цифра 1–9 — в ящик, Ctrl+Z — отменить. Крупно: 0 — оставить и дальше, Backspace — назад</span>
     </div>
     <div id="boxbar" class="boxbar"></div>
     <div class="viewer">

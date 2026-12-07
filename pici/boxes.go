@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
 	"sync"
 )
 
@@ -15,12 +17,12 @@ var (
 	boxUndo [][]Op // стек действий для Ctrl+Z (в памяти; журнал — в папке «операции»)
 )
 
-// boxTarget: куда переедет файл в ящике.
-func (a *App) boxTarget(rec *Rec, dir string) string {
+// boxTarget: куда переедет файл в ящике: «год» или «год\месяц» — смотря сколько там фото.
+func (a *App) boxTarget(rec *Rec, dir string, lay *dateLayout) string {
 	t, _ := rec.EffectiveDate(a.getSettings().FileDate)
-	sub := "Без даты"
+	sub := noDateFolder
 	if !t.IsZero() {
-		sub = filepath.Join(t.Format("2006"), t.Format("01"))
+		sub = lay.sub(dir, t.Year(), int(t.Month()))
 	}
 	return filepath.Join(dir, sub, filepath.Base(rec.Path))
 }
@@ -88,6 +90,17 @@ func (a *App) boxRoutes(api func(string, http.HandlerFunc)) {
 		var all []Op
 		failed := 0
 		reserved := map[string]bool{}
+		var incoming []*Rec
+		for _, p := range req.Paths {
+			if st, err := os.Stat(p); err == nil && !isUnder(p, req.Dir) {
+				rec := a.ix.Refresh(p, st)
+				if !rec.MetaDone {
+					readMeta(rec)
+				}
+				incoming = append(incoming, rec)
+			}
+		}
+		lay := a.layoutUnder(req.Dir, incoming)
 		for _, p := range req.Paths {
 			if !isUnder(p, s.Archive) {
 				failed++
@@ -105,7 +118,7 @@ func (a *App) boxRoutes(api func(string, http.HandlerFunc)) {
 			if !rec.MetaDone {
 				readMeta(rec)
 			}
-			dst := uniqueTarget(a.boxTarget(rec, req.Dir), reserved)
+			dst := uniqueTarget(a.boxTarget(rec, req.Dir, lay), reserved)
 			reserved[pathKey(dst)] = true
 			ops, err := a.moveInView(p, dst)
 			if err != nil {
@@ -157,6 +170,94 @@ func (a *App) boxRoutes(api func(string, http.HandlerFunc)) {
 		a.ix.Save()
 		logLine("ОТМЕНА", fmt.Sprintf("ящики: возвращено %d", back))
 		writeJSON(w, map[string]any{"back": back, "failed": failed, "undo": len(boxUndo)})
+	})
+	// новая папка-ящик в архиве (встанет в список папок архива)
+	api("/api/boxes/mkdir", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Name string `json:"name"`
+		}
+		readBody(r, &req)
+		s := a.getSettings()
+		n := strings.TrimSpace(req.Name)
+		if err := checkArchive(s); err != nil {
+			writeErr(w, err.Error())
+			return
+		}
+		if n == "" || strings.ContainsAny(n, `\/:*?"<>|`) || n == "." || n == ".." {
+			writeErr(w, "Недопустимое название папки")
+			return
+		}
+		if err := os.MkdirAll(filepath.Join(s.Archive, n), 0o755); err != nil {
+			writeErr(w, "Не удалось создать папку: "+err.Error())
+			return
+		}
+		writeJSON(w, map[string]any{"folders": a.topFolders()})
+	})
+	// серии похожих снимков: подряд (не дальше 20 с) и почти одинаковые картинки; лучший — самый резкий
+	api("/api/view/series", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Paths []string `json:"paths"`
+		}
+		readBody(r, &req)
+		var recs []*Rec
+		for _, p := range req.Paths {
+			if rec := a.ix.Get(p); rec != nil && rec.Kind == KindPhoto && decodableExt[rec.Ext] {
+				recs = append(recs, rec)
+			}
+		}
+		parallel(recs, 4, nil, func(r *Rec) { analyzeLocked(r, a.dataDir) })
+		a.ix.Touch()
+		a.ix.Save()
+		ts := map[*Rec]int64{}
+		for _, r := range recs {
+			if t, _ := r.EffectiveDate(true); !t.IsZero() {
+				ts[r] = t.Unix()
+			}
+		}
+		sort.SliceStable(recs, func(i, j int) bool { return ts[recs[i]] < ts[recs[j]] })
+		var groups [][]*Rec
+		var cur []*Rec
+		flush := func() {
+			if len(cur) > 1 {
+				groups = append(groups, cur)
+			}
+			cur = nil
+		}
+		for _, r := range recs {
+			if r.AnErr != "" || ts[r] == 0 {
+				flush()
+				continue
+			}
+			if len(cur) > 0 {
+				p := cur[len(cur)-1]
+				if ts[r]-ts[p] > 20 || hamming(p, r) > 12 {
+					flush()
+				}
+			}
+			cur = append(cur, r)
+		}
+		flush()
+		type grp struct {
+			Best   string   `json:"best"`
+			Others []string `json:"others"`
+		}
+		out := []grp{}
+		for _, g := range groups {
+			bi := 0
+			for i, r := range g {
+				if r.Sharp > g[bi].Sharp || (r.Sharp == g[bi].Sharp && r.Pixels() > g[bi].Pixels()) {
+					bi = i
+				}
+			}
+			gg := grp{Best: g[bi].Path}
+			for i, r := range g {
+				if i != bi {
+					gg.Others = append(gg.Others, r.Path)
+				}
+			}
+			out = append(out, gg)
+		}
+		writeJSON(w, map[string]any{"groups": out})
 	})
 	// Delete в просмотре: в Корзину Windows (вернуть — из Корзины)
 	api("/api/boxes/trash", func(w http.ResponseWriter, r *http.Request) {
