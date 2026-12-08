@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Панель</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<style>
+/* Панель на телефоне Redmi 4X, горизонтально, под монитором.
+   Основа: часы для iPad (../clock/). Календаря и тревог здесь нет по просьбе. */
+html,body{margin:0;padding:0;height:100%;background:#000;color:#f2f2f2;overflow:hidden;
+  font-family:Roboto,"Helvetica Neue",Arial,sans-serif;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;}
+#wrap{position:absolute;top:0;left:0;right:0;bottom:0;}
+/* часы слева */
+#left{position:absolute;left:1vw;top:4vh;width:60vw;height:64vh;text-align:center;}
+#time{font-size:20vw;font-weight:300;line-height:1;letter-spacing:-0.02em;}
+#sec{font-size:4.4vw;color:#777;font-weight:300;vertical-align:top;margin-left:0.5vw;}
+#dow{font-size:5.2vw;color:#ffb84d;font-weight:300;margin-top:1vh;}
+#dow small{color:#aaa;font-size:0.8em;margin-left:1.5vw;}
+/* место под плитки справа (этап 2, когда будет сервер) */
+#tiles{position:absolute;right:2vw;top:4vh;width:36vw;height:64vh;overflow:hidden;}
+.tile{float:left;width:17vw;height:19vh;margin:0 0 2vh 1vw;border:1px solid #1e1e1e;border-radius:1.2vw;
+  -webkit-box-sizing:border-box;box-sizing:border-box;padding:1vh 1vw;color:#444;font-size:2.2vw;line-height:1.2;}
+.tile small{display:block;font-size:0.75em;color:#2c2c2c;margin-top:0.6vh;}
+/* полоса отключений */
+#pw{position:absolute;left:3vw;right:3vw;top:72vh;height:12vh;cursor:pointer;}
+#pwt{font-size:3.4vw;color:#f0b060;font-weight:300;white-space:nowrap;overflow:hidden;line-height:1.1;}
+#pwt.off{color:#ff6a5a;font-weight:400;}
+.bar{position:relative;height:2.2vh;margin-top:1.2vh;background:#16351d;border-radius:0.6vh;overflow:hidden;}
+.bar i{position:absolute;top:0;bottom:0;background:#b3261e;}
+.bar b{position:absolute;top:-0.4vh;bottom:-0.4vh;width:0.5vw;margin-left:-0.25vw;background:#fff;}
+.ticks{position:relative;height:3vh;font-size:1.8vw;color:#555;}
+.ticks span{position:absolute;top:0.3vh;-webkit-transform:translateX(-50%);transform:translateX(-50%);}
+.bar.na{background:#222;}
+/* низ: радио */
+#bot{position:absolute;left:3vw;right:3vw;bottom:2.5vh;height:10vh;}
+#rbtn{position:absolute;right:0;bottom:0;height:9vh;line-height:9vh;padding:0 3vw;border:2px solid #357;border-radius:1.2vw;
+  color:#8cc8ff;font-size:2.8vw;cursor:pointer;white-space:nowrap;max-width:60vw;overflow:hidden;}
+#rbtn.on{background:#1d3550;border-color:#8cc8ff;color:#fff;}
+#rinfo{position:absolute;left:0;bottom:0;height:9vh;line-height:9vh;font-size:2.4vw;color:#8cc8ff;white-space:nowrap;overflow:hidden;right:40vw;}
+/* окно радио */
+#rov{display:none;position:absolute;top:0;left:0;right:0;bottom:0;background:#000;z-index:10;text-align:center;padding-top:4vh;}
+#rov.on{display:block;}
+#rov h3{margin:0 0 2vh;font-size:3.4vw;font-weight:300;color:#8cc8ff;}
+.st{display:inline-block;width:29vw;margin:1vh 0.8vw;padding:3vh 0;font-size:3vw;border:2px solid #357;border-radius:1.4vw;color:#cfe3ff;cursor:pointer;white-space:nowrap;}
+.st.on{background:#1d3550;border-color:#8cc8ff;color:#fff;}
+.st.off{border-color:#444;color:#aaa;}
+/* окно графика: сегодня и завтра */
+#pg{display:none;position:absolute;top:0;left:0;right:0;bottom:0;background:#000;z-index:9;padding:3vh 3vw;-webkit-box-sizing:border-box;box-sizing:border-box;}
+#pg.on{display:block;}
+#pg h2{margin:0 0 1.5vh;font-size:3vw;font-weight:300;color:#f0b060;}
+#pg h2 small{font-size:0.65em;color:#777;margin-left:2vw;}
+.pcol{float:left;width:46%;margin-right:4%;}
+.plab{font-size:2.6vw;color:#f0b060;font-weight:300;}
+.prow{font-size:2.6vw;line-height:1.25;padding:0.6vh 1vw;margin:0 0 0.8vh;border-left:0.8vw solid #2f6b3a;color:#bbb;font-weight:300;}
+.prow.off{border-left-color:#b3261e;color:#fff;font-weight:400;}
+.prow.cur{background:#222;outline:2px solid #ffb84d;}
+.prow i{font-style:normal;color:#888;float:right;}
+.prow.off i{color:#ff8a7a;}
+#pg .hint{position:absolute;bottom:2vh;left:3vw;right:3vw;font-size:1.6vw;color:#555;text-align:center;}
+/* ночь: всё тускло */
+.night #time{color:#7090b4;} .night #sec{color:#2e3c50;}
+.night #dow,.night #dow small,.night #pwt,.night .plab,.night #pg h2,.night .prow,.night #rinfo{color:#4a6282;}
+.night .tile{border-color:#0c0c0c;color:#1c1c1c;} .night .tile small{color:#141414;}
+.night .bar{background:#0c1a10;} .night .bar i{background:#4a1612;} .night .bar b{background:#4a6282;}
+.night .ticks{color:#2a3646;}
+.night #rbtn{color:#4a6282;border-color:#2a3646;} .night #rbtn.on{background:#0c1018;}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="left">
+    <div><span id="time">--:--</span><span id="sec">--</span></div>
+    <div id="dow"></div>
+  </div>
+  <div id="tiles">
+    <div class="tile">Охрана<small>Ajax · скоро</small></div>
+    <div class="tile">Свет и розетки<small>скоро</small></div>
+    <div class="tile">Датчики<small>скоро</small></div>
+    <div class="tile">Инвертор<small>заряд, сеть · скоро</small></div>
+    <div class="tile">Claude<small>расход · скоро</small></div>
+  </div>
+  <div id="pw">
+    <div id="pwt"></div>
+    <div class="bar na" id="bar"></div>
+    <div class="ticks"><span style="left:0;transform:none;-webkit-transform:none">0</span><span style="left:25%">6</span><span style="left:50%">12</span><span style="left:75%">18</span><span style="right:0;left:auto;transform:none;-webkit-transform:none">24</span></div>
+  </div>
+  <div id="bot">
+    <div id="rinfo"></div>
+    <div id="rbtn">&#9654; Радио</div>
+  </div>
+  <div id="pg">
+    <h2>Свет, очередь <span id="pq"></span><small id="pupd"></small></h2>
+    <div id="pdays"></div>
+    <div class="hint">нажмите, чтобы вернуться · данные: Світлобот</div>
+  </div>
+  <div id="rov">
+    <h3>Радио</h3>
+    <div id="rovl"></div>
+  </div>
+</div>
+<script>
+(function(){
+  // ===== НАСТРОЙКИ =====
+  var NIGHT_FROM = 23, NIGHT_TO = 7;   // ночной режим (тускло)
+  // =====================
+  var DOW = ['Воскресенье','Понедельник','Вторник','Среда','Четверг','Пятница','Суббота'];
+  var MON_G = ['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+  function $(id){ return document.getElementById(id); }
+  function p2(n){ return (n<10?'0':'')+n; }
+  var startedAt = new Date().getTime(), lastDay = -1;
+
+  // ===== Часы =====
+  function tick(){
+    var now=new Date(), hr=now.getHours();
+    $('time').innerHTML = p2(hr)+':'+p2(now.getMinutes());
+    $('sec').innerHTML = p2(now.getSeconds());
+    if(now.getDate()!==lastDay){ lastDay=now.getDate();
+      $('dow').innerHTML = DOW[now.getDay()]+'<small>'+now.getDate()+' '+MON_G[now.getMonth()]+'</small>'; }
+    var night = NIGHT_FROM>NIGHT_TO ? (hr>=NIGHT_FROM||hr<NIGHT_TO) : (hr>=NIGHT_FROM&&hr<NIGHT_TO);
+    document.body.className = night ? 'night' : '';
+    // раз в 12 часов днём перезагрузка, чтобы старый браузер не копил память
+    if(now.getTime()-startedAt > 12*3600*1000 && now.getMinutes()===0 && !night && radioOn<0) location.reload();
+    setTimeout(tick, 1000 - now.getMilliseconds() + 5);
+  }
+
+  // ===== Свет: график отключений (тот же power.json, что у часов на iPad) =====
+  var PW = null;
+  function ymd(d){ return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate()); }
+  function hm(m){ return p2(Math.floor(m/60)%24)+':'+p2(m%60); }
+  function dayAt(n){ var t=new Date(); return new Date(t.getFullYear(),t.getMonth(),t.getDate()+n); }
+  function pwDay(d){
+    if(!PW || !PW.days) return null;
+    for(var i=0;i<PW.days.length;i++) if(PW.days[i].date===ymd(d)) return PW.days[i].slots || null;
+    return null;
+  }
+  function halves(sl){ var h=[]; for(var i=0;i<24;i++){ var c=sl[i]; h.push(c===1||c===2); h.push(c===1||c===3); } return h; }
+  // отрезки [начало, конец, нет света?] в минутах
+  function runs(sl){ var h=halves(sl), r=[], st=0;
+    for(var i=1;i<=48;i++) if(i===48 || h[i]!==h[st]){ r.push([st*30, i*30, h[st]]); st=i; } return r; }
+  function dur(m){ var h=Math.floor(m/60), mm=m%60; return (h?h+' ч ':'')+(h&&!mm?'':mm+' мин'); }
+  function drawPower(){
+    var now=new Date(), nm=now.getHours()*60+now.getMinutes(), tdy=pwDay(now), tmr=pwDay(dayAt(1));
+    var bar=$('bar'), t=$('pwt');
+    if(!tdy){ bar.className='bar na'; bar.innerHTML=''; t.className=''; t.innerHTML='💡 Графика нет'; drawPg(); return; }
+    var r=runs(tdy), h='';
+    for(var i=0;i<r.length;i++) if(r[i][2]) h+='<i style="left:'+(r[i][0]/14.4)+'%;width:'+((r[i][1]-r[i][0])/14.4)+'%"></i>';
+    bar.className='bar'; bar.innerHTML = h+'<b style="left:'+(nm/14.4)+'%"></b>';
+    // текст: что сейчас и когда изменится (с учётом завтра)
+    var all=r.slice(0); if(tmr){ var r2=runs(tmr); for(var q=0;q<r2.length;q++) all.push([r2[q][0]+1440,r2[q][1]+1440,r2[q][2]]); }
+    var mg=[]; for(var k=0;k<all.length;k++){ var L=mg[mg.length-1]; if(L && L[2]===all[k][2] && L[1]===all[k][0]) L[1]=all[k][1]; else mg.push(all[k].slice(0)); }
+    var s='', off=false;
+    for(var j=0;j<mg.length;j++) if(nm>=mg[j][0] && nm<mg[j][1]){
+      var cur=mg[j], known = !(cur[1]===1440 && !tmr) && !(cur[1]===2880 && !mg[j+1]);
+      var when = (cur[1]>=1440 ? 'завтра в ' : 'в ')+hm(cur[1]-(cur[1]>=1440?1440:0));
+      off=cur[2];
+      if(off) s = known ? 'Света нет · включат '+when+' · через '+dur(cur[1]-nm) : 'Света нет · когда включат, неизвестно';
+      else s = known ? 'Свет есть · выключат '+when+' · через '+dur(cur[1]-nm) : 'Свет есть · отключений больше нет'+(tmr?'':' сегодня');
+      break;
+    }
+    t.className = off?'off':''; t.innerHTML = '💡 '+s;
+    drawPg();
+  }
+  function drawPg(){
+    $('pq').innerHTML = (PW&&PW.group)||'';
+    var u=PW&&(PW.source_updated_at||PW.updated_at)||'', m=/^\d+-(\d+)-(\d+)T(\d+:\d+)/.exec(u);
+    $('pupd').innerHTML = m ? 'данные от '+m[2]+'.'+m[1]+' '+m[3] : '';
+    var now=new Date(), nm=now.getHours()*60+now.getMinutes(), h='';
+    for(var d=0;d<2;d++){
+      var dt=dayAt(d), sl=pwDay(dt);
+      h+='<div class="pcol"><div class="plab">'+(d?'Завтра':'Сегодня')+', '+dt.getDate()+' '+MON_G[dt.getMonth()]+'</div>';
+      if(!sl){ h+='<div class="prow">график ещё не опубликован</div></div>'; continue; }
+      var rr=runs(sl);
+      for(var i=0;i<rr.length;i++){
+        var c=(rr[i][2]?'off':'')+(!d && nm>=rr[i][0] && nm<rr[i][1]?' cur':'');
+        h+='<div class="prow '+c+'">'+hm(rr[i][0])+'–'+(rr[i][1]===1440?'24:00':hm(rr[i][1]))+'<i>'+(rr[i][2]?'нет света':'есть')+'</i></div>';
+      }
+      h+='</div>';
+    }
+    $('pdays').innerHTML=h;
+  }
+  function loadPower(){
+    var x=new XMLHttpRequest();
+    x.open('GET','../clock/power.json?t='+new Date().getTime(),true);
+    x.onreadystatechange=function(){ if(x.readyState!==4) return;
+      if(x.status===200){ try{ PW=JSON.parse(x.responseText); }catch(e){} } drawPower(); };
+    x.send();
+  }
+  var pgT=null;
+  function showPg(on){ $('pg').className=on?'on':''; if(pgT){ clearTimeout(pgT); pgT=null; }
+    if(on){ drawPg(); pgT=setTimeout(function(){ showPg(false); }, 2*60*1000); } }
+  $('pw').addEventListener('click', function(){ showPg(true); }, false);
+  $('pg').addEventListener('click', function(){ showPg(false); }, false);
+
+  // ===== Радио (9 станций из часов на iPad) =====
+  // Если старый адрес http не играет на https-странице, пробуем тот же адрес по https, потом запасной HD-поток.
+  var RADIO=[
+    ['Хіт FM','http://online.hitfm.ua/HitFM'],
+    ['Kiss FM','http://online.kissfm.ua/KissFM'],
+    ['Наше Радіо','http://online.nasheradio.ua/NasheRadio'],
+    ['Radio ROKS','http://online.radioroks.ua/RadioROKS','https://online.radioroks.ua/RadioROKS_HD'],
+    ['Люкс FM','http://lux.radio.tvstitch.com/kyiv/lux_adv_sd'],
+    ['Radio Relax','http://online.radiorelax.ua/RadioRelax','https://online.radiorelax.ua/RadioRelax_HD'],
+    ['Мелодія FM','http://online.melodiafm.ua/MelodiaFM','https://online.melodiafm.ua/MelodiaFM_HD'],
+    ['Країна FM','http://live2.radioec.com.ua/kiev128s.mp3'],
+    ['Радіо П’ятниця','https://cast.mediaonline.net.ua/radiopyatnica320']
+  ];
+  var radioOn=-1, rAudio=null;
+  function drawRadio(txt){
+    $('rbtn').innerHTML = radioOn>=0 ? '&#9632; Выкл' : '&#9654; Радио';
+    $('rbtn').className = radioOn>=0 ? 'on' : '';
+    $('rinfo').innerHTML = txt || '';
+  }
+  function openRadio(){
+    var h='';
+    for(var i=0;i<RADIO.length;i++) h+='<span class="st'+(i===radioOn?' on':'')+'" data-r="'+i+'">'+RADIO[i][0]+'</span>';
+    h+='<br><span class="st off" data-r="close">Закрыть</span>';
+    $('rovl').innerHTML=h; $('rov').className='on';
+  }
+  function stopRadio(){
+    if(rAudio){ try{ rAudio.pause(); rAudio.removeAttribute('src'); rAudio.load(); }catch(e){} rAudio=null; }
+    radioOn=-1; drawRadio('');
+  }
+  function playRadio(i){
+    stopRadio(); radioOn=i;
+    var urls=[RADIO[i][1]]; if(urls[0].indexOf('http:')===0) urls.push(urls[0].replace('http:','https:')); if(RADIO[i][2]) urls.push(RADIO[i][2]);
+    var n=0, a=new Audio(); rAudio=a;
+    drawRadio('♫ '+RADIO[i][0]+' — подключаюсь…');
+    a.addEventListener('playing', function(){ if(a===rAudio) drawRadio('♫ '+RADIO[i][0]); }, false);
+    a.addEventListener('error', function(){ if(a!==rAudio) return;
+      n++; if(n<urls.length){ a.src=urls[n]; play(); return; }
+      drawRadio(RADIO[i][0]+': станция не отвечает');
+      setTimeout(function(){ if(a===rAudio) stopRadio(); }, 5000); }, false);
+    function play(){ try{ var p=a.play(); if(p && p['catch']) p['catch'](function(){}); }catch(e){} }
+    a.src=urls[0]; play();
+  }
+  $('rbtn').addEventListener('click', function(){ if(radioOn>=0) stopRadio(); else openRadio(); }, false);
+  $('rov').addEventListener('click', function(e){
+    var r=e.target.getAttribute && e.target.getAttribute('data-r'); if(!r) return;
+    $('rov').className=''; if(r!=='close') playRadio(+r);
+  }, false);
+
+  tick(); drawRadio('');
+  loadPower(); setInterval(loadPower, 10*60*1000); setInterval(drawPower, 60*1000);
+})();
+</script>
+</body>
+</html>
