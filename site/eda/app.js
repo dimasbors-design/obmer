@@ -34,10 +34,20 @@
       aiRun: 'Отправляю фото ИИ…', aiDone: 'ИИ заполнил поля. Проверьте перед сохранением.', aiFail: 'ИИ не ответил: ',
       hist: 'Каталог товаров', secAll: 'Все разделы', sortDate: 'Сначала новые', sortName: 'По названию', sortMark: 'Сначала ⭐', catL: 'Раздел', catAuto: 'Определить само', catChange: 'изменить', catPick: 'В какой раздел положить', more: '🔎 Подробнее', moreT: 'Подробнее о товаре', mBase: 'Страница товара в открытой базе', mWeb: 'Google: всё о товаре', mRev: 'Google: отзывы', mHow: 'Google: инструкция, как пользоваться', mAlt: 'Google: чем заменить', aiRec: '🤖 Рекомендации ИИ', aiRecHint: 'Что это, как пользоваться и хранить, кому осторожно, чем заменить. Около 1 цента с вашего ключа.', aiRecRun: 'Спрашиваю ИИ…', aiRecT: '🤖 Рекомендации', aiRecNote: 'Общие советы, не медицинская рекомендация.', aiRecDel: 'Убрать', fAll: 'Все', fGood: '⭐ Хорошие', fBad: '🚫 Больше не брать', fOwn: '✍️ Своя база', search: 'Поиск по названию', cmpMode: '⚖️ Сравнить два', cmpPick: 'Выберите два товара', cmpCancel: 'Отмена',
       histEmpty: 'Пока пусто.', cmpT: 'Сравнение', verdict: 'Вывод', addCnt: 'Добавок E', redCnt: 'Лучше избегать', per100: 'на 100 г',
-      cal: 'Калории', today: 'Сегодня', norm: 'Норма', eaten: 'Съедено', left: 'Осталось', over: 'Перебор', calEmpty: 'Записей за день нет. Отсканируйте продукт и нажмите «Съел».',
+      cal: '🍽 Калории', today: 'Сегодня', norm: 'Норма', eaten: 'Съедено', left: 'Осталось', over: 'Перебор', calEmpty: 'Записей за день нет. Отсканируйте продукт и нажмите «Съел».',
       addManual: 'Добавить вручную', mName: 'Что съели', mGr: 'Граммы', mKcal: 'Ккал на 100 г', add: 'Добавить', who: 'Кто съел', grams: 'Сколько граммов', calNoNorm: 'Укажите в профиле дату рождения, вес и рост, чтобы посчитать норму.',
       calHint: 'Норма — ориентир по формуле Миффлина — Сан Жеора с учётом активности. Детям — по возрастным нормам.',
       noKcal: 'У товара нет калорийности. Дополните таблицу: «Изменить».', needPerson: 'Сначала добавьте человека во вкладке «Семья».',
+      tabShop: 'Покупки', tabRec: 'Рецепты', shop: 'Покупки', defList: 'Покупки', shopIn: 'Что купить (можно через запятую)', shopDone: 'Куплено', shopEmpty: 'Список пуст. Впишите, что купить.', shopItem: 'Позиция',
+      shopClear: '🧹 Убрать купленное', shopUndo: '↩ Вернуть', shopSend: '📤 Отправить', shopPaste: '📋 Вставить список', shopPasteHint: 'Вставьте список из сообщения: каждая позиция с новой строки или через запятую.', copied: 'Скопировано',
+      listNew: '➕ Новый список', listRen: '✏️ Переименовать', tplSave: '📋 Сохранить как шаблон (праздник, шашлыки…)', tplUse: '📋 Новый список из шаблона', listDel: '🗑 Удалить список', listName: 'Название списка', tplName: 'Название шаблона', tplSaved: 'Шаблон сохранён', tplNone: 'Шаблонов пока нет. Откройте список и сохраните его как шаблон.',
+      toList: '🛒 В список', addedToList: 'Добавлено в список: ',
+      rec: 'Рецепты', segCook: '🍳 Что приготовить', segBook: '📖 Моя книга', cookHint: 'Впишите продукты, которые есть дома, или выберите из каталога.', cookIn: 'Например: картошка, яйца, лук', cookFromCat: '🗂 Из каталога', cookClear: 'Очистить', cookGo: '🔎 Подобрать рецепты', done: 'Готово',
+      cookMiss: 'Не хватает: ', cookAll: 'Всё есть', cookOwn: 'Из моей книги', cookOwnNone: 'В книге подходящих рецептов нет.', cookBase: 'Домашние рецепты', cookBaseNone: 'Подходящих не нашлось.', loading: 'Загружаю…', needNet: 'Нужен интернет: база рецептов подгружается из сети.',
+      cookAi: 'Предложит ИИ', cookAiBtn: '🤖 Придумать рецепты из этих продуктов', cookAiHint: 'Учитывает семью без имён. Около 1–2 центов с вашего ключа.', cookWeb: 'Поиск в интернете',
+      min: 'мин', srcBase: 'домашние рецепты', srcAi: 'от ИИ', srcBook: 'моя книга', ringr: 'Ингредиенты', rsteps: 'Приготовление', toBook: '📖 В мою книгу', missToList: '🛒 Недостающее в список', allToList: '🛒 Всё в список',
+      bookSearch: 'Поиск по названию или продукту', bookEmpty: 'Книга пуста. Добавьте рецепт или сохраните из подбора.', recNew: '+ Новый рецепт', rNewT: 'Новый рецепт', rEditT: 'Изменить рецепт', rname: 'Название', rsec: 'Раздел', rtime: 'Время, мин', rserv: 'Порций', rphoto: 'Фото блюда',
+      rIngrL: 'Ингредиенты (каждый с новой строки)', rStepsL: 'Приготовление', rnote: 'Заметки', rOcr: '🔎 Распознать текст с фото', rAi: '🤖 Разобрать фото ИИ', rOcrHint: 'Сфотографируйте страницу из книги или записку. Бесплатное распознавание вставит текст в поле, дальше поправьте. ИИ разложит сам (платно).', people: '👨‍👩‍👧 Профили',
       fam: 'Семья', famHint: 'У каждого свой профиль. Предупреждения в карточке товара показываются для всех сразу.', addPerson: '+ Добавить человека', person: 'Профиль',
       pName: 'Имя', pBirth: 'Месяц и год рождения', pSex: 'Пол', male: 'мужской', female: 'женский', pW: 'Вес, кг', pH: 'Рост, см', pAct: 'Активность',
       act1: 'сидячий образ жизни', act2: 'немного движения', act3: 'спорт 3–5 раз в неделю', act4: 'много физической работы', pKcal: 'Своя норма ккал (если знаете)',
@@ -77,10 +87,20 @@
       aiRun: 'Надсилаю фото ШІ…', aiDone: 'ШІ заповнив поля. Перевірте перед збереженням.', aiFail: 'ШІ не відповів: ',
       hist: 'Каталог товарів', secAll: 'Усі розділи', sortDate: 'Спочатку нові', sortName: 'За назвою', sortMark: 'Спочатку ⭐', catL: 'Розділ', catAuto: 'Визначити самостійно', catChange: 'змінити', catPick: 'У який розділ покласти', more: '🔎 Детальніше', moreT: 'Детальніше про товар', mBase: 'Сторінка товару у відкритій базі', mWeb: 'Google: усе про товар', mRev: 'Google: відгуки', mHow: 'Google: інструкція, як користуватися', mAlt: 'Google: чим замінити', aiRec: '🤖 Поради ШІ', aiRecHint: 'Що це, як користуватися і зберігати, кому обережно, чим замінити. Близько 1 цента з вашого ключа.', aiRecRun: 'Питаю ШІ…', aiRecT: '🤖 Поради', aiRecNote: 'Загальні поради, не медична рекомендація.', aiRecDel: 'Прибрати', fAll: 'Усі', fGood: '⭐ Добрі', fBad: '🚫 Більше не брати', fOwn: '✍️ Своя база', search: 'Пошук за назвою', cmpMode: '⚖️ Порівняти два', cmpPick: 'Виберіть два товари', cmpCancel: 'Скасувати',
       histEmpty: 'Поки порожньо.', cmpT: 'Порівняння', verdict: 'Висновок', addCnt: 'Добавок E', redCnt: 'Краще уникати', per100: 'на 100 г',
-      cal: 'Калорії', today: 'Сьогодні', norm: 'Норма', eaten: 'З\'їдено', left: 'Залишилось', over: 'Перебір', calEmpty: 'Записів за день немає. Відскануйте продукт і натисніть «З\'їв».',
+      cal: '🍽 Калорії', today: 'Сьогодні', norm: 'Норма', eaten: 'З\'їдено', left: 'Залишилось', over: 'Перебір', calEmpty: 'Записів за день немає. Відскануйте продукт і натисніть «З\'їв».',
       addManual: 'Додати вручну', mName: 'Що з\'їли', mGr: 'Грами', mKcal: 'Ккал на 100 г', add: 'Додати', who: 'Хто з\'їв', grams: 'Скільки грамів', calNoNorm: 'Вкажіть у профілі дату народження, вагу і зріст, щоб порахувати норму.',
       calHint: 'Норма — орієнтир за формулою Міффліна — Сан Жеора з урахуванням активності. Дітям — за віковими нормами.',
       noKcal: 'У товару немає калорійності. Доповніть таблицю: «Змінити».', needPerson: 'Спочатку додайте людину у вкладці «Сім\'я».',
+      tabShop: 'Покупки', tabRec: 'Рецепти', shop: 'Покупки', defList: 'Покупки', shopIn: 'Що купити (можна через кому)', shopDone: 'Куплено', shopEmpty: 'Список порожній. Впишіть, що купити.', shopItem: 'Позиція',
+      shopClear: '🧹 Прибрати куплене', shopUndo: '↩ Повернути', shopSend: '📤 Надіслати', shopPaste: '📋 Вставити список', shopPasteHint: 'Вставте список із повідомлення: кожна позиція з нового рядка або через кому.', copied: 'Скопійовано',
+      listNew: '➕ Новий список', listRen: '✏️ Перейменувати', tplSave: '📋 Зберегти як шаблон (свято, шашлики…)', tplUse: '📋 Новий список із шаблону', listDel: '🗑 Видалити список', listName: 'Назва списку', tplName: 'Назва шаблону', tplSaved: 'Шаблон збережено', tplNone: 'Шаблонів поки немає. Відкрийте список і збережіть його як шаблон.',
+      toList: '🛒 У список', addedToList: 'Додано до списку: ',
+      rec: 'Рецепти', segCook: '🍳 Що приготувати', segBook: '📖 Моя книга', cookHint: 'Впишіть продукти, які є вдома, або виберіть із каталогу.', cookIn: 'Наприклад: картопля, яйця, цибуля', cookFromCat: '🗂 З каталогу', cookClear: 'Очистити', cookGo: '🔎 Підібрати рецепти', done: 'Готово',
+      cookMiss: 'Бракує: ', cookAll: 'Усе є', cookOwn: 'З моєї книги', cookOwnNone: 'У книзі відповідних рецептів немає.', cookBase: 'Домашні рецепти', cookBaseNone: 'Відповідних не знайшлося.', loading: 'Завантажую…', needNet: 'Потрібен інтернет: база рецептів підвантажується з мережі.',
+      cookAi: 'Запропонує ШІ', cookAiBtn: '🤖 Придумати рецепти з цих продуктів', cookAiHint: 'Враховує сім\'ю без імен. Близько 1–2 центів з вашого ключа.', cookWeb: 'Пошук в інтернеті',
+      min: 'хв', srcBase: 'домашні рецепти', srcAi: 'від ШІ', srcBook: 'моя книга', ringr: 'Інгредієнти', rsteps: 'Приготування', toBook: '📖 У мою книгу', missToList: '🛒 Відсутнє у список', allToList: '🛒 Усе у список',
+      bookSearch: 'Пошук за назвою або продуктом', bookEmpty: 'Книга порожня. Додайте рецепт або збережіть із підбору.', recNew: '+ Новий рецепт', rNewT: 'Новий рецепт', rEditT: 'Змінити рецепт', rname: 'Назва', rsec: 'Розділ', rtime: 'Час, хв', rserv: 'Порцій', rphoto: 'Фото страви',
+      rIngrL: 'Інгредієнти (кожен з нового рядка)', rStepsL: 'Приготування', rnote: 'Нотатки', rOcr: '🔎 Розпізнати текст з фото', rAi: '🤖 Розібрати фото ШІ', rOcrHint: 'Сфотографуйте сторінку з книги або записку. Безкоштовне розпізнавання вставить текст у поле, далі виправте. ШІ розкладе сам (платно).', people: '👨‍👩‍👧 Профілі',
       fam: 'Сім\'я', famHint: 'У кожного свій профіль. Попередження в картці товару показуються для всіх одразу.', addPerson: '+ Додати людину', person: 'Профіль',
       pName: 'Ім\'я', pBirth: 'Місяць і рік народження', pSex: 'Стать', male: 'чоловіча', female: 'жіноча', pW: 'Вага, кг', pH: 'Зріст, см', pAct: 'Активність',
       act1: 'сидячий спосіб життя', act2: 'трохи руху', act3: 'спорт 3–5 разів на тиждень', act4: 'багато фізичної роботи', pKcal: 'Своя норма ккал (якщо знаєте)',
@@ -133,9 +153,10 @@
     cur = id; window.scrollTo(0, 0);
     document.querySelectorAll('#tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === id); });
     if (id !== 'v-scan') stopCam();
+    $('btnGear').hidden = ['v-scan', 'v-hist', 'v-shop', 'v-rec', 'v-fam'].indexOf(id) < 0;
   }
   function back() { show(stack.pop() || 'v-scan', false); refreshCurrent(); }
-  function refreshCurrent() { if (cur === 'v-scan') renderRecent(); if (cur === 'v-hist') renderHist(); if (cur === 'v-cal') renderCal(); if (cur === 'v-fam') renderFam(); }
+  function refreshCurrent() { if (cur === 'v-scan') renderRecent(); if (cur === 'v-hist') renderHist(); if (cur === 'v-fam') { renderCal(); renderFam(); } if (cur === 'v-shop' && shop) renderShop(); if (cur === 'v-rec') renderRec(); if (cur === 'v-recipe' && curR) renderRecipe(); }
   function toast(t) { var el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(function () { el.classList.remove('on'); }, 2600); }
   function sheet(html) { $('sheetBox').innerHTML = html; $('sheet').classList.add('on'); }
   function closeSheet() { $('sheet').classList.remove('on'); }
@@ -335,6 +356,7 @@
     h += '<button class="sm" id="pPrice">' + esc(T('price')) + '</button>';
     h += '<button class="sm" id="pEdit">' + esc(T('edit')) + '</button>';
     h += '<button class="sm" id="pMore">' + esc(T('more')) + '</button>';
+    h += '<button class="sm" id="pList">' + esc(T('toList')) + '</button>';
     h += '</div>';
     if (p.aiNote) h += '<h3>' + esc(T('aiRecT')) + '</h3><div class="card small" style="white-space:pre-wrap">' + esc(p.aiNote) + '<div class="muted small" style="margin-top:6px">' + esc(T('aiRecNote')) + ' <a href="#" id="pAiDel">' + esc(T('aiRecDel')) + '</a></div></div>';
 
@@ -385,6 +407,7 @@
     $('pPrice').onclick = function () { priceSheet(p); };
     $('pEdit').onclick = function () { openEdit(JSON.parse(JSON.stringify(p))); };
     $('pMore').onclick = function () { moreSheet(p); };
+    $('pList').onclick = function () { var t = shortName(p) || p.name; addToList([t]).then(function () { var L = curList(), x = L.items.filter(function (i) { return i.t === t; })[0]; if (x) { x.cat = E.categoryOf(p); saveShop(); } toast(T('addedToList') + t); }); };
     $('pCat').onclick = function (e) { e.preventDefault(); catSheet(p); };
     if ($('pAiDel')) $('pAiDel').onclick = function (e) { e.preventDefault(); delete p.aiNote; pPut(p).then(function () { renderProduct(p); }); };
     $('pUnHist').onclick = function () {
@@ -799,7 +822,7 @@
   $('btnKeySave').onclick = function () { S.apiKey = $('sKey').value.trim(); S.model = $('sModel').value; saveSettings().then(function () { toast(T('keySaved')); }); };
   $('btnExport').onclick = function () {
     pAll().then(function (all) {
-      var data = {app: 'ya-em', v: 1, at: new Date().toISOString(), products: all.filter(function (p) { return p.own || p.edited || p.cat || p.aiNote; }), profiles: profiles, marks: marks, history: history, diary: diary, settings: {lang: S.lang, model: S.model}};
+      var data = {app: 'ya-em', v: 1, at: new Date().toISOString(), products: all.filter(function (p) { return p.own || p.edited || p.cat || p.aiNote; }), profiles: profiles, marks: marks, history: history, diary: diary, shop: shop, recipes: recipes, settings: {lang: S.lang, model: S.model}};
       var name = 'ya-em-' + todayKey() + '.json', file = new File([JSON.stringify(data)], name, {type: 'application/json'});
       if (navigator.canShare && navigator.canShare({files: [file]})) navigator.share({files: [file], title: name}).catch(function () {});
       else { var a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
@@ -816,13 +839,354 @@
         Object.keys(d.marks || {}).forEach(function (k) { marks[k] = d.marks[k]; });
         var seen = {}; history = history.concat(d.history || []).sort(function (a, b) { return b.t - a.t; }).filter(function (h) { if (seen[h.code]) return false; seen[h.code] = 1; return true; });
         Object.keys(d.diary || {}).forEach(function (pid) { diary[pid] = diary[pid] || {}; Object.keys(d.diary[pid]).forEach(function (day) { if (!diary[pid][day] || !diary[pid][day].length) diary[pid][day] = d.diary[pid][day]; }); });
-        return Promise.all([saveProfiles(), saveMarks(), saveHistory(), saveDiary()]).then(function () { toast(T('impDone') + ps.length + ' ' + T('products')); });
+        (d.recipes || []).forEach(function (r) { var i = recipes.map(function (x) { return x.id; }).indexOf(r.id); if (i >= 0) recipes[i] = r; else recipes.push(r); });
+        if (d.shop && d.shop.lists) {
+          d.shop.lists.forEach(function (l) { if (!shop.lists.some(function (x) { return x.id === l.id; })) shop.lists.push(l); });
+          (d.shop.tpls || []).forEach(function (t) { shop.tpls = shop.tpls || []; if (!shop.tpls.some(function (x) { return x.id === t.id; })) shop.tpls.push(t); });
+        }
+        return Promise.all([saveProfiles(), saveMarks(), saveHistory(), saveDiary(), saveRecipes(), saveShop()]).then(function () { toast(T('impDone') + ps.length + ' ' + T('products')); });
       });
     }).catch(function (e) { toast('Ошибка / Помилка: ' + (e.message || e)); });
   };
 
+
+  // ---------- общий вызов Claude (ключ пользователя) ----------
+  function askClaude(content, schema, maxTokens) {
+    var oc = {effort: 'low'}; if (schema) oc.format = {type: 'json_schema', schema: schema};
+    return fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {'content-type': 'application/json', 'x-api-key': S.apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true', 'anthropic-beta': 'server-side-fallback-2026-07-01'},
+      body: JSON.stringify({model: S.model || 'claude-opus-5-5', max_tokens: maxTokens || 4000, fallbacks: 'default', output_config: oc, messages: [{role: 'user', content: content}]})
+    }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error((j.error && j.error.message) || ('HTTP ' + r.status)); return j; }); })
+      .then(function (j) {
+        if (j.stop_reason === 'refusal') throw new Error('refusal');
+        var t = (j.content || []).filter(function (b) { return b.type === 'text'; }).map(function (b) { return b.text; }).join('').trim();
+        if (!t) throw new Error('empty');
+        return schema ? JSON.parse(t) : t;
+      });
+  }
+  function familyNotes() {
+    var conds = {};
+    profiles.forEach(function (pr) {
+      Object.keys(pr.cond || {}).forEach(function (c) { if (pr.cond[c]) conds[c] = 1; });
+      (pr.allergies || []).forEach(function (a) { conds['allergy: ' + a] = 1; });
+      var age = E.ageYears(pr.birth); if (age != null && age < 3) conds['child under 3'] = 1;
+    });
+    return Object.keys(conds).join(', ') || 'none';
+  }
+
+  // ---------- покупки ----------
+  var shop = null, shopDict = {}, shopUndo = null;
+  function saveShop() { return kvSet('shop', shop); }
+  function curList() { return shop.lists.filter(function (l) { return l.id === shop.cur; })[0] || shop.lists[0]; }
+  function itemCat(t) { var c = E.guessCategory({name: t}); return c === 'food_other' ? (E.guessCategory({name: t, kind: 'home'}) === 'chem' ? 'chem' : 'food_other') : c; }
+  function addToList(texts, list) {
+    list = list || curList();
+    texts.forEach(function (t) {
+      t = String(t || '').trim(); if (!t) return;
+      var have = list.items.filter(function (x) { return !x.done && E.norm(x.t) === E.norm(t); })[0];
+      if (have) return;
+      var old = list.items.filter(function (x) { return x.done && E.norm(x.t) === E.norm(t); })[0];
+      if (old) { old.done = false; delete old.dt; return; }
+      list.items.push({id: 'i' + Date.now() + Math.random().toString(36).slice(2, 6), t: t, cat: itemCat(t)});
+      var k = t.toLowerCase(); shopDict[k] = (shopDict[k] || 0) + 1;
+    });
+    shopUndo = null;
+    return Promise.all([saveShop(), kvSet('shopDict', shopDict)]);
+  }
+  function parseList(text) {
+    return String(text || '').split(/[\n,;]+/).map(function (l) { return l.replace(/^[\s•\-–*☐☑✓✔️✅▫️·]+|^\d+[.)]\s*/g, '').trim(); })
+      .filter(function (l) { return l && l.indexOf('🛒') !== 0; });
+  }
+  function renderShop() {
+    var L = curList();
+    $('shopSel').innerHTML = shop.lists.map(function (l) { return '<option value="' + l.id + '">' + esc(l.name) + ' (' + l.items.filter(function (x) { return !x.done; }).length + ')</option>'; }).join('');
+    $('shopSel').value = L.id;
+    var open = L.items.filter(function (x) { return !x.done; }), done = L.items.filter(function (x) { return x.done; }).sort(function (a, b) { return (a.dt || 0) - (b.dt || 0); });
+    var h = '';
+    E.CATS.forEach(function (c) {
+      var part = open.filter(function (x) { return (x.cat || 'food_other') === c[0]; });
+      if (!part.length) return;
+      h += '<li class="grp">' + esc(catName(c[0])) + '</li>' + part.map(itemRow).join('');
+    });
+    if (done.length) h += '<li class="grp">✓ ' + esc(T('shopDone')) + ' ' + done.length + '</li>' + done.map(itemRow).join('');
+    $('shopList').innerHTML = h || '<li class="muted">' + esc(T('shopEmpty')) + '</li>';
+    function itemRow(x) { return '<li class="' + (x.done ? 'done' : '') + '" data-id="' + x.id + '"><span class="ck">' + (x.done ? '✓' : '') + '</span><span class="grow tx">' + esc(x.t) + '</span><button class="sm" data-ed="1">✎</button></li>'; }
+    document.querySelectorAll('#shopList li[data-id]').forEach(function (li) {
+      li.onclick = function (e) {
+        var x = L.items.filter(function (i) { return i.id === li.dataset.id; })[0]; if (!x) return;
+        if (e.target.dataset.ed) { itemSheet(L, x); return; }
+        x.done = !x.done; if (x.done) x.dt = Date.now(); else delete x.dt;
+        shopUndo = null; saveShop(); renderShop();
+      };
+    });
+    $('btnShopUndo').hidden = !shopUndo;
+    $('btnShopClear').hidden = !done.length;
+    pAll().then(function (all) {
+      var seen = {}, opts = Object.keys(shopDict).sort(function (a, b) { return shopDict[b] - shopDict[a]; });
+      all.forEach(function (p) { if (!p.missing && p.name) opts.push(shortName(p) || p.name); });
+      $('shopDl').innerHTML = opts.filter(function (o) { var k = o.toLowerCase(); if (seen[k]) return false; seen[k] = 1; return true; }).slice(0, 300).map(function (o) { return '<option value="' + esc(o) + '">'; }).join('');
+    });
+  }
+  function itemSheet(L, x) {
+    sheet('<h2 style="margin-top:0">' + esc(T('shopItem')) + '</h2><input id="siT" value="' + esc(x.t) + '"><label>' + esc(T('catL')) + '</label><div class="chips" id="siCat">' +
+      E.CATS.map(function (c) { return '<button class="chip' + ((x.cat || 'food_other') === c[0] ? ' sel' : '') + '" data-c="' + c[0] + '">' + esc(catName(c[0])) + '</button>'; }).join('') +
+      '</div><div class="row" style="margin-top:10px"><button class="main grow" id="siOk">' + esc(T('save')) + '</button><button class="bad" id="siDel">' + esc(T('del')) + '</button></div>');
+    var cat = x.cat || 'food_other';
+    document.querySelectorAll('#siCat .chip').forEach(function (b) { b.onclick = function () { cat = b.dataset.c; document.querySelectorAll('#siCat .chip').forEach(function (z) { z.classList.toggle('sel', z === b); }); }; });
+    $('siOk').onclick = function () { var t = $('siT').value.trim(); if (t) x.t = t; x.cat = cat; saveShop(); closeSheet(); renderShop(); };
+    $('siDel').onclick = function () { L.items = L.items.filter(function (i) { return i !== x; }); saveShop(); closeSheet(); renderShop(); };
+  }
+  $('shopSel').onchange = function () { shop.cur = this.value; saveShop(); renderShop(); };
+  function shopAddInput() { var v = $('shopIn').value; if (!v.trim()) return; addToList(parseList(v)).then(function () { $('shopIn').value = ''; renderShop(); }); }
+  $('btnShopAdd').onclick = shopAddInput;
+  $('shopIn').addEventListener('keydown', function (e) { if (e.key === 'Enter') shopAddInput(); });
+  $('btnShopClear').onclick = function () {
+    var L = curList(); shopUndo = {id: L.id, items: L.items.filter(function (x) { return x.done; })};
+    L.items = L.items.filter(function (x) { return !x.done; }); saveShop(); renderShop();
+  };
+  $('btnShopUndo').onclick = function () {
+    if (!shopUndo) return; var L = shop.lists.filter(function (l) { return l.id === shopUndo.id; })[0];
+    if (L) L.items = L.items.concat(shopUndo.items); shopUndo = null; saveShop(); renderShop();
+  };
+  function listText(L) { return '🛒 ' + L.name + '\n' + L.items.filter(function (x) { return !x.done; }).map(function (x) { return '• ' + x.t; }).join('\n'); }
+  $('btnShopSend').onclick = function () {
+    var t = listText(curList());
+    if (navigator.share) navigator.share({text: t}).catch(function () {});
+    else if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { toast(T('copied')); });
+  };
+  $('btnShopPaste').onclick = function () {
+    sheet('<h2 style="margin-top:0">' + esc(T('shopPaste')) + '</h2><div class="hint">' + esc(T('shopPasteHint')) + '</div><textarea id="spT"></textarea><button class="main wide" style="margin-top:10px" id="spOk">' + esc(T('add')) + '</button>');
+    $('spOk').onclick = function () { addToList(parseList($('spT').value)).then(function () { closeSheet(); renderShop(); }); };
+  };
+  $('btnShopMenu').onclick = function () {
+    var L = curList(), acts = [['new', T('listNew')], ['ren', T('listRen')], ['tpl', T('tplSave')], ['fromTpl', T('tplUse')]];
+    if (shop.lists.length > 1) acts.push(['del', T('listDel')]);
+    sheet('<h2 style="margin-top:0">' + esc(L.name) + '</h2><ul class="list card" id="smList">' + acts.map(function (a) { return '<li class="link" data-code="' + a[0] + '"><span class="grow">' + esc(a[1]) + '</span></li>'; }).join('') + '</ul>');
+    bindLinks('#smList', function (a) {
+      if (a === 'new') { var n = prompt(T('listName'), ''); if (!n) return; var nl = {id: 'l' + Date.now(), name: n.trim(), items: []}; shop.lists.push(nl); shop.cur = nl.id; }
+      if (a === 'ren') { var r = prompt(T('listName'), L.name); if (!r) return; L.name = r.trim(); }
+      if (a === 'tpl') {
+        var tn = prompt(T('tplName'), L.name); if (!tn) return;
+        shop.tpls = (shop.tpls || []).filter(function (t) { return t.name !== tn.trim(); });
+        shop.tpls.push({id: 't' + Date.now(), name: tn.trim(), items: L.items.map(function (x) { return {t: x.t, cat: x.cat}; })});
+        toast(T('tplSaved'));
+      }
+      if (a === 'fromTpl') { tplSheet(); return; }
+      if (a === 'del') { if (!confirm(T('confirmDel'))) return; shop.lists = shop.lists.filter(function (l) { return l !== L; }); shop.cur = shop.lists[0].id; }
+      saveShop(); closeSheet(); renderShop();
+    });
+  };
+  function tplSheet() {
+    var tp = shop.tpls || [];
+    sheet('<h2 style="margin-top:0">' + esc(T('tplUse')) + '</h2>' + (tp.length ? '<ul class="list card" id="tpList">' + tp.map(function (t) { return '<li class="link" data-code="' + t.id + '"><div class="grow"><div>' + esc(t.name) + '</div><div class="muted small ell">' + esc(t.items.map(function (x) { return x.t; }).join(', ')) + '</div></div><button class="sm bad" data-del="' + t.id + '">✕</button></li>'; }).join('') + '</ul>' : '<div class="hint">' + esc(T('tplNone')) + '</div>'));
+    document.querySelectorAll('#tpList button[data-del]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); if (!confirm(T('confirmDel'))) return; shop.tpls = tp.filter(function (t) { return t.id !== b.dataset.del; }); saveShop().then(tplSheet); }; });
+    bindLinks('#tpList', function (id) {
+      var t = tp.filter(function (x) { return x.id === id; })[0]; if (!t) return;
+      var nl = {id: 'l' + Date.now(), name: t.name, items: t.items.map(function (x, i) { return {id: 'i' + Date.now() + i, t: x.t, cat: x.cat || itemCat(x.t)}; })};
+      shop.lists.push(nl); shop.cur = nl.id; saveShop(); closeSheet(); renderShop();
+    });
+  }
+
+  // ---------- рецепты ----------
+  var RSEC = [['breakfast', '🍳', 'Завтраки', 'Сніданки'], ['soup', '🍲', 'Супы', 'Супи'], ['main', '🍖', 'Вторые блюда', 'Другі страви'], ['side', '🥔', 'Гарниры', 'Гарніри'], ['salad', '🥗', 'Салаты', 'Салати'],
+    ['bake', '🥧', 'Выпечка', 'Випічка'], ['dessert', '🍰', 'Десерты', 'Десерти'], ['drink', '🍹', 'Напитки', 'Напої'], ['preserve', '🫙', 'Заготовки', 'Заготовки'], ['kids', '🍼', 'Детское', 'Дитяче'], ['other', '📝', 'Другое', 'Інше']];
+  function secName(k) { var s = RSEC.filter(function (x) { return x[0] === k; })[0] || RSEC[RSEC.length - 1]; return s[1] + ' ' + (S.lang === 'uk' ? s[3] : s[2]); }
+  var recipes = [], cookHave = [], recTab = 'cook', baseRec = null, cookResult = null, bookSec = '', bookSort = 'new', curR = null;
+  function saveRecipes() { return kvSet('recipes', recipes); }
+  function loadBase() {
+    if (baseRec) return Promise.resolve(baseRec);
+    return fetch('recipes.json', {cache: 'no-store'}).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (a) { baseRec = a; return a; });
+  }
+  function baseToRecipe(b, i) {
+    var u = S.lang === 'uk' ? 1 : 0;
+    return {id: 'base-' + i, src: 'base', name: b.n[u], sec: b.s, time: b.t, serv: b.p, ingr: b.i[u], ingrAlt: b.i[1 - u], steps: b.st[u]};
+  }
+  function recLines(r) { return r.ingrAlt ? r.ingr.map(function (x, i) { return [x, r.ingrAlt[i] || '']; }) : r.ingr; }
+  function renderRec() {
+    $('segCook').classList.toggle('on', recTab === 'cook'); $('segBook').classList.toggle('on', recTab === 'book');
+    $('recCook').hidden = recTab !== 'cook'; $('recBook').hidden = recTab !== 'book';
+    if (recTab === 'cook') renderCook(); else renderBook();
+  }
+  $('segCook').onclick = function () { recTab = 'cook'; renderRec(); };
+  $('segBook').onclick = function () { recTab = 'book'; renderRec(); };
+  function renderCook() {
+    $('cookChips').innerHTML = cookHave.map(function (h, i) { return '<button class="chip sel" data-i="' + i + '">' + esc(h) + ' ✕</button>'; }).join('');
+    document.querySelectorAll('#cookChips .chip').forEach(function (b) { b.onclick = function () { cookHave.splice(+b.dataset.i, 1); kvSet('cookHave', cookHave); cookResult = null; renderCook(); }; });
+    $('btnCookClear').hidden = !cookHave.length;
+    $('btnCookGo').disabled = !cookHave.length;
+    $('cookRes').innerHTML = cookResult || '';
+    bindCookRes();
+  }
+  function cookAdd() { var v = parseList($('cookIn').value); if (!v.length) return; v.forEach(function (x) { if (cookHave.indexOf(x) < 0) cookHave.push(x); }); $('cookIn').value = ''; kvSet('cookHave', cookHave); cookResult = null; renderCook(); }
+  $('btnCookAdd').onclick = cookAdd;
+  $('cookIn').addEventListener('keydown', function (e) { if (e.key === 'Enter') cookAdd(); });
+  $('btnCookClear').onclick = function () { cookHave = []; kvSet('cookHave', cookHave); cookResult = null; renderCook(); };
+  $('btnCookCat').onclick = function () {
+    pAll().then(function (all) {
+      var food = all.filter(function (p) { return !p.missing && kindOf(p) === 'food' && p.name; });
+      var names = food.map(function (p) { return E.decodeEnt(p.name).replace(/\s+\d+([.,]\d+)?\s*(%|г|кг|мл|л|g|kg|ml|l)\b.*$/i, '').trim(); });
+      sheet('<h2 style="margin-top:0">' + esc(T('cookFromCat')) + '</h2>' + (food.length ? '<div class="chips" id="ccChips">' + names.map(function (n, i) { return '<button class="chip' + (cookHave.indexOf(n) >= 0 ? ' sel' : '') + '" data-i="' + i + '">' + esc(n) + '</button>'; }).join('') + '</div><button class="main wide" id="ccOk">' + esc(T('done')) + '</button>' : '<div class="hint">' + esc(T('histEmpty')) + '</div>'));
+      document.querySelectorAll('#ccChips .chip').forEach(function (b) { b.onclick = function () { b.classList.toggle('sel'); }; });
+      if ($('ccOk')) $('ccOk').onclick = function () {
+        document.querySelectorAll('#ccChips .chip').forEach(function (b) { var n = names[+b.dataset.i], i = cookHave.indexOf(n); if (b.classList.contains('sel') && i < 0) cookHave.push(n); if (!b.classList.contains('sel') && i >= 0) cookHave.splice(i, 1); });
+        kvSet('cookHave', cookHave); cookResult = null; closeSheet(); renderCook();
+      };
+    });
+  };
+  var cookFound = [];
+  function scoreList(list) {
+    return list.map(function (r) { var m = E.matchRecipe(recLines(r), cookHave); return {r: r, m: m}; })
+      .filter(function (x) { return x.m.have.length; })
+      .sort(function (a, b) { return (a.m.miss.length - b.m.miss.length) || (b.m.have.length - a.m.have.length); });
+  }
+  function resRow(x, idx) {
+    var miss = x.m.miss.map(function (i) { return E.ingrName(x.r.ingr[i]); });
+    return '<li class="link" data-code="' + idx + '"><div class="thumb">' + (x.r.photo ? '<img class="thumb" src="' + esc(x.r.photo) + '">' : secName(x.r.sec).split(' ')[0]) + '</div><div class="grow"><div>' + esc(x.r.name) + '</div><div class="small ' + (miss.length ? 'miss' : 'have') + '">' +
+      esc(miss.length ? T('cookMiss') + miss.join(', ') : T('cookAll')) + '</div></div></li>';
+  }
+  $('btnCookGo').onclick = function () {
+    cookFound = [];
+    var h = '', own = scoreList(recipes).slice(0, 10);
+    h += '<h3>📖 ' + esc(T('cookOwn')) + '</h3>';
+    h += own.length ? '<ul class="list card" id="crOwn">' + own.map(function (x) { cookFound.push(x); return resRow(x, cookFound.length - 1); }).join('') + '</ul>' : '<div class="hint">' + esc(T('cookOwnNone')) + '</div>';
+    h += '<h3>🏠 ' + esc(T('cookBase')) + '</h3><div id="crBase"><div class="prog">' + esc(T('loading')) + '</div></div>';
+    if (S.apiKey) h += '<h3>🤖 ' + esc(T('cookAi')) + '</h3><div id="crAi"><button class="wide" id="btnCookAi">' + esc(T('cookAiBtn')) + '</button><div class="hint">' + esc(T('cookAiHint')) + '</div></div>';
+    var q = encodeURIComponent((S.lang === 'uk' ? 'рецепт з ' : 'рецепт из ') + cookHave.join(', '));
+    h += '<h3>🔎 ' + esc(T('cookWeb')) + '</h3><ul class="list card"><li><a class="grow" target="_blank" rel="noopener" href="https://www.google.com/search?q=' + q + '">Google</a><span>↗</span></li><li><a class="grow" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=' + q + '">YouTube</a><span>↗</span></li></ul>';
+    cookResult = h; renderCook();
+    loadBase().then(function (a) {
+      var found = scoreList(a.map(baseToRecipe)).slice(0, 12);
+      var el = $('crBase'); if (!el) return;
+      el.innerHTML = found.length ? '<ul class="list card" id="crB">' + found.map(function (x) { cookFound.push(x); return resRow(x, cookFound.length - 1); }).join('') + '</ul>' : '<div class="hint">' + esc(T('cookBaseNone')) + '</div>';
+      cookResult = $('cookRes').innerHTML; bindCookRes();
+    }).catch(function () { var el = $('crBase'); if (el) el.innerHTML = '<div class="hint">' + esc(T('needNet')) + '</div>'; cookResult = $('cookRes').innerHTML; bindCookRes(); });
+  };
+  function bindCookRes() {
+    bindLinks('#cookRes', function (i) { var x = cookFound[+i]; if (x) openRecipe(x.r); });
+    if ($('btnCookAi')) $('btnCookAi').onclick = cookAi;
+  }
+  var REC_SCHEMA = {type: 'object', additionalProperties: false, required: ['name', 'sec', 'time', 'serv', 'ingr', 'steps', 'note'], properties: {
+    name: {type: 'string'}, sec: {type: 'string', enum: RSEC.map(function (s) { return s[0]; })}, time: {type: ['integer', 'null']}, serv: {type: ['integer', 'null']},
+    ingr: {type: 'array', items: {type: 'string'}}, steps: {type: 'string'}, note: {type: 'string'}}};
+  function cookAi() {
+    var box = $('crAi'); box.innerHTML = '<div class="prog">' + esc(T('aiRecRun')) + '</div>';
+    var lang = S.lang === 'uk' ? 'Ukrainian' : 'Russian';
+    var prompt = 'Products available at home: ' + cookHave.join(', ') + '.\nFamily health notes (no names): ' + familyNotes() +
+      '.\nSuggest 3 to 5 home recipes for a family in Ukraine that mostly use these products; basic pantry items (salt, oil, spices, flour, sugar) may be assumed. Write everything in ' + lang + '. ' +
+      'ingr: one ingredient per item in the form "Name — amount". steps: numbered steps, one per line. note: one short line on why it fits, plus a caution if a family note matters; mention kcal per serving if you can estimate it. sec: the section key. Plain text, no markdown.';
+    askClaude(prompt, {type: 'object', additionalProperties: false, required: ['recipes'], properties: {recipes: {type: 'array', items: REC_SCHEMA}}}, 6000).then(function (d) {
+      var list = (d.recipes || []).map(function (r, i) { r.id = 'ai-' + Date.now() + '-' + i; r.src = 'ai'; return r; });
+      var el = $('crAi'); if (!el) return;
+      el.innerHTML = list.length ? '<ul class="list card">' + list.map(function (r) { cookFound.push({r: r, m: E.matchRecipe(r.ingr, cookHave)}); return resRow(cookFound[cookFound.length - 1], cookFound.length - 1); }).join('') + '</ul><div class="hint">' + esc(T('aiRecNote')) + '</div>' : '<div class="hint">—</div>';
+      cookResult = $('cookRes').innerHTML; bindCookRes();
+    }).catch(function (e) { var el = $('crAi'); if (el) el.innerHTML = '<div class="hint">' + esc(T('aiFail') + (e.message || e)) + '</div>'; });
+  }
+  function openRecipe(r) {
+    curR = r; show('v-recipe'); renderRecipe();
+  }
+  function renderRecipe() {
+    var r = curR, own = r.src !== 'base' && r.src !== 'ai', m = cookHave.length ? E.matchRecipe(recLines(r), cookHave) : null;
+    var h = '<h1 style="margin-bottom:4px">' + esc(r.name) + (r.star ? ' ⭐' : '') + '</h1><div>' + '<span class="tag">' + esc(secName(r.sec)) + '</span>' +
+      (r.time ? '<span class="tag">⏱ ' + r.time + ' ' + esc(T('min')) + '</span>' : '') + (r.serv ? '<span class="tag">🍽 ' + r.serv + '</span>' : '') +
+      '<span class="tag">' + esc(r.src === 'base' ? T('srcBase') : r.src === 'ai' ? T('srcAi') : T('srcBook')) + '</span></div>';
+    if (r.photo) h += '<img class="photo" src="' + esc(r.photo) + '">';
+    h += '<h3>' + esc(T('ringr')) + '</h3><ul class="list card">' + (r.ingr || []).map(function (x, i) {
+      var cls = !m ? '' : m.have.indexOf(i) >= 0 ? 'have' : m.miss.indexOf(i) >= 0 ? 'miss' : '';
+      return '<li class="' + cls + '">' + (m ? (cls === 'have' ? '✓ ' : cls === 'miss' ? '✗ ' : '· ') : '') + esc(x) + '</li>';
+    }).join('') + '</ul>';
+    h += '<h3>' + esc(T('rsteps')) + '</h3><div class="card" style="white-space:pre-wrap">' + esc(r.steps || '') + '</div>';
+    if (r.note) h += '<div class="hint" style="white-space:pre-wrap">' + esc(r.note) + '</div>';
+    h += '<div class="row wrap" style="margin:12px 0">';
+    if (own) h += '<button class="sm' + (r.star ? ' main' : '') + '" id="rStar">⭐</button><button class="sm" id="rEdit">' + esc(T('edit')) + '</button>';
+    else h += '<button class="sm main" id="rSave">' + esc(T('toBook')) + '</button>';
+    h += '<button class="sm" id="rShop">' + esc(m && m.miss.length ? T('missToList') : T('allToList')) + '</button>';
+    if (own) h += '<button class="sm bad" id="rDel">' + esc(T('del')) + '</button>';
+    h += '</div>';
+    $('recipeBox').innerHTML = h;
+    if ($('rStar')) $('rStar').onclick = function () { r.star = !r.star; saveRecipes(); renderRecipe(); };
+    if ($('rEdit')) $('rEdit').onclick = function () { openREdit(r); };
+    if ($('rSave')) $('rSave').onclick = function () {
+      var c = {id: 'r' + Date.now(), src: 'book', from: r.src, name: r.name, sec: r.sec || 'other', time: r.time, serv: r.serv, ingr: (r.ingr || []).slice(), steps: r.steps || '', note: r.note || '', at: Date.now()};
+      recipes.push(c); saveRecipes().then(function () { toast(T('saved')); curR = c; renderRecipe(); });
+    };
+    $('rShop').onclick = function () {
+      var idx = m && m.miss.length ? m.miss : (r.ingr || []).map(function (x, i) { return i; }).filter(function (i) { return !E.isStaple(r.ingr[i]); });
+      var items = idx.map(function (i) { return E.ingrName(r.ingr[i]); });
+      addToList(items).then(function () { toast(T('addedToList') + items.length); });
+    };
+    if ($('rDel')) $('rDel').onclick = function () { if (!confirm(T('confirmDel'))) return; recipes = recipes.filter(function (x) { return x !== r; }); saveRecipes().then(back); };
+  }
+  function renderBook() {
+    var q = E.norm($('bookSearch').value);
+    $('bookSort').innerHTML = [['new', 'sortDate'], ['name', 'sortName'], ['star', 'sortMark']].map(function (o) { return '<option value="' + o[0] + '">' + esc(T(o[1])) + '</option>'; }).join('');
+    $('bookSort').value = bookSort;
+    var list = recipes.filter(function (r) { return !q || E.norm([r.name, (r.ingr || []).join(' '), r.note].join(' ')).indexOf(q) >= 0; });
+    var cnt = {}; list.forEach(function (r) { cnt[r.sec || 'other'] = (cnt[r.sec || 'other'] || 0) + 1; });
+    if (bookSec && !cnt[bookSec]) bookSec = '';
+    $('bookSec').innerHTML = '<button class="chip' + (!bookSec ? ' sel' : '') + '" data-s="">' + esc(T('secAll')) + ' ' + list.length + '</button>' +
+      RSEC.filter(function (s) { return cnt[s[0]]; }).map(function (s) { return '<button class="chip' + (bookSec === s[0] ? ' sel' : '') + '" data-s="' + s[0] + '">' + esc(secName(s[0])) + ' ' + cnt[s[0]] + '</button>'; }).join('');
+    document.querySelectorAll('#bookSec .chip').forEach(function (b) { b.onclick = function () { bookSec = b.dataset.s; renderBook(); }; });
+    if (bookSec) list = list.filter(function (r) { return (r.sec || 'other') === bookSec; });
+    if (bookSort === 'new') list.sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
+    else list.sort(function (a, b) { return (bookSort === 'star' ? (b.star ? 1 : 0) - (a.star ? 1 : 0) : 0) || E.norm(a.name).localeCompare(E.norm(b.name), 'uk'); });
+    $('bookList').innerHTML = list.map(function (r) {
+      return '<li class="link" data-code="' + r.id + '">' + (r.photo ? '<img class="thumb" src="' + esc(r.photo) + '">' : '<div class="thumb">' + secName(r.sec).split(' ')[0] + '</div>') + '<div class="grow"><div class="ell">' + esc(r.name) + '</div><div class="muted small ell">' + esc([secName(r.sec), r.time ? r.time + ' ' + T('min') : ''].filter(Boolean).join(' · ')) + '</div></div>' + (r.star ? '⭐' : '') + '</li>';
+    }).join('') || '<li class="muted">' + esc(T('bookEmpty')) + '</li>';
+    bindLinks('#bookList', function (id) { openRecipe(recipes.filter(function (r) { return r.id === id; })[0]); });
+  }
+  $('bookSearch').oninput = function () { renderBook(); };
+  $('bookSort').onchange = function () { bookSort = this.value; renderBook(); };
+  $('btnRecNew').onclick = function () { openREdit(null); };
+  var editR = null;
+  function openREdit(r) {
+    editR = r ? JSON.parse(JSON.stringify(r)) : {id: 'r' + Date.now(), src: 'book', sec: 'main', ingr: [], at: Date.now()};
+    $('reditTitle').textContent = r ? T('rEditT') : T('rNewT');
+    $('rName').value = editR.name || ''; $('rTime').value = editR.time || ''; $('rServ').value = editR.serv || '';
+    $('rSec').innerHTML = RSEC.map(function (s) { return '<option value="' + s[0] + '">' + esc(secName(s[0])) + '</option>'; }).join(''); $('rSec').value = editR.sec || 'other';
+    $('rIngr').value = (editR.ingr || []).join('\n'); $('rSteps').value = editR.steps || ''; $('rNote').value = editR.note || '';
+    $('rPhotoImg').hidden = !editR.photo; if (editR.photo) $('rPhotoImg').src = editR.photo;
+    $('btnRAi').hidden = !S.apiKey; $('rOcrSt').textContent = '';
+    show('v-redit');
+  }
+  $('btnRPhoto').onclick = function () { $('fRPhoto').click(); };
+  $('fRPhoto').onchange = function () { var f = this.files[0]; this.value = ''; if (!f) return; shrink(f, 700).then(function (d) { editR.photo = d; $('rPhotoImg').src = d; $('rPhotoImg').hidden = false; }); };
+  $('btnROcr').onclick = function () { $('fROcr').click(); };
+  $('fROcr').onchange = function () {
+    var f = this.files[0], st = $('rOcrSt'); this.value = ''; if (!f) return;
+    ocr(f, st).then(function (t) {
+      t = t.trim(); var el = $('rIngr').value.trim() ? $('rSteps') : $('rIngr');
+      el.value = (el.value ? el.value + '\n' : '') + t; st.textContent = T('ocrDone');
+    }).catch(function (e) { st.textContent = T('ocrFail') + (e.message || e); });
+  };
+  $('btnRAi').onclick = function () { $('fRAi').click(); };
+  $('fRAi').onchange = function () {
+    var files = Array.prototype.slice.call(this.files, 0, 4), st = $('rOcrSt'); this.value = ''; if (!files.length) return;
+    st.textContent = T('aiRun');
+    Promise.all(files.map(function (f) { return shrink(f, 1400); })).then(function (imgs) {
+      var content = imgs.map(function (d) { return {type: 'image', source: {type: 'base64', media_type: 'image/jpeg', data: d.split(',')[1]}}; });
+      content.push({type: 'text', text: 'These are photos of a recipe (cookbook page, handwritten note or screenshot). Extract it. Keep the original language. ingr: one ingredient per item as "Name — amount". steps: numbered steps, one per line. sec: the best section key. note: empty unless there are tips on the page. Use null for time (minutes) or servings if not given.'});
+      return askClaude(content, REC_SCHEMA, 4000);
+    }).then(function (d) {
+      if (d.name && !$('rName').value) $('rName').value = d.name;
+      if (d.sec) $('rSec').value = d.sec; if (d.time) $('rTime').value = d.time; if (d.serv) $('rServ').value = d.serv;
+      if (d.ingr && d.ingr.length) $('rIngr').value = d.ingr.join('\n'); if (d.steps) $('rSteps').value = d.steps; if (d.note && !$('rNote').value) $('rNote').value = d.note;
+      st.textContent = T('aiDone');
+    }).catch(function (e) { st.textContent = T('aiFail') + (e.message || e); });
+  };
+  $('btnRSave').onclick = function () {
+    var nm = $('rName').value.trim(); if (!nm) { toast(T('needName')); return; }
+    editR.name = nm; editR.sec = $('rSec').value; editR.time = num($('rTime').value); editR.serv = num($('rServ').value);
+    editR.ingr = $('rIngr').value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean); editR.steps = $('rSteps').value.trim(); editR.note = $('rNote').value.trim();
+    var i = recipes.map(function (r) { return r.id; }).indexOf(editR.id);
+    if (i >= 0) recipes[i] = editR; else recipes.push(editR);
+    saveRecipes().then(function () { toast(T('saved')); if (stack[stack.length - 1] === 'v-recipe') stack.pop(); curR = editR; renderRecipe(); show('v-recipe', false); });
+  };
+
   // ---------- тексты на экране ----------
-  var TABS = [['v-scan', '📷', 'tabScan'], ['v-hist', '🗂', 'tabHist'], ['v-cal', '🍽', 'tabCal'], ['v-fam', '👨‍👩‍👧', 'tabFam'], ['v-set', '⚙️', 'tabSet']];
+  var TABS = [['v-scan', '📷', 'tabScan'], ['v-hist', '🗂', 'tabHist'], ['v-shop', '🛒', 'tabShop'], ['v-rec', '📖', 'tabRec'], ['v-fam', '👨‍👩‍👧', 'tabFam']];
+  $('btnGear').onclick = function () { show('v-set'); renderSet(); };
   function applyTexts() {
     document.documentElement.lang = S.lang === 'uk' ? 'uk' : 'ru';
     var map = {'t-title': 'title', 't-recent': 'recent', 'btnPhotoCode': 'photoCode', 'l-code': 'codeOpt', 'btnNoCode': 'noBarcode', 'l-kind': 'kind', 'l-ecat': 'catL', 'l-name': 'name', 'l-brand': 'brand', 'l-qty': 'qty', 'l-front': 'front', 'btnFront': 'takePhoto',
@@ -830,22 +1194,25 @@
       't-hist': 'hist', 't-cmp': 'cmpT', 't-cal': 'cal', 't-addmanual': 'addManual', 'l-mname': 'mName', 'l-mgr': 'mGr', 'l-mkcal': 'mKcal', 'btnManual': 'add', 'calHint': 'calHint',
       't-fam': 'fam', 'famHint': 'famHint', 'btnAddPerson': 'addPerson', 'l-pname': 'pName', 'l-pbirth': 'pBirth', 'l-psex': 'pSex', 'l-pw': 'pW', 'l-ph': 'pH', 'l-pact': 'pAct', 'l-pkcal': 'pKcal',
       'l-pcond': 'pCond', 'l-pall': 'pAll', 'pHint': 'pHint', 'btnPSave': 'save', 'btnPDel': 'del', 't-set': 'set', 'l-lang': 'lang', 't-aiset': 'aiSet', 't-aisethint': 'aiSetHint', 'l-key': 'key', 'l-model': 'model',
-      'btnKeySave': 'keySave', 't-backup': 'backup', 't-backuphint': 'backupHint', 'btnExport': 'exp', 'btnImport': 'imp', 'about': 'about'};
+      'btnKeySave': 'keySave', 't-shop': 'shop', 'btnShopClear': 'shopClear', 'btnShopUndo': 'shopUndo', 'btnShopSend': 'shopSend', 'btnShopPaste': 'shopPaste', 't-rec': 'rec', 'segCook': 'segCook', 'segBook': 'segBook', 'cookHint': 'cookHint',
+      'btnCookCat': 'cookFromCat', 'btnCookClear': 'cookClear', 'btnCookGo': 'cookGo', 'btnRecNew': 'recNew', 'l-rname': 'rname', 'l-rsec': 'rsec', 'l-rtime': 'rtime', 'l-rserv': 'rserv', 'l-rphoto': 'rphoto', 'btnRPhoto': 'takePhoto',
+      'l-ringr': 'rIngrL', 'l-rsteps': 'rStepsL', 'l-rnote': 'rnote', 'btnROcr': 'rOcr', 'btnRAi': 'rAi', 'rOcrHint': 'rOcrHint', 'btnRSave': 'save', 't-people': 'people', 't-backup': 'backup', 't-backuphint': 'backupHint', 'btnExport': 'exp', 'btnImport': 'imp', 'about': 'about'};
     Object.keys(map).forEach(function (id) { var el = $(id); if (el) el.textContent = T(map[id]); });
-    $('codeIn').placeholder = T('codePh'); $('histSearch').placeholder = T('search');
+    $('codeIn').placeholder = T('codePh'); $('histSearch').placeholder = T('search'); $('shopIn').placeholder = T('shopIn'); $('cookIn').placeholder = T('cookIn'); $('bookSearch').placeholder = T('bookSearch');
     document.querySelectorAll('[data-back]').forEach(function (b) { b.textContent = T('back'); b.onclick = back; });
     document.title = T('title');
     $('tabs').innerHTML = TABS.map(function (t) { return '<button data-v="' + t[0] + '"' + (cur === t[0] ? ' class="on"' : '') + '><b>' + t[1] + '</b>' + esc(T(t[2])) + '</button>'; }).join('');
-    document.querySelectorAll('#tabs button').forEach(function (b) { b.onclick = function () { stack = []; show(b.dataset.v, false); refreshCurrent(); if (b.dataset.v === 'v-set') renderSet(); }; });
+    document.querySelectorAll('#tabs button').forEach(function (b) { b.onclick = function () { stack = []; show(b.dataset.v, false); refreshCurrent(); }; });
     if (!stream) camIdle();
     if (cur === 'v-product' && curP) renderProduct(curP);
     refreshCurrent();
   }
 
   // ---------- старт ----------
-  Promise.all([kvGet('settings', null), kvGet('profiles', []), kvGet('marks', {}), kvGet('history', []), kvGet('diary', {})]).then(function (r) {
+  Promise.all([kvGet('settings', null), kvGet('profiles', []), kvGet('marks', {}), kvGet('history', []), kvGet('diary', {}), kvGet('shop', null), kvGet('shopDict', {}), kvGet('recipes', []), kvGet('cookHave', [])]).then(function (r) {
     if (r[0]) Object.keys(r[0]).forEach(function (k) { S[k] = r[0][k]; });
-    profiles = r[1]; marks = r[2]; history = r[3]; diary = r[4];
+    profiles = r[1]; marks = r[2]; history = r[3]; diary = r[4]; shopDict = r[6]; recipes = r[7]; cookHave = r[8];
+    shop = r[5] && r[5].lists && r[5].lists.length ? r[5] : {cur: 'l1', lists: [{id: 'l1', name: T('defList'), items: []}], tpls: []};
     applyTexts();
     var m = /[?&#]code=(\d{8,14})/.exec(location.href); if (m) openCode(m[1]);
   }).catch(function (e) { document.body.insertAdjacentHTML('afterbegin', '<div class="warn w">IndexedDB: ' + esc(e && e.message || e) + '</div>'); });
