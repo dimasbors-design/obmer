@@ -360,6 +360,44 @@
     return out;
   }
 
+
+  // ---------- разделы каталога ----------
+  // [ключ, вид товара, значок, ru, uk, начала слов в названии/категориях (ru, uk, en)]
+  var CATS = [
+    ['dairy', 'food', '🥛', 'Молочное', 'Молочне', ['молок', 'молоч', 'кефир', 'кефір', 'йогурт', 'сметан', 'творог', 'сыр', 'сир ', 'сирок', 'ряжанк', 'ряженк', 'вершк', 'сливк', 'масло сливоч', 'масло вершков', 'dairies', 'dairy', 'milk', 'cheese', 'yogurt']],
+    ['meat', 'food', '🥩', 'Мясо и рыба', 'М\'ясо і риба', ['мяс', 'м\'яс', 'колбас', 'ковбас', 'сосиск', 'сардельк', 'ветчин', 'шинк', 'бекон', 'сало', 'фарш', 'куриц', 'курк', 'індич', 'индей', 'свинин', 'яловичин', 'говядин', 'рыб', 'риб', 'лосос', 'оселед', 'сельд', 'тунец', 'тунець', 'кревет', 'яйц', 'яйця', 'meat', 'fish', 'sausage', 'eggs', 'seafood']],
+    ['bread', 'food', '🍞', 'Хлеб и выпечка', 'Хліб і випічка', ['хлеб', 'хліб', 'батон', 'булк', 'багет', 'лаваш', 'хлебц', 'хлібц', 'тост', 'круасан', 'круассан', 'bread', 'bakery', 'pastr']],
+    ['grain', 'food', '🌾', 'Крупы, макароны, мука', 'Крупи, макарони, борошно', ['круп', 'рис', 'гречк', 'гречан', 'пшен', 'булгур', 'кускус', 'овсян', 'вівсян', 'пластівц', 'хлопья', 'мюсли', 'мюслі', 'макарон', 'спагет', 'вермишел', 'вермішел', 'локшин', 'лапш', 'мука', 'борошн', 'cereal', 'pasta', 'flour', 'rice', 'oat', 'breakfast']],
+    ['veg', 'food', '🥦', 'Овощи, фрукты, орехи', 'Овочі, фрукти, горіхи', ['овощ', 'овоч', 'фрукт', 'ягод', 'яблук', 'яблок', 'банан', 'картоф', 'картопл', 'морков', 'морква', 'капуст', 'помидор', 'помідор', 'огур', 'огірк', 'грибы', 'гриби', 'орех', 'горіх', 'сухофрукт', 'изюм', 'родзинк', 'vegetable', 'fruit', 'nuts', 'legume']],
+    ['sweet', 'food', '🍫', 'Сладкое и снеки', 'Солодке і снеки', ['шоколад', 'конфет', 'цукерк', 'печень', 'печив', 'вафл', 'торт', 'пирож', 'тістеч', 'мороже', 'морозив', 'мармелад', 'зефир', 'зефір', 'халв', 'пряник', 'пряник', 'чипс', 'сухарик', 'снек', 'попкорн', 'батончик', 'варенье', 'варення', 'джем', 'мед', 'snack', 'sweet', 'chocolate', 'biscuit', 'candy', 'confection', 'chips']],
+    ['drink', 'food', '🥤', 'Напитки', 'Напої', ['напит', 'напій', 'напої', 'сок', 'сік', 'нектар', 'вода', 'лимонад', 'кола', 'чай', 'кава', 'кофе', 'какао', 'компот', 'квас', 'пиво', 'вино', 'энергет', 'енергет', 'beverage', 'drink', 'juice', 'water', 'tea', 'coffee', 'soda']],
+    ['sauce', 'food', '🧂', 'Соусы, масло, специи', 'Соуси, олія, спеції', ['соус', 'кетчуп', 'майонез', 'горчиц', 'гірчиц', 'олія', 'масло подсол', 'масло олив', 'оливков', 'специ', 'спеці', 'приправ', 'сіль', 'соль', 'цукор', 'сахар', 'уксус', 'оцет', 'дрожж', 'дріжд', 'разрыхл', 'розпуш', 'sauce', 'condiment', 'oil', 'spice', 'salt', 'sugar', 'vinegar']],
+    ['canned', 'food', '🥫', 'Консервы и готовое', 'Консерви і готове', ['консерв', 'тушенк', 'тушонк', 'паштет', 'горош', 'кукуруз', 'фасол', 'икра', 'ікра', 'пельмен', 'вареник', 'заморож', 'полуфабр', 'напівфабр', 'canned', 'frozen', 'meal', 'ready']],
+    ['baby', 'food', '🍼', 'Детское питание', 'Дитяче харчування', ['детск', 'дитяч', 'пюре для', 'смесь', 'суміш', 'baby', 'infant']],
+    ['food_other', 'food', '🍽', 'Другая еда', 'Інша їжа', []],
+    ['beauty', 'beauty', '🧴', 'Косметика и гигиена', 'Косметика і гігієна', ['шампун', 'гель для душ', 'мыло', 'мило', 'крем', 'зубн', 'дезодор', 'лосьон', 'бальзам', 'маска', 'прокладк', 'подгуз', 'підгуз', 'бритв', 'туалетн', 'салфет', 'серветк', 'cosmetic', 'shampoo', 'soap', 'toothpaste', 'hygiene']],
+    ['chem', 'home', '🧽', 'Бытовая химия', 'Побутова хімія', ['порош', 'прання', 'стирк', 'мийн', 'моющ', 'для посуд', 'чистящ', 'чистяч', 'засіб', 'средство', 'отбел', 'відбіл', 'кондиціонер для', 'кондиционер для', 'ополаск', 'капсул', 'таблетки для', 'освежит', 'освіжув', 'дезинф', 'антисепт', 'detergent', 'cleaner', 'cleaning', 'dishwash', 'laundry', 'bleach']],
+    ['things', 'home', '🏠', 'Бытовые вещи', 'Побутові речі', []]
+  ];
+  var CATMAP = {}; CATS.forEach(function (c) { CATMAP[c[0]] = {key: c[0], kind: c[1], icon: c[2], ru: c[3], uk: c[4], keys: c[5]}; });
+  function guessCategory(p) {
+    var kind = p.kind || 'food';
+    if (kind === 'beauty') return 'beauty';
+    var text = ' ' + norm([p.name, p.categories, p.generic].filter(Boolean).join(' ')) + ' ';
+    function hits(c) { return c[5].some(function (k) { var i = text.indexOf(k); return i >= 0 && /[^a-zа-яіїєґ']/.test(text[i - 1] || ' '); }); }
+    if (kind === 'home') return CATS.filter(function (c) { return c[0] === 'chem'; }).some(hits) ? 'chem' : 'things';
+    if (hits(CATS[11])) return 'beauty';
+    if (hits(CATS[12])) return 'chem';
+    // сначала по категориям базы (английские метки), потом по названию
+    var cat = ' ' + norm(p.categories || '') + ' ';
+    for (var i = 0; i < 10; i++) if (cat.length > 2 && CATS[i][5].some(function (k) { return /^[a-z]/.test(k) && cat.indexOf(k) >= 0; })) return CATS[i][0];
+    // по названию: раздел, чьё слово стоит раньше («Чипси картопляні» → снеки, «Шоколад молочний» → сладкое)
+    var best = 'food_other', bi = 1e9;
+    for (var j = 0; j < 10; j++) CATS[j][5].forEach(function (k) { var i = text.indexOf(k); if (i >= 0 && i < bi && /[^a-zа-яіїєґ']/.test(text[i - 1] || ' ')) { bi = i; best = CATS[j][0]; } });
+    return best;
+  }
+  function categoryOf(p) { return p.cat && CATMAP[p.cat] ? p.cat : guessCategory(p); }
+
   // ---------- Open Food / Beauty / Products Facts → наш формат ----------
   function decodeEnt(t) {
     return String(t == null ? '' : t).replace(/&(?:quot|#34);/g, '"').replace(/&(?:apos|#39);/g, '\'').replace(/&laquo;/g, '«').replace(/&raquo;/g, '»')
@@ -386,6 +424,6 @@
 
   var api = {norm: norm, eanValid: eanValid, gs1Country: gs1Country, findE: findE, splitIngredients: splitIngredients, matchIngredient: matchIngredient,
     analyze: analyze, nutrLevels: nutrLevels, nutriScore: nutriScore, novaEstimate: novaEstimate, warningsFor: warningsFor, ageYears: ageYears,
-    ALLERGENS: ALLERGENS, kcalNorm: kcalNorm, portion: portion, parseNutritionText: parseNutritionText, fromOFF: fromOFF, decodeEnt: decodeEnt, fmt: fmt};
+    ALLERGENS: ALLERGENS, kcalNorm: kcalNorm, portion: portion, parseNutritionText: parseNutritionText, fromOFF: fromOFF, decodeEnt: decodeEnt, CATS: CATS, CATMAP: CATMAP, guessCategory: guessCategory, categoryOf: categoryOf, fmt: fmt};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.EDA = api;
 })(this);

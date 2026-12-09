@@ -122,6 +122,7 @@ a{color:var(--acc)}
   <label id="l-code"></label><input id="eCode" inputmode="numeric">
   <label id="l-kind"></label>
   <div class="chips" id="eKind"></div>
+  <label id="l-ecat"></label><select id="eCat"></select>
   <label id="l-name"></label><input id="eName">
   <div class="grid2"><div><label id="l-brand"></label><input id="eBrand"></div><div><label id="l-qty"></label><input id="eQty"></div></div>
   <label id="l-front"></label>
@@ -151,7 +152,8 @@ a{color:var(--acc)}
 <section class="view" id="v-hist">
   <h1 id="t-hist"></h1>
   <div class="chips" id="histFilter"></div>
-  <input id="histSearch" autocomplete="off">
+  <div class="row"><input id="histSearch" autocomplete="off" class="grow"><select id="histSort" style="width:auto;flex:none"></select></div>
+  <div class="chips" id="histSec"></div>
   <div class="row" style="margin-top:8px"><button class="sm" id="btnCmpMode"></button><span class="muted small grow" id="cmpHint"></span></div>
   <ul class="list card" id="histList"></ul>
 </section>
