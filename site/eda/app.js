@@ -25,7 +25,7 @@
       priceHint: 'Откроется поиск в браузере. Цены прямо в приложении появятся во второй версии с домашним сервером.',
       nonFood: 'Это не продукт питания. Разбор 🟢🟡🔴 сделан только для еды, состав показан как есть.',
       lvl0: 'обычный', lvl1: 'стоит знать', lvl2: 'лучше избегать', mayContain: 'Может содержать следы: ',
-      addTitle: 'Новый товар', editTitle2: 'Изменить товар', addHint: 'Сфотографируйте лицевую сторону, состав и таблицу. Текст можно скопировать с фото (на iPhone: нажать на фото и удерживать текст; на Android: Google Lens) и вставить сюда.',
+      addTitle: 'Новый товар', editTitle2: 'Изменить товар', addHint: 'Обязательно только название, остальное по желанию. Сфотографируйте лицевую сторону, состав и таблицу. Текст можно скопировать с фото (на iPhone: нажать на фото и удерживать текст; на Android: Google Lens) и вставить сюда.',
       code: 'Штрихкод', kind: 'Что это', kFood: '🍎 Еда', kBeauty: '🧴 Косметика', kHome: '🧽 Бытовое', name: 'Название', brand: 'Марка', qty: 'Вес / объём', front: 'Фото лицевой стороны', takePhoto: '📸 Сфотографировать',
       ingr: 'Состав (как на упаковке)', ocrIngr: '🔎 Распознать состав с фото', ocrHint: 'Распознавание бесплатное и работает в телефоне; первый раз загрузит около 9 МБ. Проверьте текст после распознавания.',
       nutrL: 'На 100 г (как в таблице)', ocrNutr: '🔎 Распознать таблицу с фото', save: 'Сохранить', saved: 'Сохранено', needName: 'Укажите название',
@@ -47,7 +47,7 @@
       key: 'Ключ Claude API', model: 'Модель', keySave: 'Сохранить ключ', keySaved: 'Ключ сохранён', backup: 'Копия и перенос', backupHint: 'Файл с вашей базой, семьёй, списками и дневником. Откройте его на другом телефоне кнопкой «Загрузить». Ключ ИИ в файл не попадает.',
       exp: '📤 Сохранить копию', imp: '📥 Загрузить копию', impDone: 'Загружено: ', products: 'товаров',
       about: 'Данные о товарах: Open Food Facts, Open Beauty Facts, Open Products Facts (открытые базы, лицензия ODbL). Оценки Nutri-Score и NOVA из базы или посчитаны приложением. Справочник добавок по позициям EFSA и ВОЗ. Приложение — подсказчик, не врач.',
-      kindFood: 'еда', kindBeauty: 'косметика', kindHome: 'бытовое', gPrice: 'Google: поиск по штрихкоду', gShop: 'Google Покупки', ateOk: 'Записано в дневник', unnamed: 'Без названия'
+      kindFood: 'еда', kindBeauty: 'косметика', kindHome: 'бытовое', noBarcode: '✍️ Добавить товар без штрихкода', noCode: 'без штрихкода', unHist: '🗑 Убрать из истории', unHistOk: 'Убрано из истории', codeOpt: 'Штрихкод (если нет — оставьте пустым)', gPrice: 'Google: поиск по штрихкоду', gShop: 'Google Покупки', ateOk: 'Записано в дневник', unnamed: 'Без названия'
     },
     uk: {
       title: 'Я то що я ЇМ', tabScan: 'Скан', tabHist: 'Історія', tabCal: 'Калорії', tabFam: 'Сім\'я', tabSet: 'Налаштування', back: '‹ Назад',
@@ -68,7 +68,7 @@
       priceHint: 'Відкриється пошук у браузері. Ціни прямо в застосунку з\'являться в другій версії з домашнім сервером.',
       nonFood: 'Це не продукт харчування. Розбір 🟢🟡🔴 зроблено лише для їжі, склад показано як є.',
       lvl0: 'звичайний', lvl1: 'варто знати', lvl2: 'краще уникати', mayContain: 'Може містити сліди: ',
-      addTitle: 'Новий товар', editTitle2: 'Змінити товар', addHint: 'Сфотографуйте лицьовий бік, склад і таблицю. Текст можна скопіювати з фото (на iPhone: натиснути на фото й утримувати текст; на Android: Google Lens) і вставити сюди.',
+      addTitle: 'Новий товар', editTitle2: 'Змінити товар', addHint: 'Обов\'язкова лише назва, решта за бажанням. Сфотографуйте лицьовий бік, склад і таблицю. Текст можна скопіювати з фото (на iPhone: натиснути на фото й утримувати текст; на Android: Google Lens) і вставити сюди.',
       code: 'Штрихкод', kind: 'Що це', kFood: '🍎 Їжа', kBeauty: '🧴 Косметика', kHome: '🧽 Побутове', name: 'Назва', brand: 'Марка', qty: 'Вага / об\'єм', front: 'Фото лицьового боку', takePhoto: '📸 Сфотографувати',
       ingr: 'Склад (як на упаковці)', ocrIngr: '🔎 Розпізнати склад з фото', ocrHint: 'Розпізнавання безкоштовне і працює в телефоні; перший раз завантажить близько 9 МБ. Перевірте текст після розпізнавання.',
       nutrL: 'На 100 г (як у таблиці)', ocrNutr: '🔎 Розпізнати таблицю з фото', save: 'Зберегти', saved: 'Збережено', needName: 'Вкажіть назву',
@@ -90,7 +90,7 @@
       key: 'Ключ Claude API', model: 'Модель', keySave: 'Зберегти ключ', keySaved: 'Ключ збережено', backup: 'Копія і перенесення', backupHint: 'Файл з вашою базою, родиною, списками і щоденником. Відкрийте його на іншому телефоні кнопкою «Завантажити». Ключ ШІ у файл не потрапляє.',
       exp: '📤 Зберегти копію', imp: '📥 Завантажити копію', impDone: 'Завантажено: ', products: 'товарів',
       about: 'Дані про товари: Open Food Facts, Open Beauty Facts, Open Products Facts (відкриті бази, ліцензія ODbL). Оцінки Nutri-Score і NOVA з бази або пораховані застосунком. Довідник добавок за позиціями EFSA і ВООЗ. Застосунок — підказувач, не лікар.',
-      kindFood: 'їжа', kindBeauty: 'косметика', kindHome: 'побутове', gPrice: 'Google: пошук за штрихкодом', gShop: 'Google Покупки', ateOk: 'Записано в щоденник', unnamed: 'Без назви'
+      kindFood: 'їжа', kindBeauty: 'косметика', kindHome: 'побутове', noBarcode: '✍️ Додати товар без штрихкоду', noCode: 'без штрихкоду', unHist: '🗑 Прибрати з історії', unHistOk: 'Прибрано з історії', codeOpt: 'Штрихкод (якщо немає — залиште порожнім)', gPrice: 'Google: пошук за штрихкодом', gShop: 'Google Покупки', ateOk: 'Записано в щоденник', unnamed: 'Без назви'
     }
   };
   var S = {lang: 'ru', apiKey: '', model: 'claude-opus-5-5'};
@@ -201,6 +201,7 @@
   };
   $('codeIn').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('btnCode').click(); });
   $('btnPhotoCode').onclick = function () { $('fileCode').click(); };
+  $('btnNoCode').onclick = function () { stopCam(); openEdit({code: '', kind: 'food', own: true}); };
   $('fileCode').onchange = function () {
     var f = this.files[0]; this.value = ''; if (!f) return;
     $('scanStatus').textContent = T('looking');
@@ -264,7 +265,7 @@
   function dotCls(l) { return l === 0 ? 'd0' : l === 1 ? 'd1' : l === 2 ? 'd2' : 'dn'; }
   function renderProduct(p) {
     curP = p;
-    var h = '', c = E.gs1Country(p.code, S.lang);
+    var own = /^own-/.test(p.code), h = '', c = own ? null : E.gs1Country(p.code, S.lang);
     if (p.missing) {
       h += '<h1>' + esc(p.code) + '</h1>';
       if (c) h += '<div class="muted">' + esc(T('codeReg') + c.name) + ' ' + esc(T('codeRegNote')) + '</div>';
@@ -280,7 +281,7 @@
     var img = p.photo || p.image;
     h += img ? '<img src="' + esc(img) + '" style="width:92px;height:92px;object-fit:contain;border-radius:12px;background:#fff;flex:none">' : '<div class="thumb" style="width:92px;height:92px;font-size:40px">' + (food ? '🍎' : kindOf(p) === 'beauty' ? '🧴' : '🧽') + '</div>';
     h += '<div class="grow"><h2 style="margin:0 0 4px">' + esc(p.name || T('unnamed')) + '</h2><div class="muted">' + esc([p.brand, p.quantity].filter(Boolean).join(' · ')) + '</div>';
-    h += '<div class="muted small">' + esc(p.code) + ' · ' + esc(srcName(p)) + '</div></div></div>';
+    h += '<div class="muted small">' + esc(own ? T('noCode') : p.code) + ' · ' + esc(srcName(p)) + '</div></div></div>';
     if (c) h += '<div class="muted small" style="margin-top:6px">' + esc(T('codeReg') + c.name) + ' ' + esc(T('codeRegNote')) + '</div>';
 
     if (food) {
@@ -357,7 +358,8 @@
       });
       h += '</table>';
     }
-    if (p.own || p.edited) h += '<button class="bad wide" style="margin-top:14px" id="pDel">' + esc(T('delOwn')) + '</button>';
+    h += '<button class="wide" style="margin-top:14px" id="pUnHist">' + esc(T('unHist')) + '</button>';
+    if (p.own || p.edited) h += '<button class="bad wide" style="margin-top:8px" id="pDel">' + esc(T('delOwn')) + '</button>';
     $('product').innerHTML = h;
 
     document.querySelectorAll('#product .ing').forEach(function (el) { el.onclick = function () { el.classList.toggle('open'); }; });
@@ -367,7 +369,11 @@
     $('pCmp').onclick = function () { cmpFirst = p.code; show('v-hist'); cmpMode = true; renderHist(); };
     $('pPrice').onclick = function () { priceSheet(p); };
     $('pEdit').onclick = function () { openEdit(JSON.parse(JSON.stringify(p))); };
-    if ($('pDel')) $('pDel').onclick = function () { if (!confirm(T('confirmDel'))) return; pDel(p.code).then(function () { back(); }); };
+    $('pUnHist').onclick = function () {
+      history = history.filter(function (x) { return x.code !== p.code; }); delete marks[p.code];
+      Promise.all([saveHistory(), saveMarks(), (p.own || p.edited) ? null : pDel(p.code)]).then(function () { toast(T('unHistOk')); back(); });
+    };
+    if ($('pDel')) $('pDel').onclick = function () { if (!confirm(T('confirmDel'))) return; history = history.filter(function (x) { return x.code !== p.code; }); saveHistory(); pDel(p.code).then(function () { back(); }); };
   }
   function setMark(code, m) {
     if (marks[code] === m) delete marks[code]; else marks[code] = m;
@@ -536,7 +542,7 @@
     return v ? '<span class="dot ' + (v === 'good' ? 'd0' : v === 'sometimes' ? 'd1' : 'd2') + '"></span>' : '';
   }
   function itemLi(p, code, extra) {
-    return '<li class="link" data-code="' + esc(code) + '">' + thumbHtml(p) + '<div class="grow"><div class="ell">' + esc(p ? (p.name || T('unnamed')) : code) + '</div><div class="muted small ell">' + esc(p ? [p.brand, code].filter(Boolean).join(' · ') : '') + '</div></div>' + verdictDot(p) + (marks[code] === 'good' ? '⭐' : marks[code] === 'bad' ? '🚫' : '') + (extra || '') + '</li>';
+    return '<li class="link" data-code="' + esc(code) + '">' + thumbHtml(p) + '<div class="grow"><div class="ell">' + esc(p ? (p.name || T('unnamed')) : code) + '</div><div class="muted small ell">' + esc(p ? [p.brand, /^own-/.test(code) ? '' : code].filter(Boolean).join(' · ') : '') + '</div></div>' + verdictDot(p) + (marks[code] === 'good' ? '⭐' : marks[code] === 'bad' ? '🚫' : '') + (extra || '') + '</li>';
   }
   function renderRecent() {
     pAll().then(function (all) {
@@ -716,7 +722,7 @@
   var TABS = [['v-scan', '📷', 'tabScan'], ['v-hist', '🕘', 'tabHist'], ['v-cal', '🍽', 'tabCal'], ['v-fam', '👨‍👩‍👧', 'tabFam'], ['v-set', '⚙️', 'tabSet']];
   function applyTexts() {
     document.documentElement.lang = S.lang === 'uk' ? 'uk' : 'ru';
-    var map = {'t-title': 'title', 't-recent': 'recent', 'btnPhotoCode': 'photoCode', 'l-code': 'code', 'l-kind': 'kind', 'l-name': 'name', 'l-brand': 'brand', 'l-qty': 'qty', 'l-front': 'front', 'btnFront': 'takePhoto',
+    var map = {'t-title': 'title', 't-recent': 'recent', 'btnPhotoCode': 'photoCode', 'l-code': 'codeOpt', 'btnNoCode': 'noBarcode', 'l-kind': 'kind', 'l-name': 'name', 'l-brand': 'brand', 'l-qty': 'qty', 'l-front': 'front', 'btnFront': 'takePhoto',
       'l-ingr': 'ingr', 'btnOcrIngr': 'ocrIngr', 'ocrHint': 'ocrHint', 'l-nutr': 'nutrL', 'btnOcrNutr': 'ocrNutr', 't-ai': 'ai', 't-aihint': 'aiHint', 'btnAi': 'aiBtn', 'btnSave': 'save', 'editHint': 'addHint',
       't-hist': 'hist', 't-cmp': 'cmpT', 't-cal': 'cal', 't-addmanual': 'addManual', 'l-mname': 'mName', 'l-mgr': 'mGr', 'l-mkcal': 'mKcal', 'btnManual': 'add', 'calHint': 'calHint',
       't-fam': 'fam', 'famHint': 'famHint', 'btnAddPerson': 'addPerson', 'l-pname': 'pName', 'l-pbirth': 'pBirth', 'l-psex': 'pSex', 'l-pw': 'pW', 'l-ph': 'pH', 'l-pact': 'pAct', 'l-pkcal': 'pKcal',
