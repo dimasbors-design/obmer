@@ -112,10 +112,11 @@
   function tx(store, mode, fn) { return db().then(function (d) { return new Promise(function (ok, no) { var t = d.transaction(store, mode), s = t.objectStore(store), res = fn(s); t.oncomplete = function () { ok(res && typeof res === 'object' && 'readyState' in res ? res.result : res); }; t.onerror = function () { no(t.error); }; }); }); }
   function kvGet(k, def) { return tx('kv', 'readonly', function (s) { return s.get(k); }).then(function (v) { return v === undefined ? def : v; }); }
   function kvSet(k, v) { return tx('kv', 'readwrite', function (s) { s.put(v, k); }); }
-  function pGet(code) { return tx('products', 'readonly', function (s) { return s.get(code); }); }
+  function fixP(p) { if (p) ['name', 'brand', 'quantity', 'ingredients'].forEach(function (k) { if (p[k] && p[k].indexOf('&') >= 0) p[k] = E.decodeEnt(p[k]); }); return p; }
+  function pGet(code) { return tx('products', 'readonly', function (s) { return s.get(code); }).then(fixP); }
   function pPut(p) { return tx('products', 'readwrite', function (s) { s.put(p); }); }
   function pDel(code) { return tx('products', 'readwrite', function (s) { s.delete(code); }); }
-  function pAll() { return tx('products', 'readonly', function (s) { return s.getAll(); }); }
+  function pAll() { return tx('products', 'readonly', function (s) { return s.getAll(); }).then(function (a) { return (a || []).map(fixP); }); }
 
   var profiles = [], marks = {}, history = [], diary = {};
   function saveProfiles() { return kvSet('profiles', profiles); }
@@ -271,8 +272,10 @@
       if (c) h += '<div class="muted">' + esc(T('codeReg') + c.name) + ' ' + esc(T('codeRegNote')) + '</div>';
       h += '<div class="card">' + esc(p.offline ? T('offline') : T('notFound')) + '</div>';
       h += '<button class="main wide" id="pAdd">' + esc(T('addIt')) + '</button>';
+      h += '<button class="wide" style="margin-top:10px" id="pUnHist">' + esc(T('unHist')) + '</button>';
       $('product').innerHTML = h;
       $('pAdd').onclick = function () { openEdit({code: p.code, kind: 'food', own: true}); };
+      $('pUnHist').onclick = function () { history = history.filter(function (x) { return x.code !== p.code; }); saveHistory().then(function () { toast(T('unHistOk')); back(); }); };
       return;
     }
     var food = kindOf(p) === 'food';
