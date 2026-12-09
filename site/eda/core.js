@@ -398,6 +398,32 @@
   }
   function categoryOf(p) { return p.cat && CATMAP[p.cat] ? p.cat : guessCategory(p); }
 
+  // ---------- рецепты: что есть дома ↔ ингредиенты ----------
+  var STOPW = {'для': 1, 'або': 1, 'или': 1, 'без': 1, 'під': 1, 'под': 1, 'та': 1, 'и': 1, 'і': 1, 'з': 1, 'с': 1, 'в': 1, 'у': 1, 'на': 1};
+  function stems(text) {
+    return norm(text).replace(/[^a-zа-яіїєґ' ]+/g, ' ').split(/\s+/).filter(function (w) { return w.length >= 3 && !STOPW[w]; })
+      .map(function (w) { return w.slice(0, Math.max(3, Math.min(4, w.length - 1))); });
+  }
+  var STAPLE = /^(соль|сіль|вода|специ|спеці|зелень|лаврови|лавровий|сахар|цукор|ванил|ваніл|перец черн|перець чорн|корица|кориця|панировоч|паніруваль|разрыхл|розпуш|сода|масло(?! сливоч)|олія|масло для|уксус|оцет)/;
+  function isStaple(line) { return STAPLE.test(norm(line).trim()); }
+  function hasStem(line, st) {
+    var t = ' ' + norm(line) + ' ', i = -1;
+    while ((i = t.indexOf(st, i + 1)) >= 0) if (/[^a-zа-яіїєґ']/.test(t[i - 1])) return true;
+    return false;
+  }
+  // lines: массив строк (или пар [ru, uk]); have: массив названий продуктов
+  function matchRecipe(lines, have) {
+    var hs = have.map(stems).filter(function (x) { return x.length; }), res = {have: [], miss: [], staple: []};
+    lines.forEach(function (l, i) {
+      var txt = Array.isArray(l) ? l.join(' | ') : l;
+      if (hs.some(function (st) { return st.some(function (x) { return hasStem(txt, x); }); })) res.have.push(i);
+      else if (isStaple(Array.isArray(l) ? l[0] : l)) res.staple.push(i);
+      else res.miss.push(i);
+    });
+    return res;
+  }
+  function ingrName(line) { return String(line).split(/\s+[—–-]\s+|:\s/)[0].trim(); }
+
   // ---------- Open Food / Beauty / Products Facts → наш формат ----------
   function decodeEnt(t) {
     return String(t == null ? '' : t).replace(/&(?:quot|#34);/g, '"').replace(/&(?:apos|#39);/g, '\'').replace(/&laquo;/g, '«').replace(/&raquo;/g, '»')
@@ -424,6 +450,6 @@
 
   var api = {norm: norm, eanValid: eanValid, gs1Country: gs1Country, findE: findE, splitIngredients: splitIngredients, matchIngredient: matchIngredient,
     analyze: analyze, nutrLevels: nutrLevels, nutriScore: nutriScore, novaEstimate: novaEstimate, warningsFor: warningsFor, ageYears: ageYears,
-    ALLERGENS: ALLERGENS, kcalNorm: kcalNorm, portion: portion, parseNutritionText: parseNutritionText, fromOFF: fromOFF, decodeEnt: decodeEnt, CATS: CATS, CATMAP: CATMAP, guessCategory: guessCategory, categoryOf: categoryOf, fmt: fmt};
+    ALLERGENS: ALLERGENS, kcalNorm: kcalNorm, portion: portion, parseNutritionText: parseNutritionText, fromOFF: fromOFF, decodeEnt: decodeEnt, CATS: CATS, CATMAP: CATMAP, guessCategory: guessCategory, categoryOf: categoryOf, stems: stems, matchRecipe: matchRecipe, isStaple: isStaple, ingrName: ingrName, fmt: fmt};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.EDA = api;
 })(this);

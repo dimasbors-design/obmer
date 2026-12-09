@@ -86,6 +86,13 @@ label{display:block;font-size:14px;color:var(--muted);margin:12px 0 4px}
 .prog{font-size:14px;color:var(--muted);margin:6px 0}
 .kv{display:flex;justify-content:space-between;gap:8px;padding:4px 0}
 a{color:var(--acc)}
+.gear{position:absolute;top:calc(env(safe-area-inset-top) + 10px);right:12px;background:none;font-size:24px;padding:6px;z-index:4}
+.seg{display:flex;gap:6px;margin:6px 0 10px}.seg button{flex:1}.seg button.on{background:var(--acc);color:#fff}@media (prefers-color-scheme:dark){.seg button.on{color:#10200c}}
+.shop li{gap:8px}.shop .ck{width:26px;height:26px;border-radius:50%;border:2px solid var(--acc);flex:none;display:flex;align-items:center;justify-content:center;font-size:15px;color:#fff}
+.shop li.done .ck{background:var(--acc)}.shop li.done .tx{text-decoration:line-through;color:var(--muted)}
+.shop .grp{font-size:13px;color:var(--muted);font-weight:600;padding:12px 2px 4px}
+.tag{display:inline-block;font-size:12px;border-radius:8px;padding:2px 7px;background:var(--acc2);color:var(--acc);margin-right:4px}
+.miss{color:var(--r)}.have{color:var(--g)}
 </style>
 </head>
 <body>
@@ -165,9 +172,10 @@ a{color:var(--acc)}
   <div id="cmpBox"></div>
 </section>
 
-<!-- ===== КАЛОРИИ ===== -->
-<section class="view" id="v-cal">
-  <h1 id="t-cal"></h1>
+<!-- ===== СЕМЬЯ ===== -->
+<section class="view" id="v-fam">
+  <h1 id="t-fam"></h1>
+  <h2 id="t-cal"></h2>
   <div class="chips" id="calWho"></div>
   <div class="row"><button class="sm" id="calPrev">‹</button><div class="grow" style="text-align:center;font-weight:600" id="calDate"></div><button class="sm" id="calNext">›</button></div>
   <div class="card" id="calSum"></div>
@@ -179,11 +187,7 @@ a{color:var(--acc)}
     <button class="main wide" style="margin-top:10px" id="btnManual"></button>
   </div>
   <div class="hint" id="calHint"></div>
-</section>
-
-<!-- ===== СЕМЬЯ ===== -->
-<section class="view" id="v-fam">
-  <h1 id="t-fam"></h1>
+  <h2 id="t-people"></h2>
   <div class="hint" id="famHint"></div>
   <ul class="list card" id="famList"></ul>
   <button class="main wide" id="btnAddPerson"></button>
@@ -203,8 +207,64 @@ a{color:var(--acc)}
   <div class="row" style="margin-top:14px"><button class="main grow" id="btnPSave"></button><button class="bad" id="btnPDel"></button></div>
 </section>
 
+<!-- ===== ПОКУПКИ ===== -->
+<section class="view" id="v-shop">
+  <h1 id="t-shop"></h1>
+  <div class="row"><select id="shopSel" class="grow"></select><button class="sm" id="btnShopMenu">⋯</button></div>
+  <div class="row" style="margin-top:8px"><input id="shopIn" class="grow" list="shopDl" autocomplete="off" enterkeyhint="done"><button class="main" id="btnShopAdd">+</button></div>
+  <datalist id="shopDl"></datalist>
+  <ul class="list card shop" id="shopList"></ul>
+  <div class="row wrap"><button class="sm" id="btnShopClear"></button><button class="sm" id="btnShopUndo" hidden></button><button class="sm" id="btnShopSend"></button><button class="sm" id="btnShopPaste"></button></div>
+</section>
+
+<!-- ===== РЕЦЕПТЫ ===== -->
+<section class="view" id="v-rec">
+  <h1 id="t-rec"></h1>
+  <div class="seg"><button class="sm on" id="segCook"></button><button class="sm" id="segBook"></button></div>
+  <div id="recCook">
+    <div class="hint" id="cookHint"></div>
+    <div class="row"><input id="cookIn" class="grow" autocomplete="off" enterkeyhint="done"><button class="main" id="btnCookAdd">+</button></div>
+    <div class="chips" id="cookChips"></div>
+    <div class="row wrap"><button class="sm" id="btnCookCat"></button><button class="sm" id="btnCookClear"></button></div>
+    <button class="main wide" style="margin-top:10px" id="btnCookGo"></button>
+    <div id="cookRes"></div>
+  </div>
+  <div id="recBook" hidden>
+    <div class="row"><input id="bookSearch" class="grow" autocomplete="off"><select id="bookSort" style="width:auto;flex:none"></select></div>
+    <div class="chips" id="bookSec"></div>
+    <ul class="list card" id="bookList"></ul>
+    <button class="main wide" id="btnRecNew"></button>
+  </div>
+</section>
+
+<section class="view" id="v-recipe">
+  <button class="back" data-back></button>
+  <div id="recipeBox"></div>
+</section>
+
+<section class="view" id="v-redit">
+  <button class="back" data-back></button>
+  <h1 id="reditTitle"></h1>
+  <label id="l-rname"></label><input id="rName">
+  <div class="grid2"><div><label id="l-rsec"></label><select id="rSec"></select></div><div><label id="l-rtime"></label><input id="rTime" inputmode="numeric"></div></div>
+  <label id="l-rserv"></label><input id="rServ" inputmode="numeric">
+  <label id="l-rphoto"></label>
+  <img class="photo" id="rPhotoImg" hidden>
+  <div class="row wrap"><button class="sm" id="btnRPhoto"></button><input type="file" id="fRPhoto" accept="image/*" hidden></div>
+  <label id="l-ringr"></label><textarea id="rIngr"></textarea>
+  <label id="l-rsteps"></label><textarea id="rSteps" style="min-height:160px"></textarea>
+  <label id="l-rnote"></label><textarea id="rNote" style="min-height:60px"></textarea>
+  <div class="card">
+    <div class="row wrap"><button class="sm" id="btnROcr"></button><input type="file" id="fROcr" accept="image/*" hidden><button class="sm" id="btnRAi" hidden></button><input type="file" id="fRAi" accept="image/*" multiple hidden></div>
+    <div class="hint" id="rOcrHint"></div>
+    <div class="prog" id="rOcrSt"></div>
+  </div>
+  <div class="row" style="margin-top:14px"><button class="main grow" id="btnRSave"></button></div>
+</section>
+
 <!-- ===== НАСТРОЙКИ ===== -->
 <section class="view" id="v-set">
+  <button class="back" data-back></button>
   <h1 id="t-set"></h1>
   <label id="l-lang"></label><div class="chips" id="langChips"></div>
   <div class="card">
@@ -222,6 +282,7 @@ a{color:var(--acc)}
   <div class="card small muted" id="about"></div>
 </section>
 
+<button class="gear" id="btnGear">⚙️</button>
 <nav class="tabs" id="tabs"></nav>
 
 <div class="sheet" id="sheet"><div class="box" id="sheetBox"></div></div>
