@@ -8,7 +8,7 @@
   var TX = {
     ru: {
       title: 'Я то что я ЕМ', tabScan: 'Скан', tabHist: 'История', tabCal: 'Калории', tabFam: 'Семья', tabSet: 'Настройки', back: '‹ Назад',
-      camStart: 'Включить камеру', camHint: 'Наведите на штрихкод товара', camAsk: 'Разрешите доступ к камере, когда телефон спросит.',
+      camStart: 'Включить камеру', camStop: '⏹ Стоп', camAuto: 'Камера выключилась сама через минуту, чтобы не садить батарею. Нажмите, чтобы включить снова.', camHint: 'Наведите на штрихкод товара', camAsk: 'Разрешите доступ к камере, когда телефон спросит.',
       camNo: 'Камера недоступна. Введите цифры штрихкода или сфотографируйте его.', codePh: 'Цифры штрихкода', photoCode: '📸 Сфотографировать штрихкод',
       recent: 'Недавние', noRecent: 'Здесь появятся отсканированные товары.', looking: 'Ищу товар…', notFoundPhoto: 'На фото не нашёл штрихкод. Снимите ближе и ровнее.',
       badCode: 'Похоже, цифры введены с ошибкой (не сходится контрольная цифра). Проверьте.', offline: 'Нет интернета: искать можно только в своей базе.',
@@ -51,7 +51,7 @@
     },
     uk: {
       title: 'Я то що я ЇМ', tabScan: 'Скан', tabHist: 'Історія', tabCal: 'Калорії', tabFam: 'Сім\'я', tabSet: 'Налаштування', back: '‹ Назад',
-      camStart: 'Увімкнути камеру', camHint: 'Наведіть на штрихкод товару', camAsk: 'Дозвольте доступ до камери, коли телефон запитає.',
+      camStart: 'Увімкнути камеру', camStop: '⏹ Стоп', camAuto: 'Камера вимкнулася сама через хвилину, щоб не садити батарею. Натисніть, щоб увімкнути знову.', camHint: 'Наведіть на штрихкод товару', camAsk: 'Дозвольте доступ до камери, коли телефон запитає.',
       camNo: 'Камера недоступна. Введіть цифри штрихкоду або сфотографуйте його.', codePh: 'Цифри штрихкоду', photoCode: '📸 Сфотографувати штрихкод',
       recent: 'Нещодавні', noRecent: 'Тут з\'являться відскановані товари.', looking: 'Шукаю товар…', notFoundPhoto: 'На фото не знайшов штрихкод. Зніміть ближче і рівніше.',
       badCode: 'Схоже, цифри введені з помилкою (не сходиться контрольна цифра). Перевірте.', offline: 'Немає інтернету: шукати можна лише у своїй базі.',
@@ -142,7 +142,7 @@
   $('sheet').addEventListener('click', function (e) { if (e.target.id === 'sheet') closeSheet(); });
 
   // ---------- камера и штрихкод ----------
-  var stream = null, timer = null, lastCode = '', lastCnt = 0, zx = null, native = null;
+  var stream = null, timer = null, autoOff = null, lastCode = '', lastCnt = 0, zx = null, native = null;
   function loadScript(src) { return new Promise(function (ok, no) { var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = function () { no(new Error('load ' + src)); }; document.head.appendChild(s); }); }
   function getDecoder() {
     if (native || zx) return Promise.resolve();
@@ -166,7 +166,9 @@
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { $('camHint').textContent = T('camNo'); return; }
     Promise.all([navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: 'environment'}, width: {ideal: 1280}, height: {ideal: 720}}, audio: false}), getDecoder()]).then(function (r) {
       stream = r[0];
-      $('cam').innerHTML = '<video playsinline muted autoplay></video><div class="frame"></div><div class="line"></div><div class="msg">' + esc(T('camHint')) + '</div>';
+      $('cam').innerHTML = '<video playsinline muted autoplay></video><div class="frame"></div><div class="line"></div><div class="msg">' + esc(T('camHint')) + '</div><button class="camstop" id="btnCamStop">' + esc(T('camStop')) + '</button>';
+      $('btnCamStop').onclick = stopCam;
+      autoOff = setTimeout(function () { stopCam(); $('camHint').textContent = T('camAuto'); }, 60000);
       var v = $('cam').querySelector('video'); v.srcObject = stream; v.play().catch(function () {});
       var c = document.createElement('canvas'), ctx = c.getContext('2d', {willReadFrequently: true}), busy = false;
       lastCode = ''; lastCnt = 0;
@@ -188,6 +190,7 @@
   }
   function stopCam() {
     if (timer) { clearInterval(timer); timer = null; }
+    if (autoOff) { clearTimeout(autoOff); autoOff = null; }
     if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; camIdle(); }
   }
   function camIdle() {
