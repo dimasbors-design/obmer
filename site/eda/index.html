@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Я то что я ЕМ</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Я ЕМ">
+<meta name="theme-color" content="#3d6b35">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+:root{--bg:#f4f2ec;--card:#fff;--ink:#1e231d;--muted:#6c7369;--line:#e1ddd2;--acc:#3d6b35;--acc2:#e6efe2;--g:#2e8b3e;--gbg:#e3f3e4;--y:#a8700a;--ybg:#fbf0d6;--r:#c0392b;--rbg:#fbe5e1;--gr:#8a8f87;}
+@media (prefers-color-scheme:dark){:root{--bg:#131611;--card:#1d211b;--ink:#eef1ec;--muted:#9ba395;--line:#2f352c;--acc:#8fc77f;--acc2:#24321f;--g:#6fd07c;--gbg:#1d3320;--y:#f0c05a;--ybg:#3a2f15;--r:#ff8a7a;--rbg:#3d201b;--gr:#8a8f87;}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 -apple-system,"SF Pro Text","Helvetica Neue",Arial,sans-serif;-webkit-text-size-adjust:100%}
+body{padding:calc(env(safe-area-inset-top) + 8px) 14px calc(env(safe-area-inset-bottom) + 84px)}
+h1{font-size:27px;margin:6px 0 10px}h2{font-size:20px;margin:18px 0 8px}h3{font-size:17px;margin:14px 0 6px}
+.muted{color:var(--muted);font-size:15px}.small{font-size:14px}
+.view{display:none}.view.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:10px 0}
+.row{display:flex;gap:8px;align-items:center}.row>.grow{flex:1;min-width:0}.wrap{flex-wrap:wrap}
+input,textarea,select{width:100%;font:inherit;font-size:17px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:11px}
+textarea{min-height:110px;resize:vertical}
+input:focus,textarea:focus,select:focus{outline:2px solid var(--acc);border-color:transparent}
+button{font:inherit;font-size:16px;border:0;border-radius:12px;padding:11px 15px;background:var(--acc2);color:var(--acc);font-weight:600;cursor:pointer}
+button.main{background:var(--acc);color:#fff}@media (prefers-color-scheme:dark){button.main{color:#10200c}}
+button.sm{padding:7px 11px;font-size:14px}button.bad{background:var(--rbg);color:var(--r)}button.wide{width:100%}
+button:disabled{opacity:.5}
+label{display:block;font-size:14px;color:var(--muted);margin:12px 0 4px}
+.chips{display:flex;flex-wrap:wrap;gap:7px;margin:8px 0}
+.chip{padding:8px 13px;border-radius:20px;background:var(--card);border:1px solid var(--line);color:var(--ink);font-weight:500;font-size:15px}
+.chip.sel{background:var(--acc);border-color:var(--acc);color:#fff}@media (prefers-color-scheme:dark){.chip.sel{color:#10200c}}
+.tabs{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+.tabs button{flex:1;background:none;border-radius:0;color:var(--muted);font-size:11px;font-weight:600;padding:7px 1px 9px}
+.tabs button b{display:block;font-size:22px;line-height:1.2}.tabs button.on{color:var(--acc)}
+.back{background:none;padding:6px 0;color:var(--acc)}
+.cam{position:relative;background:#000;border-radius:16px;overflow:hidden;aspect-ratio:4/3;margin:8px 0}
+.cam video{width:100%;height:100%;object-fit:cover;display:block}
+.cam .frame{position:absolute;left:10%;right:10%;top:30%;bottom:30%;border:3px solid rgba(255,255,255,.85);border-radius:12px;box-shadow:0 0 0 999px rgba(0,0,0,.35)}
+.cam .line{position:absolute;left:12%;right:12%;top:50%;height:2px;background:#ff5a4a;animation:scan 1.6s ease-in-out infinite}
+@keyframes scan{50%{transform:translateY(-30px)}}
+.cam .msg{position:absolute;left:0;right:0;bottom:10px;text-align:center;color:#fff;font-size:15px;text-shadow:0 1px 3px #000}
+.camoff{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;height:100%;color:#ddd;text-align:center;padding:20px}
+.list{list-style:none;margin:0;padding:0}
+.list li{padding:10px 2px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px}
+.list li:last-child{border-bottom:0}.list li .grow{flex:1;min-width:0}.list li.link{cursor:pointer}
+.thumb{width:48px;height:48px;border-radius:9px;object-fit:cover;background:var(--acc2);flex:none;display:flex;align-items:center;justify-content:center;font-size:24px}
+.ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot{width:12px;height:12px;border-radius:50%;flex:none;display:inline-block}
+.d0{background:var(--g)}.d1{background:var(--y)}.d2{background:var(--r)}.dn{background:var(--gr);opacity:.5}
+.verdict{border-radius:16px;padding:14px;margin:10px 0;font-weight:700;font-size:20px}
+.v-good{background:var(--gbg);color:var(--g)}.v-sometimes{background:var(--ybg);color:var(--y)}.v-avoid{background:var(--rbg);color:var(--r)}.v-none{background:var(--acc2);color:var(--muted)}
+.verdict .why{font-weight:400;font-size:14px;color:var(--ink);margin-top:6px}
+.warn{border-radius:12px;padding:9px 12px;margin:6px 0;font-size:15px}
+.warn.w{background:var(--rbg);color:var(--r)}.warn.n{background:var(--ybg);color:var(--y)}.warn b{color:var(--ink)}
+.badges{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.badge{border-radius:10px;padding:6px 10px;font-weight:700;font-size:15px;color:#fff}
+.ns-A{background:#038141}.ns-B{background:#85bb2f}.ns-C{background:#e5a50a}.ns-D{background:#ee8100}.ns-E{background:#e63e11}
+.nv-1{background:#2e8b3e}.nv-2{background:#85bb2f}.nv-3{background:#ee8100}.nv-4{background:#e63e11}
+.lv{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0}
+.lv div{border-radius:10px;padding:7px 4px;text-align:center;font-size:12px}.lv b{display:block;font-size:16px}
+.l0{background:var(--gbg);color:var(--g)}.l1{background:var(--ybg);color:var(--y)}.l2{background:var(--rbg);color:var(--r)}
+.ing{padding:9px 2px;border-bottom:1px solid var(--line);cursor:pointer}.ing:last-child{border-bottom:0}
+.ing .t{display:flex;gap:9px;align-items:center}.ing .nm{flex:1}.ing .raw{font-size:13px;color:var(--muted)}
+.ing .nt{display:none;font-size:14px;color:var(--muted);margin:6px 0 0 21px}.ing.open .nt{display:block}
+.ing.sub{padding-left:18px}
+.nut{width:100%;border-collapse:collapse;font-size:15px}.nut td{padding:5px 2px;border-bottom:1px solid var(--line)}.nut td:last-child{text-align:right}
+.big{font-size:30px;font-weight:700}
+.bar{height:12px;border-radius:6px;background:var(--acc2);overflow:hidden;margin:6px 0}.bar i{display:block;height:100%;background:var(--acc)}
+.bar.over i{background:var(--r)}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;z-index:10}
+.sheet.on{display:flex}
+.sheet .box{background:var(--bg);width:100%;max-height:90vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 16px calc(env(safe-area-inset-bottom) + 16px)}
+.toast{position:fixed;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom) + 78px);background:var(--ink);color:var(--bg);padding:12px 14px;border-radius:12px;display:none;z-index:20}
+.toast.on{display:block}
+.photo{width:100%;max-height:240px;object-fit:contain;border-radius:12px;background:var(--card);display:block;margin:8px 0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cmp{width:100%;border-collapse:collapse;font-size:14px}.cmp td,.cmp th{padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:top;text-align:left}
+.cmp th{font-size:13px;color:var(--muted);font-weight:600}
+.better{color:var(--g);font-weight:700}
+.hint{font-size:14px;color:var(--muted);margin:6px 0}
+.prog{font-size:14px;color:var(--muted);margin:6px 0}
+.kv{display:flex;justify-content:space-between;gap:8px;padding:4px 0}
+a{color:var(--acc)}
+</style>
+</head>
+<body>
+
+<!-- ===== СКАН ===== -->
+<section class="view on" id="v-scan">
+  <h1 id="t-title">Я то что я ЕМ</h1>
+  <div class="cam" id="cam"><div class="camoff" id="camOff"><div style="font-size:44px">📷</div><button class="main" id="btnCam"></button><div class="small" id="camHint"></div></div></div>
+  <div class="row">
+    <input class="grow" id="codeIn" inputmode="numeric" autocomplete="off">
+    <button class="main" id="btnCode">→</button>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button class="grow" id="btnPhotoCode"></button>
+    <input type="file" id="fileCode" accept="image/*" capture="environment" hidden>
+  </div>
+  <div class="prog" id="scanStatus"></div>
+  <h2 id="t-recent"></h2>
+  <ul class="list card" id="recent"></ul>
+</section>
+
+<!-- ===== ТОВАР ===== -->
+<section class="view" id="v-product">
+  <button class="back" data-back></button>
+  <div id="product"></div>
+</section>
+
+<!-- ===== ДОБАВИТЬ / ИЗМЕНИТЬ ===== -->
+<section class="view" id="v-edit">
+  <button class="back" data-back></button>
+  <h1 id="editTitle"></h1>
+  <div class="hint" id="editHint"></div>
+  <label id="l-code"></label><input id="eCode" inputmode="numeric">
+  <label id="l-kind"></label>
+  <div class="chips" id="eKind"></div>
+  <label id="l-name"></label><input id="eName">
+  <div class="grid2"><div><label id="l-brand"></label><input id="eBrand"></div><div><label id="l-qty"></label><input id="eQty"></div></div>
+  <label id="l-front"></label>
+  <img class="photo" id="eFrontImg" hidden>
+  <div class="row wrap"><button class="sm" id="btnFront"></button><input type="file" id="fFront" accept="image/*" capture="environment" hidden></div>
+  <label id="l-ingr"></label>
+  <textarea id="eIngr"></textarea>
+  <div class="row wrap" style="margin-top:6px"><button class="sm" id="btnOcrIngr"></button><input type="file" id="fIngr" accept="image/*" hidden></div>
+  <div class="hint" id="ocrHint"></div>
+  <div class="prog" id="ocrIngrSt"></div>
+  <div id="nutrBlock">
+    <label id="l-nutr"></label>
+    <div class="row wrap"><button class="sm" id="btnOcrNutr"></button><input type="file" id="fNutr" accept="image/*" hidden></div>
+    <div class="prog" id="ocrNutrSt"></div>
+    <div class="grid2" id="eNutr"></div>
+  </div>
+  <div id="aiBlock" class="card" hidden>
+    <b>🤖 <span id="t-ai"></span></b>
+    <div class="hint" id="t-aihint"></div>
+    <button class="sm" id="btnAi"></button><input type="file" id="fAi" accept="image/*" multiple hidden>
+    <div class="prog" id="aiSt"></div>
+  </div>
+  <div class="row" style="margin-top:16px"><button class="main grow" id="btnSave"></button></div>
+</section>
+
+<!-- ===== ИСТОРИЯ И СПИСКИ ===== -->
+<section class="view" id="v-hist">
+  <h1 id="t-hist"></h1>
+  <div class="chips" id="histFilter"></div>
+  <input id="histSearch" autocomplete="off">
+  <div class="row" style="margin-top:8px"><button class="sm" id="btnCmpMode"></button><span class="muted small grow" id="cmpHint"></span></div>
+  <ul class="list card" id="histList"></ul>
+</section>
+
+<!-- ===== СРАВНЕНИЕ ===== -->
+<section class="view" id="v-cmp">
+  <button class="back" data-back></button>
+  <h1 id="t-cmp"></h1>
+  <div id="cmpBox"></div>
+</section>
+
+<!-- ===== КАЛОРИИ ===== -->
+<section class="view" id="v-cal">
+  <h1 id="t-cal"></h1>
+  <div class="chips" id="calWho"></div>
+  <div class="row"><button class="sm" id="calPrev">‹</button><div class="grow" style="text-align:center;font-weight:600" id="calDate"></div><button class="sm" id="calNext">›</button></div>
+  <div class="card" id="calSum"></div>
+  <ul class="list card" id="calList"></ul>
+  <h3 id="t-addmanual"></h3>
+  <div class="card">
+    <label id="l-mname"></label><input id="mName">
+    <div class="grid2"><div><label id="l-mgr"></label><input id="mGr" inputmode="decimal"></div><div><label id="l-mkcal"></label><input id="mKcal" inputmode="decimal"></div></div>
+    <button class="main wide" style="margin-top:10px" id="btnManual"></button>
+  </div>
+  <div class="hint" id="calHint"></div>
+</section>
+
+<!-- ===== СЕМЬЯ ===== -->
+<section class="view" id="v-fam">
+  <h1 id="t-fam"></h1>
+  <div class="hint" id="famHint"></div>
+  <ul class="list card" id="famList"></ul>
+  <button class="main wide" id="btnAddPerson"></button>
+</section>
+
+<section class="view" id="v-person">
+  <button class="back" data-back></button>
+  <h1 id="personTitle"></h1>
+  <label id="l-pname"></label><input id="pName">
+  <div class="grid2"><div><label id="l-pbirth"></label><input id="pBirth" type="month"></div><div><label id="l-psex"></label><select id="pSex"></select></div></div>
+  <div class="grid2"><div><label id="l-pw"></label><input id="pW" inputmode="decimal"></div><div><label id="l-ph"></label><input id="pH" inputmode="decimal"></div></div>
+  <label id="l-pact"></label><select id="pAct"></select>
+  <label id="l-pkcal"></label><input id="pKcal" inputmode="numeric">
+  <label id="l-pcond"></label><div class="chips" id="pCond"></div>
+  <label id="l-pall"></label><div class="chips" id="pAll"></div>
+  <div class="hint" id="pHint"></div>
+  <div class="row" style="margin-top:14px"><button class="main grow" id="btnPSave"></button><button class="bad" id="btnPDel"></button></div>
+</section>
+
+<!-- ===== НАСТРОЙКИ ===== -->
+<section class="view" id="v-set">
+  <h1 id="t-set"></h1>
+  <label id="l-lang"></label><div class="chips" id="langChips"></div>
+  <div class="card">
+    <b>🤖 <span id="t-aiset"></span></b>
+    <div class="hint" id="t-aisethint"></div>
+    <label id="l-key"></label><input id="sKey" type="password" autocomplete="off" placeholder="sk-ant-...">
+    <label id="l-model"></label><select id="sModel"><option value="claude-opus-5-5">Claude Opus 5.5</option><option value="claude-haiku-5-5">Claude Haiku 5.5</option></select>
+    <button class="sm" style="margin-top:8px" id="btnKeySave"></button>
+  </div>
+  <div class="card">
+    <b>💾 <span id="t-backup"></span></b>
+    <div class="hint" id="t-backuphint"></div>
+    <div class="row wrap" style="margin-top:8px"><button class="sm" id="btnExport"></button><button class="sm" id="btnImport"></button><input type="file" id="fImport" accept=".json,application/json" hidden></div>
+  </div>
+  <div class="card small muted" id="about"></div>
+</section>
+
+<nav class="tabs" id="tabs"></nav>
+
+<div class="sheet" id="sheet"><div class="box" id="sheetBox"></div></div>
+<div class="toast" id="toast"></div>
+
+<script src="additives.js"></script>
+<script src="ingredients.js"></script>
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
