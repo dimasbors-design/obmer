@@ -361,6 +361,10 @@
   }
 
   // ---------- Open Food / Beauty / Products Facts → наш формат ----------
+  function decodeEnt(t) {
+    return String(t == null ? '' : t).replace(/&(?:quot|#34);/g, '"').replace(/&(?:apos|#39);/g, '\'').replace(/&laquo;/g, '«').replace(/&raquo;/g, '»')
+      .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&#(\d+);/g, function (m, n) { return String.fromCharCode(+n); }).replace(/&amp;/g, '&');
+  }
   function fromOFF(prod, kind, lang) {
     var nm = prod.nutriments || {};
     function num(x) { return x == null || x === '' ? null : +x; }
@@ -369,8 +373,8 @@
     var name = prod['product_name_' + (lang === 'uk' ? 'uk' : 'ru')] || prod.product_name_uk || prod.product_name_ru || prod.product_name || prod.generic_name || '';
     var ingr = prod['ingredients_text_' + (lang === 'uk' ? 'uk' : 'ru')] || prod.ingredients_text_uk || prod.ingredients_text_ru || prod.ingredients_text || prod.ingredients_text_en || '';
     return {
-      code: prod.code, kind: kind, src: kind === 'food' ? 'off' : kind === 'beauty' ? 'obf' : 'opf', name: name, brand: prod.brands || '', quantity: prod.quantity || '',
-      image: prod.image_front_small_url || prod.image_front_url || prod.image_url || '', ingredients: ingr,
+      code: prod.code, kind: kind, src: kind === 'food' ? 'off' : kind === 'beauty' ? 'obf' : 'opf', name: decodeEnt(name), brand: decodeEnt(prod.brands), quantity: decodeEnt(prod.quantity),
+      image: prod.image_front_small_url || prod.image_front_url || prod.image_url || '', ingredients: decodeEnt(ingr),
       nutr: {kcal: kcal, fat: num(nm.fat_100g), sat: num(nm['saturated-fat_100g']), carbs: num(nm.carbohydrates_100g), sugars: num(nm.sugars_100g),
         fiber: num(nm.fiber_100g), protein: num(nm.proteins_100g), salt: num(nm.salt_100g)},
       nutriscore: /^[a-e]$/i.test(prod.nutriscore_grade || '') ? prod.nutriscore_grade.toUpperCase() : null,
@@ -382,6 +386,6 @@
 
   var api = {norm: norm, eanValid: eanValid, gs1Country: gs1Country, findE: findE, splitIngredients: splitIngredients, matchIngredient: matchIngredient,
     analyze: analyze, nutrLevels: nutrLevels, nutriScore: nutriScore, novaEstimate: novaEstimate, warningsFor: warningsFor, ageYears: ageYears,
-    ALLERGENS: ALLERGENS, kcalNorm: kcalNorm, portion: portion, parseNutritionText: parseNutritionText, fromOFF: fromOFF, fmt: fmt};
+    ALLERGENS: ALLERGENS, kcalNorm: kcalNorm, portion: portion, parseNutritionText: parseNutritionText, fromOFF: fromOFF, decodeEnt: decodeEnt, fmt: fmt};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.EDA = api;
 })(this);
