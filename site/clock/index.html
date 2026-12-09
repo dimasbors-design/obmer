@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" manifest="offline.appcache">
 <head>
 <meta charset="utf-8">
 <title>Часы</title>
@@ -276,9 +276,14 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
     var x=new XMLHttpRequest();
     x.open('GET','/obmer/clock/family.enc?t='+new Date().getTime(),true);
     x.onreadystatechange=function(){
-      if(x.readyState!==4||x.status!==200) return;
+      if(x.readyState!==4) return;
+      // без интернета берём последнюю сохранённую (зашифрованную) копию
+      var t=null;
+      if(x.status===200){ t=x.responseText; try{ localStorage.setItem('clockFam',t); }catch(e){} }
+      else { try{ t=localStorage.getItem('clockFam'); }catch(e){} }
+      if(!t) return;
       try{
-        var j=JSON.parse(x.responseText), c=atob(j.c), ks='', i=0, p='';
+        var j=JSON.parse(t), c=atob(j.c), ks='', i=0, p='';
         while(ks.length<c.length){ ks+=sha256(k+'|'+j.n+'|'+i); i++; }
         for(i=0;i<c.length;i++) p+=String.fromCharCode(c.charCodeAt(i)^ks.charCodeAt(i));
         if(hex(sha256(k+'|mac|'+j.n+'|'+p)).substr(0,16)!==j.m) return; // неверный ключ
@@ -616,12 +621,26 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
     x.open('GET','/obmer/clock/power.json?t='+new Date().getTime(),true);
     x.onreadystatechange=function(){
       if(x.readyState!==4) return;
-      if(x.status===200){ try{ PW=JSON.parse(x.responseText); }catch(e){} }
+      if(x.status===200){ try{ PW=JSON.parse(x.responseText); localStorage.setItem('clockPower',x.responseText); }catch(e){} }
+      else if(!PW){ try{ PW=JSON.parse(localStorage.getItem('clockPower')); }catch(e){} } // без интернета: последний график
       drawPower();
     };
     x.send();
   }
   loadPower(); setInterval(loadPower, 10*60*1000); setInterval(drawPower, 60*1000);
+
+  // ===== Офлайн (offline.appcache): страница хранится на iPad и открывается без интернета.
+  // Когда на сайте новая версия, iPad скачивает её сам и перезагружается, если ничего не идёт.
+  try{
+    var ac=window.applicationCache;
+    if(ac){
+      ac.addEventListener('updateready', function(){
+        try{ ac.swapCache(); }catch(e){}
+        if(!timers.length && !reading && radioOn<0) location.reload();
+      }, false);
+      setInterval(function(){ try{ ac.update(); }catch(e){} }, 60*60*1000);
+    }
+  }catch(e){}
 
   // ===== Второй экран: смахнуть часы в сторону =====
   var pg2=$('pg2'), tx=0, ty=0, pgT=null;

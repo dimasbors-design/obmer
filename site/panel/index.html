@@ -235,6 +235,8 @@ html,body{margin:0;padding:0;height:100%;background:#000;color:#f2f2f2;overflow:
     $('rov').className=''; if(r!=='close') playRadio(+r);
   }, false);
 
+  // офлайн: страница и последний график света сохраняются на телефоне (sw.js)
+  if('serviceWorker' in navigator){ try{ navigator.serviceWorker.register('sw.js'); }catch(e){} }
   tick(); drawRadio('');
   loadPower(); setInterval(loadPower, 10*60*1000); setInterval(drawPower, 60*1000);
 })();
