@@ -43,4 +43,7 @@ var p3 = {ingredients: 'Ingredients: sugar, palm oil, hazelnuts 13%, skimmed mil
 var a3 = E.analyze(p3, 'ru');
 console.log(a3.items.map(function (r) { return r.raw + ' => ' + r.name + ' [' + r.lvl + ']'; }).join('\n'));
 t('en hazel', !!a3.flags.nut);
+var CG = [['Сметана 15%', 'food', 'dairy'], ['Пластівці вівсяні', 'food', 'grain'], ['Засіб для миття посуду', 'home', 'chem'], ['Лампочка LED', 'home', 'things'], ['Чипси картопляні', 'food', 'sweet'], ['Хліб житній', 'food', 'bread'], ['Шампунь', 'beauty', 'beauty'], ['Щось', 'food', 'food_other'], ['Шоколад молочний', 'food', 'sweet']];
+CG.forEach(function (x) { t('cat ' + x[0], E.guessCategory({name: x[0], kind: x[1]}) === x[2]); });
+t('cat override', E.categoryOf({name: 'Сметана', cat: 'baby'}) === 'baby');
 console.log('\nПройдено', ok, 'провалено', bad); if (bad) process.exit(1);

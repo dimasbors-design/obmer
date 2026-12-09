@@ -43,6 +43,7 @@ label{display:block;font-size:14px;color:var(--muted);margin:12px 0 4px}
 .cam .line{position:absolute;left:12%;right:12%;top:50%;height:2px;background:#ff5a4a;animation:scan 1.6s ease-in-out infinite}
 @keyframes scan{50%{transform:translateY(-30px)}}
 .cam .msg{position:absolute;left:0;right:0;bottom:10px;text-align:center;color:#fff;font-size:15px;text-shadow:0 1px 3px #000}
+.cam .camstop{position:absolute;top:10px;right:10px;background:rgba(0,0,0,.6);color:#fff;padding:9px 14px;font-size:16px;border-radius:20px}
 .camoff{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;height:100%;color:#ddd;text-align:center;padding:20px}
 .list{list-style:none;margin:0;padding:0}
 .list li{padding:10px 2px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px}
@@ -121,6 +122,7 @@ a{color:var(--acc)}
   <label id="l-code"></label><input id="eCode" inputmode="numeric">
   <label id="l-kind"></label>
   <div class="chips" id="eKind"></div>
+  <label id="l-ecat"></label><select id="eCat"></select>
   <label id="l-name"></label><input id="eName">
   <div class="grid2"><div><label id="l-brand"></label><input id="eBrand"></div><div><label id="l-qty"></label><input id="eQty"></div></div>
   <label id="l-front"></label>
@@ -150,7 +152,8 @@ a{color:var(--acc)}
 <section class="view" id="v-hist">
   <h1 id="t-hist"></h1>
   <div class="chips" id="histFilter"></div>
-  <input id="histSearch" autocomplete="off">
+  <div class="row"><input id="histSearch" autocomplete="off" class="grow"><select id="histSort" style="width:auto;flex:none"></select></div>
+  <div class="chips" id="histSec"></div>
   <div class="row" style="margin-top:8px"><button class="sm" id="btnCmpMode"></button><span class="muted small grow" id="cmpHint"></span></div>
   <ul class="list card" id="histList"></ul>
 </section>
