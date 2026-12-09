@@ -383,7 +383,11 @@
     saveMarks(); renderProduct(curP);
   }
   function priceSheet(p) {
-    var q = encodeURIComponent(p.code), nm = encodeURIComponent([p.brand, p.name].filter(Boolean).join(' ') || p.code);
+    // короткий запрос: марка + первые слова названия, без кавычек, процентов и веса
+    var words = E.decodeEnt(p.name || '').replace(/["'«»„“”()\[\],.:;!?\/]+/g, ' ').replace(/\d+([.,]\d+)?\s*%/g, ' ').replace(/\d+([.,]\d+)?\s*(г|кг|мл|л|g|kg|ml|l)(?![a-zа-яіїє])/gi, ' ').split(/\s+/).filter(function (w) { return w.length > 1; });
+    var brand = E.decodeEnt((p.brand || '').split(',')[0]).trim();
+    var short = (brand ? [brand] : []).concat(words.filter(function (w) { return w.toLowerCase() !== brand.toLowerCase(); }).slice(0, brand ? 2 : 3)).join(' ');
+    var q = encodeURIComponent(p.code), nm = encodeURIComponent(short || p.code);
     var links = [
       [T('gPrice'), 'https://www.google.com/search?q=' + q + '+%D1%86%D1%96%D0%BD%D0%B0'],
       [T('gShop'), 'https://www.google.com/search?tbm=shop&gl=ua&q=' + nm],
