@@ -1,0 +1,46 @@
+// Проверка логики «Я то что я ЕМ»: node dev/edatest.js
+var E = require('../site/eda/core.js');
+var ok = 0, bad = 0;
+function t(name, cond) { if (cond) ok++; else { bad++; console.log('ПРОВАЛ:', name); } }
+t('ean ok', E.eanValid('4820000191572') === E.eanValid('4820000191572'));
+t('ean 4006381333931', E.eanValid('4006381333931'));
+t('ean bad', !E.eanValid('4006381333932'));
+t('gs1 ua', E.gs1Country('4820000000000').name === 'Украина');
+t('gs1 de', E.gs1Country('4006381333931', 'uk').name === 'Німеччина');
+var es = E.findE('Склад: вода, цукор, E330, Е 211, е-150d, E471 і E 1422, барвник E129');
+t('findE', es.map(function (x) { return x.code; }).join() === 'E330,E211,E150d,E471,E1422,E129');
+var p1 = {ingredients: 'Склад: борошно пшеничне вищого ґатунку, цукор, жир рослинний (пальмова олія), молоко сухе знежирене, сіль, розпушувачі (E500, E503), емульгатор лецитин соєвий, ароматизатор. Може містити сліди горіхів.',
+  nutr: {kcal: 480, fat: 22, sat: 11, carbs: 64, sugars: 26, fiber: 2, protein: 6, salt: 0.9}};
+var a = E.analyze(p1, 'ru');
+console.log(a.items.map(function (r) { return (r.level ? '  ' : '') + r.raw + ' => ' + r.name + ' [' + r.lvl + '] ' + (r.flags || []).join('|'); }).join('\n'));
+console.log('NS', a.nutriscore, 'NOVA', a.nova, 'verdict', a.verdict, a.reasons);
+t('gluten flag', !!a.flags.gluten); t('milk flag', !!a.flags.milk); t('palm', !!a.flags.palm); t('soy', !!a.flags.soy);
+t('E500 found', a.additives.some(function (x) { return x.code === 'E500'; }));
+t('nova4', a.nova.group === 4);
+t('verdict avoid', a.verdict === 'avoid');
+var prof = {name: 'Тест', birth: '2024-06', cond: {diabetes: true, pressure: true, lactose: true, gluten: true}, allergies: ['nut', 'soy']};
+var w = E.warningsFor(prof, p1, a, 'ru');
+console.log(w.map(function (x) { return x.lvl + ': ' + x.text; }).join('\n'));
+t('diab warn', w.some(function (x) { return /диабет/.test(x.text) && x.lvl === 'warn'; }));
+t('lactose warn', w.some(function (x) { return /лактоз/.test(x.text); }));
+t('gluten warn', w.some(function (x) { return /глютен/.test(x.text); }));
+t('soy allergy', w.some(function (x) { return /Соя/.test(x.text) && x.lvl === 'warn'; }));
+t('kids sugar', w.some(function (x) { return /До 3 лет/.test(x.text); }));
+var p2 = {ingredients: 'Вода, сироватка молочна, крохмаль модифікований E1422, сироп глюкозно-фруктозний, мед, сир, сироп'};
+var a2 = E.analyze(p2, 'uk');
+console.log(a2.items.map(function (r) { return r.raw + ' => ' + r.name + ' [' + r.lvl + ']'; }).join('\n'));
+t('whey not syrup', a2.items[1].name === 'Сироватка');
+t('hfcs red', a2.items[3].lvl === 2);
+t('cheese uk', a2.items[5].name === 'Сир');
+t('syrup', a2.items[6].name === 'Сироп');
+var ns = E.nutriScore({kcal: 50, sugars: 2, sat: 0.2, salt: 0.05, fiber: 3, protein: 2}, []);
+t('ns A', ns.grade === 'A');
+var nt = E.parseNutritionText('Пищевая ценность в 100 г: белки 6,5 г, жиры 22 г, в т.ч. насыщенные 11 г, углеводы 64 г, в т.ч. сахара 26 г, соль 0,9 г. Энергетическая ценность 2010 кДж / 480 ккал');
+console.log(nt);
+t('nt', nt.protein === 6.5 && nt.fat === 22 && nt.sat === 11 && nt.carbs === 64 && nt.sugars === 26 && nt.salt === 0.9 && nt.kcal === 480);
+t('kcal norm', E.kcalNorm({birth: '1985-01', sex: 'm', weight: 80, height: 180, activity: 2}).kcal > 2000);
+var p3 = {ingredients: 'Ingredients: sugar, palm oil, hazelnuts 13%, skimmed milk powder 8.7%, fat-reduced cocoa 7.4%, emulsifier: lecithins (soya), vanillin.'};
+var a3 = E.analyze(p3, 'ru');
+console.log(a3.items.map(function (r) { return r.raw + ' => ' + r.name + ' [' + r.lvl + ']'; }).join('\n'));
+t('en hazel', !!a3.flags.nut);
+console.log('\nПройдено', ok, 'провалено', bad); if (bad) process.exit(1);
