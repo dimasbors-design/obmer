@@ -22,9 +22,9 @@ html,body{margin:0;padding:0;height:100%;background:#000;color:#f2f2f2;overflow:
   -webkit-box-sizing:border-box;box-sizing:border-box;padding:1vh 1vw;color:#444;font-size:2.2vw;line-height:1.2;}
 .tile small{display:block;font-size:0.75em;color:#2c2c2c;margin-top:0.6vh;}
 /* инвертор (данные из Home Assistant, только когда панель открыта с домашнего сервера) */
-#inv{position:absolute;right:0;top:0;width:34vw;text-align:right;line-height:1.15;}
+#inv{position:absolute;right:0;top:0;width:36vw;white-space:nowrap;text-align:right;line-height:1.15;}
 #inv .ib{font-size:11vw;font-weight:300;color:#7fd6a0;line-height:1;}
-#inv .ib i{font-style:normal;font-size:0.4em;margin-left:0.5vw;color:#5a9a72;}
+#inv .ib i{font-style:normal;font-size:0.4em;margin-left:0.5vw;opacity:0.7;}
 #inv.low .ib{color:#ffb84d;} #inv.crit .ib{color:#ff6a5a;}
 #iload{font-size:3.6vw;color:#ddd;font-weight:300;margin-top:1vh;}
 #igrid{font-size:2.6vw;color:#888;font-weight:300;margin-top:0.8vh;}
@@ -247,47 +247,35 @@ html,body{margin:0;padding:0;height:100%;background:#000;color:#f2f2f2;overflow:
     $('rov').className=''; if(r!=='close') playRadio(+r);
   }, false);
 
-  // ===== Инвертор Anern через Home Assistant =====
-  // Работает, когда панель открыта с домашнего сервера (http://10.0.1.69:8123/local/panel/).
-  // Ключ доступа (long-lived token) один раз передаётся в ссылке ?ha=... и запоминается на телефоне.
-  var HA_E='sensor.podval_esp_inverter_anern3200_invertor_';
-  var INV={bat:HA_E+'battery_capacity_percent', load:HA_E+'ac_output_active_power',
-           bp:'sensor.inv_battery_power', grid:'binary_sensor.inv_grid_present'};
-  var haTok=null, invOk=0;
-  (function(){
-    var m=/[?&]ha=([^&#]+)/.exec(location.search);
-    try{ if(m){ localStorage.setItem('haToken',decodeURIComponent(m[1])); history.replaceState(null,'',location.pathname); }
-         haTok=localStorage.getItem('haToken'); }catch(e){}
-  })();
-  var haHome = location.protocol==='http:' && location.port==='8123';
-  function haGet(id, cb){
-    var x=new XMLHttpRequest(); x.open('GET','/api/states/'+id,true);
-    x.setRequestHeader('Authorization','Bearer '+haTok);
-    x.onreadystatechange=function(){ if(x.readyState!==4) return;
-      var v=null; if(x.status===200){ try{ v=JSON.parse(x.responseText).state; }catch(e){} } cb(v); };
-    x.send();
-  }
-  var IV={};
+  // ===== Инвертор Anern =====
+  // Данные отдаёт программа на домашнем ноутбуке (tools/alert-relay, порт 8088, /inv.json),
+  // она сама читает Home Assistant. Работает, когда панель открыта с домашнего сервера по http
+  // (http://10.0.1.69:8123/local/panel/): со страницы github.io (https) браузер такие данные не пускает.
+  var haHome = location.protocol==='http:';
+  var RELAY = 'http://'+location.hostname+':8088';
+  var IV=null;
   function drawInv(){
-    var el=$('inv'), b=parseFloat(IV.bat), w=parseFloat(IV.load), bp=parseFloat(IV.bp), now=new Date().getTime();
-    if(!haHome){ el.className='na'; $('ibat').innerHTML='--'; $('iload').innerHTML='Инвертор'; $('igrid').innerHTML='только с домашнего сервера'; return; }
-    if(!haTok){ el.className='na'; $('ibat').innerHTML='--'; $('iload').innerHTML='Инвертор'; $('igrid').innerHTML='нужен ключ Home Assistant'; return; }
-    if(isNaN(b)){ el.className='na'; $('ibat').innerHTML='--'; $('iload').innerHTML='Инвертор'; $('igrid').innerHTML='нет данных'; return; }
-    el.className=(b<=20?'crit':b<=40?'low':'')+(now-invOk>2*60*1000?' old':'');
+    var el=$('inv');
+    function na(t){ el.className='na'; $('ibat').innerHTML='--'; $('iload').innerHTML='Инвертор'; $('igrid').innerHTML=t; $('igrid').className=''; }
+    if(!haHome) return na('только с домашнего сервера');
+    if(!IV) return na('ноутбук не отвечает');
+    if(IV.pct===null || IV.pct===undefined) return na(IV.err || 'нет данных');
+    var b=IV.pct, w=IV.load, bp=IV.bat;
+    el.className=(b<=20?'crit':b<=40?'low':'')+(IV.fresh?'':' old');
     $('ibat').innerHTML=Math.round(b);
-    $('iload').innerHTML = isNaN(w) ? '' : 'Дом: '+Math.round(w)+' Вт';
-    var g=IV.grid, s;
-    if(g==='on') s = 'сеть есть'+(!isNaN(bp)&&bp<-20?' · заряд '+Math.round(-bp)+' Вт':'');
-    else if(g==='off') s = 'нет сети · от батареи'+(!isNaN(bp)&&bp>20?' '+Math.round(bp)+' Вт':'');
-    else s='';
-    $('igrid').innerHTML=s; $('igrid').className = g==='off'?'off':'';
+    $('iload').innerHTML = (w===null||w===undefined) ? '' : 'Дом: '+Math.round(w)+' Вт';
+    var s='', has=(bp!==null&&bp!==undefined);
+    if(IV.grid===true) s='сеть есть'+(has&&bp<-20?' · заряд '+Math.round(-bp)+' Вт':'');
+    else if(IV.grid===false) s='нет сети · батарея'+(has&&bp>20?' '+Math.round(bp)+' Вт':'');
+    $('igrid').innerHTML=s; $('igrid').className = IV.grid===false?'off':'';
   }
   function loadInv(){
-    if(!haHome || !haTok){ drawInv(); return; }
-    var keys=['bat','load','bp','grid'], left=keys.length, got={};
-    for(var i=0;i<keys.length;i++) (function(k){ haGet(INV[k], function(v){ got[k]=v; if(--left) return;
-      if(got.bat!==null && got.bat!=='unavailable' && got.bat!=='unknown'){ IV=got; invOk=new Date().getTime(); }
-      drawInv(); }); })(keys[i]);
+    if(!haHome){ drawInv(); return; }
+    var x=new XMLHttpRequest(); x.open('GET',RELAY+'/inv.json?t='+new Date().getTime(),true); x.timeout=8000;
+    x.onreadystatechange=function(){ if(x.readyState!==4) return;
+      if(x.status===200){ try{ IV=JSON.parse(x.responseText); }catch(e){ IV=null; } } else IV=null;
+      drawInv(); };
+    x.send();
   }
   loadInv(); setInterval(loadInv, 15*1000);
 
