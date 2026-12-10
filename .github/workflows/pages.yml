@@ -54,7 +54,9 @@ jobs:
         continue-on-error: true
         run: python3 .github/scripts/news.py site/clock/news.json || rm -f site/clock/news.json
       - name: Версия офлайн-кэша часов (iPad сам скачает новые часы)
-        run: sed -i "s/^# версия:.*/# версия: $(cat site/clock/index.html | sha1sum | cut -c1-12)/" site/clock/offline.appcache && cat site/clock/offline.appcache
+        run: |
+          sed -i "s/^# версия:.*/# версия: $(cat site/clock/index.html | sha1sum | cut -c1-12)/" site/clock/offline.appcache
+          cat site/clock/offline.appcache
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
