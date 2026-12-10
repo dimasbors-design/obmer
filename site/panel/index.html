@@ -11,35 +11,35 @@ html,body{margin:0;padding:0;height:100%;background:#000;color:#f2f2f2;overflow:
   font-family:Roboto,"Helvetica Neue",Arial,sans-serif;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;}
 #wrap{position:absolute;top:0;left:0;right:0;bottom:0;}
 /* часы слева */
-#left{position:absolute;left:1vw;top:4vh;width:60vw;height:64vh;text-align:center;}
-#time{font-size:20vw;font-weight:300;line-height:1;letter-spacing:-0.02em;}
-#sec{font-size:4.4vw;color:#777;font-weight:300;vertical-align:top;margin-left:0.5vw;}
-#dow{font-size:5.2vw;color:#ffb84d;font-weight:300;margin-top:1vh;}
+#left{position:absolute;left:1vw;top:6vh;width:52vw;height:64vh;text-align:center;}
+#time{font-size:16vw;font-weight:300;line-height:1;letter-spacing:-0.02em;}
+#sec{font-size:3.6vw;color:#777;font-weight:300;vertical-align:top;margin-left:0.5vw;}
+#dow{font-size:4.4vw;color:#ffb84d;font-weight:300;margin-top:1vh;}
 #dow small{color:#aaa;font-size:0.8em;margin-left:1.5vw;}
 /* место под плитки справа (этап 2, когда будет сервер) */
-#tiles{position:absolute;right:2vw;top:4vh;width:36vw;height:64vh;overflow:hidden;}
+#tiles{position:absolute;right:2vw;top:3vh;width:44vw;height:66vh;overflow:hidden;}
 .tile{float:left;width:17vw;height:19vh;margin:0 0 2vh 1vw;border:1px solid #1e1e1e;border-radius:1.2vw;
   -webkit-box-sizing:border-box;box-sizing:border-box;padding:1vh 1vw;color:#444;font-size:2.2vw;line-height:1.2;}
 .tile small{display:block;font-size:0.75em;color:#2c2c2c;margin-top:0.6vh;}
 /* инвертор (данные из Home Assistant, только когда панель открыта с домашнего сервера) */
-#inv{position:absolute;right:0;top:0;width:36vw;white-space:nowrap;text-align:right;line-height:1.15;}
-#inv .ib{font-size:11vw;font-weight:300;color:#7fd6a0;line-height:1;}
+#inv{position:absolute;right:0;top:0;width:44vw;white-space:nowrap;text-align:right;line-height:1.15;}
+#inv .ib{font-size:15vw;font-weight:300;color:#7fd6a0;line-height:1;}
 #inv .ib i{font-style:normal;font-size:0.4em;margin-left:0.5vw;opacity:0.7;}
 #inv.low .ib{color:#ffb84d;} #inv.crit .ib{color:#ff6a5a;}
-#iload{font-size:3.6vw;color:#ddd;font-weight:300;margin-top:1vh;}
-#igrid{font-size:2.6vw;color:#888;font-weight:300;margin-top:0.8vh;}
+#iload{font-size:7.5vw;color:#ddd;font-weight:300;margin-top:0.5vh;line-height:1.05;}
+#igrid{font-size:4.4vw;color:#999;font-weight:300;margin-top:1vh;line-height:1.2;}
 #igrid.off{color:#ff6a5a;}
 #inv.na .ib{color:#333;} #inv.na .ib i{color:#333;} #inv.na #iload{color:#444;} #inv.na #igrid{color:#333;}
 #inv.old{opacity:0.45;}
 .night #inv .ib,.night #inv .ib i,.night #iload,.night #igrid{color:#4a6282;}
 .night #inv.crit .ib,.night #igrid.off{color:#7a3a36;}
 /* полоса отключений */
-#pw{position:absolute;left:3vw;right:3vw;top:72vh;height:12vh;cursor:pointer;}
+#pw{position:absolute;left:3vw;right:3vw;top:70vh;height:16vh;cursor:pointer;}
 #pwt{font-size:3.4vw;color:#f0b060;font-weight:300;white-space:nowrap;overflow:hidden;line-height:1.1;}
 #pwt.off{color:#ff6a5a;font-weight:400;}
-.bar{position:relative;height:2.2vh;margin-top:1.2vh;background:#16351d;border-radius:0.6vh;overflow:hidden;}
-.bar i{position:absolute;top:0;bottom:0;background:#b3261e;}
-.bar b{position:absolute;top:-0.4vh;bottom:-0.4vh;width:0.5vw;margin-left:-0.25vw;background:#fff;}
+.bar{position:relative;height:4.5vh;margin-top:1.2vh;background:#2e7d3e;border-radius:1vh;overflow:hidden;}
+.bar i{position:absolute;top:0;bottom:0;background:#e53935;}
+.bar b{position:absolute;top:0;bottom:0;width:0.8vw;margin-left:-0.4vw;background:#fff;}
 .ticks{position:relative;height:3vh;font-size:1.8vw;color:#555;}
 .ticks span{position:absolute;top:0.3vh;-webkit-transform:translateX(-50%);transform:translateX(-50%);}
 .bar.na{background:#222;}
@@ -73,7 +73,7 @@ html,body{margin:0;padding:0;height:100%;background:#000;color:#f2f2f2;overflow:
 .night #time{color:#7090b4;} .night #sec{color:#2e3c50;}
 .night #dow,.night #dow small,.night #pwt,.night .plab,.night #pg h2,.night .prow,.night #rinfo{color:#4a6282;}
 .night .tile{border-color:#0c0c0c;color:#1c1c1c;} .night .tile small{color:#141414;}
-.night .bar{background:#0c1a10;} .night .bar i{background:#4a1612;} .night .bar b{background:#4a6282;}
+.night .bar{background:#1f5a2c;} .night .bar i{background:#a32a24;} .night .bar b{background:#9fb6d6;}
 .night .ticks{color:#2a3646;}
 .night #rbtn{color:#4a6282;border-color:#2a3646;} .night #rbtn.on{background:#0c1018;}
 </style>
@@ -259,7 +259,7 @@ html,body{margin:0;padding:0;height:100%;background:#000;color:#f2f2f2;overflow:
     var m=IV.mins; if(typeof m!=='number' || m<0) return '';
     m=Math.round(m); var h=Math.floor(m/60);
     if(h>=48) return 'хватит больше 2 суток';
-    return 'хватит на ≈ '+(h? h+' ч ':'')+(h>=10?'':(m%60)+' мин');
+    return 'хватит ≈ '+(h? h+' ч ':'')+(h>=10?'':(m%60)+' мин');
   }
   function drawInv(){
     var el=$('inv');
@@ -270,10 +270,10 @@ html,body{margin:0;padding:0;height:100%;background:#000;color:#f2f2f2;overflow:
     var b=IV.pct, w=IV.load, bp=IV.bat;
     el.className=(b<=20?'crit':b<=40?'low':'')+(IV.fresh?'':' old');
     $('ibat').innerHTML=Math.round(b);
-    $('iload').innerHTML = (w===null||w===undefined) ? '' : 'Дом: '+Math.round(w)+' Вт';
+    $('iload').innerHTML = (w===null||w===undefined) ? '' : 'Дом '+Math.round(w)+' Вт';
     var s='', has=(bp!==null&&bp!==undefined);
-    if(IV.grid===true) s='сеть есть'+(has&&bp<-20?' · заряд '+Math.round(-bp)+' Вт':'');
-    else if(IV.grid===false){ s='нет сети · батарея'+(has&&bp>20?' '+Math.round(bp)+' Вт':''); var lf=left(); if(lf) s+='<br>'+lf; }
+    if(IV.grid===true) s='сеть есть'+(has&&bp<-20?'<br>заряд '+Math.round(-bp)+' Вт':'');
+    else if(IV.grid===false){ var lf=left(); s='нет сети'+(lf?'<br>'+lf:(has&&bp>20?'<br>батарея '+Math.round(bp)+' Вт':'')); }
     $('igrid').innerHTML=s; $('igrid').className = IV.grid===false?'off':'';
   }
   function loadInv(){
