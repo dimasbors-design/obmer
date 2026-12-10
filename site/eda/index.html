@@ -91,6 +91,12 @@ a{color:var(--acc)}
 .shop li{gap:8px}.shop .ck{width:26px;height:26px;border-radius:50%;border:2px solid var(--acc);flex:none;display:flex;align-items:center;justify-content:center;font-size:15px;color:#fff}
 .shop li.done .ck{background:var(--acc)}.shop li.done .tx{text-decoration:line-through;color:var(--muted)}
 .shop .grp{font-size:13px;color:var(--muted);font-weight:600;padding:12px 2px 4px}
+.shop li.it{border-left:5px solid var(--gr);padding-left:9px}
+.az{position:fixed;right:2px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;z-index:4}.az a{font-size:12px;font-weight:600;padding:1px 5px;text-decoration:none}
+.sq{width:22px;height:22px;border-radius:6px;flex:none}
+.shop li.on .tx{font-weight:600}.shop .mk{width:26px;text-align:center;color:var(--acc);font-weight:700;font-size:20px;flex:none}
+.shopdone{background:#222628;border-radius:14px;padding:4px 14px;margin:10px 0}.shopdone:empty{display:none}
+.shopdone li{border-bottom:1px dashed #3a4044;color:#8d969c;text-decoration:line-through;cursor:pointer}
 .tag{display:inline-block;font-size:12px;border-radius:8px;padding:2px 7px;background:var(--acc2);color:var(--acc);margin-right:4px}
 .miss{color:var(--r)}.have{color:var(--g)}
 </style>
@@ -210,11 +216,22 @@ a{color:var(--acc)}
 <!-- ===== ПОКУПКИ ===== -->
 <section class="view" id="v-shop">
   <h1 id="t-shop"></h1>
+  <div class="seg"><button class="sm on" id="segList"></button><button class="sm" id="segCat"></button></div>
   <div class="row"><select id="shopSel" class="grow"></select><button class="sm" id="btnShopMenu">⋯</button></div>
-  <div class="row" style="margin-top:8px"><input id="shopIn" class="grow" list="shopDl" autocomplete="off" enterkeyhint="done"><button class="main" id="btnShopAdd">+</button></div>
-  <datalist id="shopDl"></datalist>
-  <ul class="list card shop" id="shopList"></ul>
-  <div class="row wrap"><button class="sm" id="btnShopClear"></button><button class="sm" id="btnShopUndo" hidden></button><button class="sm" id="btnShopSend"></button><button class="sm" id="btnShopPaste"></button></div>
+  <div id="shopListBox">
+    <div class="row" style="margin-top:8px"><input id="shopIn" class="grow" list="shopDl" autocomplete="off" enterkeyhint="done"><button class="main" id="btnShopAdd">+</button></div>
+    <datalist id="shopDl"></datalist>
+    <ul class="list card shop" id="shopList"></ul>
+    <ul class="list shopdone" id="shopDoneList"></ul>
+    <div class="row wrap"><button class="sm" id="btnShopClear"></button><button class="sm" id="btnShopUndo" hidden></button><button class="sm" id="btnShopSend"></button><button class="sm" id="btnShopPaste"></button></div>
+  </div>
+  <div id="shopCatBox" hidden>
+    <input id="catQ" autocomplete="off" style="margin-top:8px">
+    <div class="chips" id="catView"></div>
+    <div class="hint" id="catHint"></div>
+    <ul class="list card shop" id="catList"></ul>
+    <div class="az" id="catAz"></div>
+  </div>
 </section>
 
 <!-- ===== РЕЦЕПТЫ ===== -->
@@ -291,6 +308,7 @@ a{color:var(--acc)}
 <script src="additives.js"></script>
 <script src="ingredients.js"></script>
 <script src="core.js"></script>
+<script src="shopcat.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
