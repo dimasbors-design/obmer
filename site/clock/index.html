@@ -88,7 +88,7 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
   .pb.go,.pb.no{width:42vw;}
 }
 /* ---- свет (график отключений) и второй экран ---- */
-#inv{font-size:3.2vw;margin-top:0.6vw;color:#9fd49f;font-weight:300;cursor:pointer;} #inv.mid{color:#f2c200;} #inv.low{color:#ff6a5a;} #inv small{font-size:0.75em;color:#999;margin-left:1vw;}
+#inv{font-size:3.2vw;margin-top:0.6vw;color:#9fd49f;font-weight:300;cursor:pointer;} #inv.mid{color:#f2c200;} #inv.low{color:#ff6a5a;} #inv small{display:block;font-size:0.72em;color:#aaa;margin-top:0.2vw;}
 .night #inv{color:#4a6282;} .night #inv.low{color:#8a3a30;}
 #power{font-size:4.2vw;margin-top:1vw;color:#f0b060;font-weight:300;line-height:1.15;cursor:pointer;}
 #power.off{color:#ff6a5a;font-weight:400;}
@@ -916,7 +916,9 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
   function drawInv(){
     var el=$('inv'), ok=INV && new Date().getTime()-INV.t<90*1000;
     if(!ok){ el.innerHTML=''; el.className=''; return; }
-    el.innerHTML='\ud83d\udd0b '+INV.pct+'% \u00b7 '+INV.load+' Вт<small>'+(INV.grid?'от сети':'от аккумулятора')+'</small>';
+    var left='';
+    if(INV.mins!=null){ var hh=Math.floor(INV.mins/60), mm=INV.mins%60; left=' \u00b7 хватит на '+(hh?hh+' ч ':'')+(hh>=10?'':mm+' мин'); }
+    el.innerHTML='\ud83d\udd0b '+INV.pct+'% \u00b7 '+INV.load+' Вт<small>'+(INV.grid?'от сети':'от аккумулятора')+left+'</small>';
     el.className = INV.pct<20 ? 'low' : INV.pct<50 ? 'mid' : '';
   }
   function pollInv(base){
@@ -927,7 +929,11 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
       var w=im.naturalWidth||im.width, h=im.naturalHeight||im.height;
       if(w<10){ INV=null; drawInv(); return; }
       var g=w>=200; if(g) w-=200;
-      INV={pct:w-10, load:(h-1)*10, grid:g, t:new Date().getTime()}; drawInv();
+      var mins=INV&&INV.mins!=null?INV.mins:null;
+      INV={pct:w-10, load:(h-1)*10, grid:g, mins:mins, t:new Date().getTime()}; drawInv();
+      var ri=new Image();   // сколько хватит: ширина 2+минуты, 1 — неизвестно
+      ri.onload=function(){ var rw=ri.naturalWidth||ri.width; if(INV){ INV.mins = rw>=2 ? rw-2 : null; drawInv(); } };
+      ri.src=base.replace(/\/+$/,'')+'/r.bmp?t='+new Date().getTime();
     };
     im.onerror=function(){ done=true; clearTimeout(to); };
     im.src=base.replace(/\/+$/,'')+'/p.bmp?t='+new Date().getTime();
