@@ -7,7 +7,7 @@
   // ---------- тексты RU / UK ----------
   var TX = {
     ru: {
-      title: 'Я то что я ЕМ', tabScan: 'Скан', tabHist: 'Каталог', tabCal: 'Калории', tabFam: 'Семья', tabSet: 'Настройки', back: '‹ Назад',
+      title: 'Я то что я ЕМ', tabScan: 'Скан', tabHist: 'Скан-каталог', tabCal: 'Калории', tabFam: 'Семья', tabSet: 'Настройки', back: '‹ Назад',
       camStart: 'Включить камеру', camStop: '⏹ Стоп', camAuto: 'Камера выключилась сама через минуту, чтобы не садить батарею. Нажмите, чтобы включить снова.', camHint: 'Наведите на штрихкод товара', camAsk: 'Разрешите доступ к камере, когда телефон спросит.',
       camNo: 'Камера недоступна. Введите цифры штрихкода или сфотографируйте его.', codePh: 'Цифры штрихкода', photoCode: '📸 Сфотографировать штрихкод',
       recent: 'Недавние', noRecent: 'Здесь появятся отсканированные товары.', looking: 'Ищу товар…', notFoundPhoto: 'На фото не нашёл штрихкод. Снимите ближе и ровнее.',
@@ -32,12 +32,13 @@
       ocrLoad: 'Загружаю распознаватель…', ocrRun: 'Распознаю текст… ', ocrDone: 'Готово. Проверьте и поправьте текст.', ocrFail: 'Не получилось распознать: ', nutrFound: 'Нашёл значений: ',
       ai: 'Распознать через ИИ', aiHint: 'Выберите 2–4 фото: лицевая сторона, состав, таблица. Платно: около 2–5 центов за товар с вашего ключа.', aiBtn: '📸 Выбрать фото для ИИ',
       aiRun: 'Отправляю фото ИИ…', aiDone: 'ИИ заполнил поля. Проверьте перед сохранением.', aiFail: 'ИИ не ответил: ',
-      hist: 'Каталог товаров', secAll: 'Все разделы', sortDate: 'Сначала новые', sortName: 'По названию', sortMark: 'Сначала ⭐', catL: 'Раздел', catAuto: 'Определить само', catChange: 'изменить', catPick: 'В какой раздел положить', more: '🔎 Подробнее', moreT: 'Подробнее о товаре', mBase: 'Страница товара в открытой базе', mWeb: 'Google: всё о товаре', mRev: 'Google: отзывы', mHow: 'Google: инструкция, как пользоваться', mAlt: 'Google: чем заменить', aiRec: '🤖 Рекомендации ИИ', aiRecHint: 'Что это, как пользоваться и хранить, кому осторожно, чем заменить. Около 1 цента с вашего ключа.', aiRecRun: 'Спрашиваю ИИ…', aiRecT: '🤖 Рекомендации', aiRecNote: 'Общие советы, не медицинская рекомендация.', aiRecDel: 'Убрать', fAll: 'Все', fGood: '⭐ Хорошие', fBad: '🚫 Больше не брать', fOwn: '✍️ Своя база', search: 'Поиск по названию', cmpMode: '⚖️ Сравнить два', cmpPick: 'Выберите два товара', cmpCancel: 'Отмена',
+      hist: 'Скан-каталог', secAll: 'Все разделы', sortDate: 'Сначала новые', sortName: 'По названию', sortMark: 'Сначала ⭐', catL: 'Раздел', catAuto: 'Определить само', catChange: 'изменить', catPick: 'В какой раздел положить', more: '🔎 Подробнее', moreT: 'Подробнее о товаре', mBase: 'Страница товара в открытой базе', mWeb: 'Google: всё о товаре', mRev: 'Google: отзывы', mHow: 'Google: инструкция, как пользоваться', mAlt: 'Google: чем заменить', aiRec: '🤖 Рекомендации ИИ', aiRecHint: 'Что это, как пользоваться и хранить, кому осторожно, чем заменить. Около 1 цента с вашего ключа.', aiRecRun: 'Спрашиваю ИИ…', aiRecT: '🤖 Рекомендации', aiRecNote: 'Общие советы, не медицинская рекомендация.', aiRecDel: 'Убрать', fAll: 'Все', fGood: '⭐ Хорошие', fBad: '🚫 Больше не брать', fOwn: '✍️ Своя база', search: 'Поиск по названию', cmpMode: '⚖️ Сравнить два', cmpPick: 'Выберите два товара', cmpCancel: 'Отмена',
       histEmpty: 'Пока пусто.', cmpT: 'Сравнение', verdict: 'Вывод', addCnt: 'Добавок E', redCnt: 'Лучше избегать', per100: 'на 100 г',
       cal: '🍽 Калории', today: 'Сегодня', norm: 'Норма', eaten: 'Съедено', left: 'Осталось', over: 'Перебор', calEmpty: 'Записей за день нет. Отсканируйте продукт и нажмите «Съел».',
       addManual: 'Добавить вручную', mName: 'Что съели', mGr: 'Граммы', mKcal: 'Ккал на 100 г', add: 'Добавить', who: 'Кто съел', grams: 'Сколько граммов', calNoNorm: 'Укажите в профиле дату рождения, вес и рост, чтобы посчитать норму.',
       calHint: 'Норма — ориентир по формуле Миффлина — Сан Жеора с учётом активности. Детям — по возрастным нормам.',
       noKcal: 'У товара нет калорийности. Дополните таблицу: «Изменить».', needPerson: 'Сначала добавьте человека во вкладке «Семья».',
+      segList: '🛒 Список', segCat: '📋 Справочник', catQ: 'Найти или добавить товар', catByDep: 'По отделам', catAbc: 'А–Я', catFav: '⭐ Частые', catHint: 'Нажмите на товар, чтобы поставить ✓ и добавить в список', catAddNew: '+ Добавить', catNew: 'Новый товар', catEdit: 'Товар в справочнике', catAddList: 'Добавить в справочник и в список', catFavNone: 'Здесь появятся товары, которые вы добавляете чаще всего.', dep: 'Отдел', fromList: 'Убрать из списка', shopAllDone: 'Всё куплено 👍', 
       tabShop: 'Покупки', tabRec: 'Рецепты', shop: 'Покупки', defList: 'Покупки', shopIn: 'Что купить (можно через запятую)', shopDone: 'Куплено', shopEmpty: 'Список пуст. Впишите, что купить.', shopItem: 'Позиция',
       shopClear: '🧹 Убрать купленное', shopUndo: '↩ Вернуть', shopSend: '📤 Отправить', shopPaste: '📋 Вставить список', shopPasteHint: 'Вставьте список из сообщения: каждая позиция с новой строки или через запятую.', copied: 'Скопировано',
       listNew: '➕ Новый список', listRen: '✏️ Переименовать', tplSave: '📋 Сохранить как шаблон (праздник, шашлыки…)', tplUse: '📋 Новый список из шаблона', listDel: '🗑 Удалить список', listName: 'Название списка', tplName: 'Название шаблона', tplSaved: 'Шаблон сохранён', tplNone: 'Шаблонов пока нет. Откройте список и сохраните его как шаблон.',
@@ -60,7 +61,7 @@
       kindFood: 'еда', kindBeauty: 'косметика', kindHome: 'бытовое', noBarcode: '✍️ Добавить товар без штрихкода', noCode: 'без штрихкода', unHist: '🗑 Убрать из истории', unHistOk: 'Убрано из истории', codeOpt: 'Штрихкод (если нет — оставьте пустым)', gPrice: 'Google: поиск по штрихкоду', gShop: 'Google Покупки', ateOk: 'Записано в дневник', unnamed: 'Без названия'
     },
     uk: {
-      title: 'Я то що я ЇМ', tabScan: 'Скан', tabHist: 'Каталог', tabCal: 'Калорії', tabFam: 'Сім\'я', tabSet: 'Налаштування', back: '‹ Назад',
+      title: 'Я то що я ЇМ', tabScan: 'Скан', tabHist: 'Скан-каталог', tabCal: 'Калорії', tabFam: 'Сім\'я', tabSet: 'Налаштування', back: '‹ Назад',
       camStart: 'Увімкнути камеру', camStop: '⏹ Стоп', camAuto: 'Камера вимкнулася сама через хвилину, щоб не садити батарею. Натисніть, щоб увімкнути знову.', camHint: 'Наведіть на штрихкод товару', camAsk: 'Дозвольте доступ до камери, коли телефон запитає.',
       camNo: 'Камера недоступна. Введіть цифри штрихкоду або сфотографуйте його.', codePh: 'Цифри штрихкоду', photoCode: '📸 Сфотографувати штрихкод',
       recent: 'Нещодавні', noRecent: 'Тут з\'являться відскановані товари.', looking: 'Шукаю товар…', notFoundPhoto: 'На фото не знайшов штрихкод. Зніміть ближче і рівніше.',
@@ -85,12 +86,13 @@
       ocrLoad: 'Завантажую розпізнавач…', ocrRun: 'Розпізнаю текст… ', ocrDone: 'Готово. Перевірте й виправте текст.', ocrFail: 'Не вдалося розпізнати: ', nutrFound: 'Знайшов значень: ',
       ai: 'Розпізнати через ШІ', aiHint: 'Виберіть 2–4 фото: лицьовий бік, склад, таблиця. Платно: близько 2–5 центів за товар з вашого ключа.', aiBtn: '📸 Вибрати фото для ШІ',
       aiRun: 'Надсилаю фото ШІ…', aiDone: 'ШІ заповнив поля. Перевірте перед збереженням.', aiFail: 'ШІ не відповів: ',
-      hist: 'Каталог товарів', secAll: 'Усі розділи', sortDate: 'Спочатку нові', sortName: 'За назвою', sortMark: 'Спочатку ⭐', catL: 'Розділ', catAuto: 'Визначити самостійно', catChange: 'змінити', catPick: 'У який розділ покласти', more: '🔎 Детальніше', moreT: 'Детальніше про товар', mBase: 'Сторінка товару у відкритій базі', mWeb: 'Google: усе про товар', mRev: 'Google: відгуки', mHow: 'Google: інструкція, як користуватися', mAlt: 'Google: чим замінити', aiRec: '🤖 Поради ШІ', aiRecHint: 'Що це, як користуватися і зберігати, кому обережно, чим замінити. Близько 1 цента з вашого ключа.', aiRecRun: 'Питаю ШІ…', aiRecT: '🤖 Поради', aiRecNote: 'Загальні поради, не медична рекомендація.', aiRecDel: 'Прибрати', fAll: 'Усі', fGood: '⭐ Добрі', fBad: '🚫 Більше не брати', fOwn: '✍️ Своя база', search: 'Пошук за назвою', cmpMode: '⚖️ Порівняти два', cmpPick: 'Виберіть два товари', cmpCancel: 'Скасувати',
+      hist: 'Скан-каталог', secAll: 'Усі розділи', sortDate: 'Спочатку нові', sortName: 'За назвою', sortMark: 'Спочатку ⭐', catL: 'Розділ', catAuto: 'Визначити самостійно', catChange: 'змінити', catPick: 'У який розділ покласти', more: '🔎 Детальніше', moreT: 'Детальніше про товар', mBase: 'Сторінка товару у відкритій базі', mWeb: 'Google: усе про товар', mRev: 'Google: відгуки', mHow: 'Google: інструкція, як користуватися', mAlt: 'Google: чим замінити', aiRec: '🤖 Поради ШІ', aiRecHint: 'Що це, як користуватися і зберігати, кому обережно, чим замінити. Близько 1 цента з вашого ключа.', aiRecRun: 'Питаю ШІ…', aiRecT: '🤖 Поради', aiRecNote: 'Загальні поради, не медична рекомендація.', aiRecDel: 'Прибрати', fAll: 'Усі', fGood: '⭐ Добрі', fBad: '🚫 Більше не брати', fOwn: '✍️ Своя база', search: 'Пошук за назвою', cmpMode: '⚖️ Порівняти два', cmpPick: 'Виберіть два товари', cmpCancel: 'Скасувати',
       histEmpty: 'Поки порожньо.', cmpT: 'Порівняння', verdict: 'Висновок', addCnt: 'Добавок E', redCnt: 'Краще уникати', per100: 'на 100 г',
       cal: '🍽 Калорії', today: 'Сьогодні', norm: 'Норма', eaten: 'З\'їдено', left: 'Залишилось', over: 'Перебір', calEmpty: 'Записів за день немає. Відскануйте продукт і натисніть «З\'їв».',
       addManual: 'Додати вручну', mName: 'Що з\'їли', mGr: 'Грами', mKcal: 'Ккал на 100 г', add: 'Додати', who: 'Хто з\'їв', grams: 'Скільки грамів', calNoNorm: 'Вкажіть у профілі дату народження, вагу і зріст, щоб порахувати норму.',
       calHint: 'Норма — орієнтир за формулою Міффліна — Сан Жеора з урахуванням активності. Дітям — за віковими нормами.',
       noKcal: 'У товару немає калорійності. Доповніть таблицю: «Змінити».', needPerson: 'Спочатку додайте людину у вкладці «Сім\'я».',
+      segList: '🛒 Список', segCat: '📋 Довідник', catQ: 'Знайти або додати товар', catByDep: 'За відділами', catAbc: 'А–Я', catFav: '⭐ Часті', catHint: 'Натисніть на товар, щоб поставити ✓ і додати до списку', catAddNew: '+ Додати', catNew: 'Новий товар', catEdit: 'Товар у довіднику', catAddList: 'Додати в довідник і в список', catFavNone: 'Тут з\'являться товари, які ви додаєте найчастіше.', dep: 'Відділ', fromList: 'Прибрати зі списку', shopAllDone: 'Усе куплено 👍', 
       tabShop: 'Покупки', tabRec: 'Рецепти', shop: 'Покупки', defList: 'Покупки', shopIn: 'Що купити (можна через кому)', shopDone: 'Куплено', shopEmpty: 'Список порожній. Впишіть, що купити.', shopItem: 'Позиція',
       shopClear: '🧹 Прибрати куплене', shopUndo: '↩ Повернути', shopSend: '📤 Надіслати', shopPaste: '📋 Вставити список', shopPasteHint: 'Вставте список із повідомлення: кожна позиція з нового рядка або через кому.', copied: 'Скопійовано',
       listNew: '➕ Новий список', listRen: '✏️ Перейменувати', tplSave: '📋 Зберегти як шаблон (свято, шашлики…)', tplUse: '📋 Новий список із шаблону', listDel: '🗑 Видалити список', listName: 'Назва списку', tplName: 'Назва шаблону', tplSaved: 'Шаблон збережено', tplNone: 'Шаблонів поки немає. Відкрийте список і збережіть його як шаблон.',
@@ -407,7 +409,7 @@
     $('pPrice').onclick = function () { priceSheet(p); };
     $('pEdit').onclick = function () { openEdit(JSON.parse(JSON.stringify(p))); };
     $('pMore').onclick = function () { moreSheet(p); };
-    $('pList').onclick = function () { var t = shortName(p) || p.name; addToList([t]).then(function () { var L = curList(), x = L.items.filter(function (i) { return i.t === t; })[0]; if (x) { x.cat = E.categoryOf(p); saveShop(); } toast(T('addedToList') + t); }); };
+    $('pList').onclick = function () { var t = shortName(p) || p.name; addToList([t], null, CAT2DEP[E.categoryOf(p)]).then(function () { toast(T('addedToList') + t); }); };
     $('pCat').onclick = function (e) { e.preventDefault(); catSheet(p); };
     if ($('pAiDel')) $('pAiDel').onclick = function (e) { e.preventDefault(); delete p.aiNote; pPut(p).then(function () { renderProduct(p); }); };
     $('pUnHist').onclick = function () {
@@ -822,7 +824,7 @@
   $('btnKeySave').onclick = function () { S.apiKey = $('sKey').value.trim(); S.model = $('sModel').value; saveSettings().then(function () { toast(T('keySaved')); }); };
   $('btnExport').onclick = function () {
     pAll().then(function (all) {
-      var data = {app: 'ya-em', v: 1, at: new Date().toISOString(), products: all.filter(function (p) { return p.own || p.edited || p.cat || p.aiNote; }), profiles: profiles, marks: marks, history: history, diary: diary, shop: shop, recipes: recipes, settings: {lang: S.lang, model: S.model}};
+      var data = {app: 'ya-em', v: 1, at: new Date().toISOString(), products: all.filter(function (p) { return p.own || p.edited || p.cat || p.aiNote; }), profiles: profiles, marks: marks, history: history, diary: diary, shop: shop, shopCat: shopCat, recipes: recipes, settings: {lang: S.lang, model: S.model}};
       var name = 'ya-em-' + todayKey() + '.json', file = new File([JSON.stringify(data)], name, {type: 'application/json'});
       if (navigator.canShare && navigator.canShare({files: [file]})) navigator.share({files: [file], title: name}).catch(function () {});
       else { var a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
@@ -844,7 +846,8 @@
           d.shop.lists.forEach(function (l) { if (!shop.lists.some(function (x) { return x.id === l.id; })) shop.lists.push(l); });
           (d.shop.tpls || []).forEach(function (t) { shop.tpls = shop.tpls || []; if (!shop.tpls.some(function (x) { return x.id === t.id; })) shop.tpls.push(t); });
         }
-        return Promise.all([saveProfiles(), saveMarks(), saveHistory(), saveDiary(), saveRecipes(), saveShop()]).then(function () { toast(T('impDone') + ps.length + ' ' + T('products')); });
+        if (d.shopCat && d.shopCat.items) d.shopCat.items.forEach(function (c) { var i = shopCat.items.map(function (x) { return x.id; }).indexOf(c.id); if (i >= 0) shopCat.items[i] = c; else shopCat.items.push(c); });
+        return Promise.all([saveProfiles(), saveMarks(), saveHistory(), saveDiary(), saveRecipes(), saveShop(), saveCat()]).then(function () { toast(T('impDone') + ps.length + ' ' + T('products')); });
       });
     }).catch(function (e) { toast('Ошибка / Помилка: ' + (e.message || e)); });
   };
@@ -875,44 +878,72 @@
     return Object.keys(conds).join(', ') || 'none';
   }
 
-  // ---------- покупки ----------
-  var shop = null, shopDict = {}, shopUndo = null;
+  // ---------- покупки: справочник + списки ----------
+  var shop = null, shopCat = null, shopUndo = null, shopTab = 'list', catViewMode = 'dep';
+  var DEPS = SHOPCAT.DEPS, DEPMAP = {}; DEPS.forEach(function (d, i) { DEPMAP[d[0]] = {key: d[0], icon: d[1], color: d[2], ru: d[3], uk: d[4], i: i}; });
+  var CAT2DEP = {dairy: 'dairy', meat: 'meat', bread: 'bread', grain: 'grain', veg: 'veg', sweet: 'sweet', drink: 'drink', sauce: 'groc', canned: 'groc', baby: 'baby', food_other: 'other', beauty: 'hyg', chem: 'chem', things: 'house'};
+  function depName(k) { var d = DEPMAP[k] || DEPMAP.other; return d.icon + ' ' + (S.lang === 'uk' ? d.uk : d.ru); }
+  function depColor(k) { return (DEPMAP[k] || DEPMAP.other).color; }
   function saveShop() { return kvSet('shop', shop); }
+  function saveCat() { return kvSet('shopCat', shopCat); }
   function curList() { return shop.lists.filter(function (l) { return l.id === shop.cur; })[0] || shop.lists[0]; }
-  function itemCat(t) { var c = E.guessCategory({name: t}); return c === 'food_other' ? (E.guessCategory({name: t, kind: 'home'}) === 'chem' ? 'chem' : 'food_other') : c; }
-  function addToList(texts, list) {
+  function ciName(c) { return c.nm || (S.lang === 'uk' ? c.uk : c.ru) || c.ru || c.uk || ''; }
+  function seedCat(oldDict) {
+    var items = [];
+    DEPS.forEach(function (d) { (SHOPCAT.SEED[d[0]] || '').split(';').forEach(function (x, i) { var p = x.split('|'); if (p[0]) items.push({id: 's-' + d[0] + '-' + i, ru: p[0], uk: p[1] || p[0], dep: d[0], n: 0}); }); });
+    shopCat = {v: 1, items: items};
+    Object.keys(oldDict || {}).forEach(function (k) { var c = ensureCat(k); c.n += oldDict[k]; });
+  }
+  function findCat(t) {
+    var k = E.norm(t).trim();
+    return shopCat.items.filter(function (c) { return E.norm(c.nm || '') === k || E.norm(c.ru || '') === k || E.norm(c.uk || '') === k; })[0];
+  }
+  function guessDep(t) {
+    var c = findCat(t); if (c) return c.dep;
+    var g = E.guessCategory({name: t});
+    if (g === 'food_other') { var h = E.guessCategory({name: t, kind: 'home'}); if (h === 'chem') g = 'chem'; }
+    return CAT2DEP[g] || 'other';
+  }
+  function ensureCat(t, dep) {
+    var c = findCat(t);
+    if (!c) { c = {id: 'c' + Date.now() + Math.random().toString(36).slice(2, 6), nm: String(t).trim(), dep: dep || guessDep(t), n: 0}; shopCat.items.push(c); }
+    return c;
+  }
+  function openItemOf(L, c) { return L.items.filter(function (x) { return !x.done && (x.ref === c.id || E.norm(x.t) === E.norm(ciName(c))); })[0]; }
+  function addToList(texts, list, dep) {
     list = list || curList();
     texts.forEach(function (t) {
       t = String(t || '').trim(); if (!t) return;
-      var have = list.items.filter(function (x) { return !x.done && E.norm(x.t) === E.norm(t); })[0];
-      if (have) return;
-      var old = list.items.filter(function (x) { return x.done && E.norm(x.t) === E.norm(t); })[0];
+      var c = ensureCat(t, dep); c.n = (c.n || 0) + 1;
+      if (openItemOf(list, c)) return;
+      var old = list.items.filter(function (x) { return x.done && (x.ref === c.id || E.norm(x.t) === E.norm(t)); })[0];
       if (old) { old.done = false; delete old.dt; return; }
-      list.items.push({id: 'i' + Date.now() + Math.random().toString(36).slice(2, 6), t: t, cat: itemCat(t)});
-      var k = t.toLowerCase(); shopDict[k] = (shopDict[k] || 0) + 1;
+      list.items.push({id: 'i' + Date.now() + Math.random().toString(36).slice(2, 6), t: ciName(c), cat: c.dep, ref: c.id});
     });
     shopUndo = null;
-    return Promise.all([saveShop(), kvSet('shopDict', shopDict)]);
+    return Promise.all([saveShop(), saveCat()]);
   }
   function parseList(text) {
     return String(text || '').split(/[\n,;]+/).map(function (l) { return l.replace(/^[\s•\-–*☐☑✓✔️✅▫️·]+|^\d+[.)]\s*/g, '').trim(); })
       .filter(function (l) { return l && l.indexOf('🛒') !== 0; });
   }
+  function itemDep(x) { return DEPMAP[x.cat] ? x.cat : (CAT2DEP[x.cat] || guessDep(x.t)); }
   function renderShop() {
     var L = curList();
+    $('segList').classList.toggle('on', shopTab === 'list'); $('segCat').classList.toggle('on', shopTab === 'cat');
+    var openN = L.items.filter(function (x) { return !x.done; }).length;
+    $('segList').textContent = T('segList') + ' (' + openN + ')'; $('segCat').textContent = T('segCat');
+    $('shopListBox').hidden = shopTab !== 'list'; $('shopCatBox').hidden = shopTab !== 'cat';
     $('shopSel').innerHTML = shop.lists.map(function (l) { return '<option value="' + l.id + '">' + esc(l.name) + ' (' + l.items.filter(function (x) { return !x.done; }).length + ')</option>'; }).join('');
     $('shopSel').value = L.id;
-    var open = L.items.filter(function (x) { return !x.done; }), done = L.items.filter(function (x) { return x.done; }).sort(function (a, b) { return (a.dt || 0) - (b.dt || 0); });
-    var h = '';
-    E.CATS.forEach(function (c) {
-      var part = open.filter(function (x) { return (x.cat || 'food_other') === c[0]; });
-      if (!part.length) return;
-      h += '<li class="grp">' + esc(catName(c[0])) + '</li>' + part.map(itemRow).join('');
-    });
-    if (done.length) h += '<li class="grp">✓ ' + esc(T('shopDone')) + ' ' + done.length + '</li>' + done.map(itemRow).join('');
-    $('shopList').innerHTML = h || '<li class="muted">' + esc(T('shopEmpty')) + '</li>';
-    function itemRow(x) { return '<li class="' + (x.done ? 'done' : '') + '" data-id="' + x.id + '"><span class="ck">' + (x.done ? '✓' : '') + '</span><span class="grow tx">' + esc(x.t) + '</span><button class="sm" data-ed="1">✎</button></li>'; }
-    document.querySelectorAll('#shopList li[data-id]').forEach(function (li) {
+    if (shopTab === 'cat') { renderCatalog(); return; }
+    var open = L.items.filter(function (x) { return !x.done; }).map(function (x, i) { return [x, i]; })
+      .sort(function (a, b) { return ((DEPMAP[itemDep(a[0])] || DEPMAP.other).i - (DEPMAP[itemDep(b[0])] || DEPMAP.other).i) || (a[1] - b[1]); }).map(function (a) { return a[0]; });
+    var done = L.items.filter(function (x) { return x.done; }).sort(function (a, b) { return (a.dt || 0) - (b.dt || 0); });
+    $('shopList').innerHTML = open.map(function (x) { return '<li class="it" data-id="' + x.id + '" style="border-left-color:' + depColor(itemDep(x)) + '"><span class="ck"></span><span class="grow tx">' + esc(x.t) + '</span><button class="sm" data-ed="1">✎</button></li>'; }).join('') ||
+      '<li class="muted">' + esc(done.length ? T('shopAllDone') : T('shopEmpty')) + '</li>';
+    $('shopDoneList').innerHTML = done.map(function (x) { return '<li data-id="' + x.id + '"><span class="grow">' + esc(x.t) + '</span></li>'; }).join('');
+    document.querySelectorAll('#shopList li[data-id], #shopDoneList li[data-id]').forEach(function (li) {
       li.onclick = function (e) {
         var x = L.items.filter(function (i) { return i.id === li.dataset.id; })[0]; if (!x) return;
         if (e.target.dataset.ed) { itemSheet(L, x); return; }
@@ -922,28 +953,95 @@
     });
     $('btnShopUndo').hidden = !shopUndo;
     $('btnShopClear').hidden = !done.length;
-    pAll().then(function (all) {
-      var seen = {}, opts = Object.keys(shopDict).sort(function (a, b) { return shopDict[b] - shopDict[a]; });
-      all.forEach(function (p) { if (!p.missing && p.name) opts.push(shortName(p) || p.name); });
-      $('shopDl').innerHTML = opts.filter(function (o) { var k = o.toLowerCase(); if (seen[k]) return false; seen[k] = 1; return true; }).slice(0, 300).map(function (o) { return '<option value="' + esc(o) + '">'; }).join('');
+    var seen = {}, opts = shopCat.items.slice().sort(function (a, b) { return (b.n || 0) - (a.n || 0); }).map(ciName);
+    $('shopDl').innerHTML = opts.filter(function (o) { var k = o.toLowerCase(); if (seen[k]) return false; seen[k] = 1; return true; }).map(function (o) { return '<option value="' + esc(o) + '">'; }).join('');
+  }
+  function renderCatalog() {
+    var L = curList(), q = E.norm($('catQ').value).trim();
+    $('catView').innerHTML = [['dep', 'catByDep'], ['abc', 'catAbc'], ['fav', 'catFav']].map(function (v) { return '<button class="chip' + (catViewMode === v[0] ? ' sel' : '') + '" data-v="' + v[0] + '">' + esc(T(v[1])) + '</button>'; }).join('');
+    document.querySelectorAll('#catView .chip').forEach(function (b) { b.onclick = function () { catViewMode = b.dataset.v; renderCatalog(); }; });
+    $('catHint').textContent = T('catHint') + ' «' + L.name + '».';
+    var letters = null, items = shopCat.items.filter(function (c) { return !q || E.norm(ciName(c)).indexOf(q) >= 0; });
+    function row(c) {
+      var on = !!openItemOf(L, c);
+      return '<li class="link' + (on ? ' on' : '') + '" data-code="' + c.id + '"><span class="sq" style="background:' + depColor(c.dep) + '"></span><span class="grow tx">' + esc(ciName(c)) + '</span><span class="mk">' + (on ? '✓' : '') + '</span><button class="sm" data-ed="' + c.id + '">✎</button></li>';
+    }
+    function byName(a, b) { return E.norm(ciName(a)).localeCompare(E.norm(ciName(b)), S.lang === 'uk' ? 'uk' : 'ru'); }
+    var h = '';
+    if (q && !items.some(function (c) { return E.norm(ciName(c)) === q; })) h += '<li class="link" data-code="+new"><span class="sq" style="background:var(--acc)"></span><b class="grow">' + esc(T('catAddNew')) + ' «' + esc($('catQ').value.trim()) + '»</b></li>';
+    if (catViewMode === 'dep') {
+      DEPS.forEach(function (d) {
+        var part = items.filter(function (c) { return (DEPMAP[c.dep] ? c.dep : 'other') === d[0]; }).sort(byName);
+        if (!part.length) return;
+        var cnt = part.filter(function (c) { return openItemOf(L, c); }).length;
+        h += '<li class="grp" style="color:' + d[2] + '">' + esc(depName(d[0])) + (cnt ? ' · ✓ ' + cnt : '') + '</li>' + part.map(row).join('');
+      });
+    } else if (catViewMode === 'abc') {
+      var letter = '';
+      letters = [];
+      items.sort(byName).forEach(function (c) { var l = ciName(c).charAt(0).toUpperCase(); if (l !== letter) { letter = l; letters.push(l); h += '<li class="grp" id="az-' + letters.length + '">' + esc(l) + '</li>'; } h += row(c); });
+    } else {
+      var fav = items.filter(function (c) { return c.n > 0; }).sort(function (a, b) { return (b.n - a.n) || byName(a, b); });
+      h += fav.map(row).join('') || '<li class="muted">' + esc(T('catFavNone')) + '</li>';
+    }
+    $('catList').innerHTML = h || '<li class="muted">' + esc(T('histEmpty')) + '</li>';
+    $('catList').style.marginRight = catViewMode === 'abc' ? '18px' : '';
+    $('catAz').innerHTML = catViewMode === 'abc' && letters ? letters.map(function (l, i) { return '<a href="#" data-i="' + (i + 1) + '">' + esc(l) + '</a>'; }).join('') : '';
+    document.querySelectorAll('#catAz a').forEach(function (a) { a.onclick = function (e) { e.preventDefault(); var el = $('az-' + a.dataset.i); if (el) el.scrollIntoView({block: 'start'}); }; });
+    document.querySelectorAll('#catList li.link').forEach(function (li) {
+      li.onclick = function (e) {
+        var id = li.dataset.code;
+        if (e.target.dataset.ed) { catItemSheet(shopCat.items.filter(function (c) { return c.id === e.target.dataset.ed; })[0]); return; }
+        if (id === '+new') { catItemSheet(null, $('catQ').value.trim()); return; }
+        var c = shopCat.items.filter(function (x) { return x.id === id; })[0]; if (!c) return;
+        var it = openItemOf(L, c);
+        if (it) { L.items = L.items.filter(function (x) { return x !== it; }); saveShop(); renderShop(); }
+        else addToList([ciName(c)]).then(renderShop);
+      };
     });
   }
+  function depChips(id, sel) {
+    return '<div class="chips" id="' + id + '">' + DEPS.map(function (d) { return '<button class="chip' + (sel === d[0] ? ' sel' : '') + '" data-c="' + d[0] + '"><span class="sq" style="display:inline-block;width:12px;height:12px;vertical-align:-1px;background:' + d[2] + '"></span> ' + esc(depName(d[0])) + '</button>'; }).join('') + '</div>';
+  }
+  function bindDepChips(id, fn) { document.querySelectorAll('#' + id + ' .chip').forEach(function (b) { b.onclick = function () { fn(b.dataset.c); document.querySelectorAll('#' + id + ' .chip').forEach(function (z) { z.classList.toggle('sel', z === b); }); }; }); }
+  function catItemSheet(c, newName) {
+    var dep = c ? c.dep : guessDep(newName || '');
+    sheet('<h2 style="margin-top:0">' + esc(c ? T('catEdit') : T('catNew')) + '</h2><input id="ciT" value="' + esc(c ? ciName(c) : newName || '') + '"><label>' + esc(T('dep')) + '</label>' + depChips('ciDep', dep) +
+      '<div class="row" style="margin-top:10px"><button class="main grow" id="ciOk">' + esc(c ? T('save') : T('catAddList')) + '</button>' + (c ? '<button class="bad" id="ciDel">' + esc(T('del')) + '</button>' : '') + '</div>');
+    bindDepChips('ciDep', function (k) { dep = k; });
+    $('ciOk').onclick = function () {
+      var t = $('ciT').value.trim(); if (!t) return;
+      if (c) {
+        if (t !== ciName(c)) c.nm = t; c.dep = dep;
+        shop.lists.forEach(function (l) { l.items.forEach(function (x) { if (x.ref === c.id) { x.t = ciName(c); x.cat = c.dep; } }); });
+        Promise.all([saveCat(), saveShop()]).then(function () { closeSheet(); renderShop(); });
+      } else { $('catQ').value = ''; addToList([t], null, dep).then(function () { closeSheet(); renderShop(); }); }
+    };
+    if ($('ciDel')) $('ciDel').onclick = function () { if (!confirm(T('confirmDel'))) return; shopCat.items = shopCat.items.filter(function (x) { return x !== c; }); saveCat().then(function () { closeSheet(); renderShop(); }); };
+  }
   function itemSheet(L, x) {
-    sheet('<h2 style="margin-top:0">' + esc(T('shopItem')) + '</h2><input id="siT" value="' + esc(x.t) + '"><label>' + esc(T('catL')) + '</label><div class="chips" id="siCat">' +
-      E.CATS.map(function (c) { return '<button class="chip' + ((x.cat || 'food_other') === c[0] ? ' sel' : '') + '" data-c="' + c[0] + '">' + esc(catName(c[0])) + '</button>'; }).join('') +
-      '</div><div class="row" style="margin-top:10px"><button class="main grow" id="siOk">' + esc(T('save')) + '</button><button class="bad" id="siDel">' + esc(T('del')) + '</button></div>');
-    var cat = x.cat || 'food_other';
-    document.querySelectorAll('#siCat .chip').forEach(function (b) { b.onclick = function () { cat = b.dataset.c; document.querySelectorAll('#siCat .chip').forEach(function (z) { z.classList.toggle('sel', z === b); }); }; });
-    $('siOk').onclick = function () { var t = $('siT').value.trim(); if (t) x.t = t; x.cat = cat; saveShop(); closeSheet(); renderShop(); };
+    var dep = itemDep(x);
+    sheet('<h2 style="margin-top:0">' + esc(T('shopItem')) + '</h2><input id="siT" value="' + esc(x.t) + '"><label>' + esc(T('dep')) + '</label>' + depChips('siDep', dep) +
+      '<div class="row" style="margin-top:10px"><button class="main grow" id="siOk">' + esc(T('save')) + '</button><button class="bad" id="siDel">' + esc(T('fromList')) + '</button></div>');
+    bindDepChips('siDep', function (k) { dep = k; });
+    $('siOk').onclick = function () {
+      var t = $('siT').value.trim(); if (t) x.t = t; x.cat = dep;
+      var c = x.ref && shopCat.items.filter(function (i) { return i.id === x.ref; })[0];
+      if (c) { c.dep = dep; if (t && t !== ciName(c)) c.nm = t; }
+      Promise.all([saveShop(), saveCat()]).then(function () { closeSheet(); renderShop(); });
+    };
     $('siDel').onclick = function () { L.items = L.items.filter(function (i) { return i !== x; }); saveShop(); closeSheet(); renderShop(); };
   }
+  $('segList').onclick = function () { shopTab = 'list'; renderShop(); };
+  $('segCat').onclick = function () { shopTab = 'cat'; renderShop(); };
+  $('catQ').oninput = function () { renderCatalog(); };
   $('shopSel').onchange = function () { shop.cur = this.value; saveShop(); renderShop(); };
   function shopAddInput() { var v = $('shopIn').value; if (!v.trim()) return; addToList(parseList(v)).then(function () { $('shopIn').value = ''; renderShop(); }); }
   $('btnShopAdd').onclick = shopAddInput;
   $('shopIn').addEventListener('keydown', function (e) { if (e.key === 'Enter') shopAddInput(); });
   $('btnShopClear').onclick = function () {
     var L = curList(); shopUndo = {id: L.id, items: L.items.filter(function (x) { return x.done; })};
-    L.items = L.items.filter(function (x) { return !x.done; }); saveShop(); renderShop();
+    L.items = L.items.filter(function (x) { return !x.done; }); saveShop(); renderShop(); $('btnShopUndo').hidden = false;
   };
   $('btnShopUndo').onclick = function () {
     if (!shopUndo) return; var L = shop.lists.filter(function (l) { return l.id === shopUndo.id; })[0];
@@ -969,7 +1067,7 @@
       if (a === 'tpl') {
         var tn = prompt(T('tplName'), L.name); if (!tn) return;
         shop.tpls = (shop.tpls || []).filter(function (t) { return t.name !== tn.trim(); });
-        shop.tpls.push({id: 't' + Date.now(), name: tn.trim(), items: L.items.map(function (x) { return {t: x.t, cat: x.cat}; })});
+        shop.tpls.push({id: 't' + Date.now(), name: tn.trim(), items: L.items.map(function (x) { return {t: x.t, cat: x.cat, ref: x.ref}; })});
         toast(T('tplSaved'));
       }
       if (a === 'fromTpl') { tplSheet(); return; }
@@ -983,8 +1081,8 @@
     document.querySelectorAll('#tpList button[data-del]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); if (!confirm(T('confirmDel'))) return; shop.tpls = tp.filter(function (t) { return t.id !== b.dataset.del; }); saveShop().then(tplSheet); }; });
     bindLinks('#tpList', function (id) {
       var t = tp.filter(function (x) { return x.id === id; })[0]; if (!t) return;
-      var nl = {id: 'l' + Date.now(), name: t.name, items: t.items.map(function (x, i) { return {id: 'i' + Date.now() + i, t: x.t, cat: x.cat || itemCat(x.t)}; })};
-      shop.lists.push(nl); shop.cur = nl.id; saveShop(); closeSheet(); renderShop();
+      var nl = {id: 'l' + Date.now(), name: t.name, items: t.items.map(function (x, i) { return {id: 'i' + Date.now() + i, t: x.t, cat: x.cat || guessDep(x.t), ref: x.ref}; })};
+      shop.lists.push(nl); shop.cur = nl.id; shopTab = 'list'; saveShop(); closeSheet(); renderShop();
     });
   }
 
@@ -1198,7 +1296,7 @@
       'btnCookCat': 'cookFromCat', 'btnCookClear': 'cookClear', 'btnCookGo': 'cookGo', 'btnRecNew': 'recNew', 'l-rname': 'rname', 'l-rsec': 'rsec', 'l-rtime': 'rtime', 'l-rserv': 'rserv', 'l-rphoto': 'rphoto', 'btnRPhoto': 'takePhoto',
       'l-ringr': 'rIngrL', 'l-rsteps': 'rStepsL', 'l-rnote': 'rnote', 'btnROcr': 'rOcr', 'btnRAi': 'rAi', 'rOcrHint': 'rOcrHint', 'btnRSave': 'save', 't-people': 'people', 't-backup': 'backup', 't-backuphint': 'backupHint', 'btnExport': 'exp', 'btnImport': 'imp', 'about': 'about'};
     Object.keys(map).forEach(function (id) { var el = $(id); if (el) el.textContent = T(map[id]); });
-    $('codeIn').placeholder = T('codePh'); $('histSearch').placeholder = T('search'); $('shopIn').placeholder = T('shopIn'); $('cookIn').placeholder = T('cookIn'); $('bookSearch').placeholder = T('bookSearch');
+    $('codeIn').placeholder = T('codePh'); $('histSearch').placeholder = T('search'); $('shopIn').placeholder = T('shopIn'); $('cookIn').placeholder = T('cookIn'); $('bookSearch').placeholder = T('bookSearch'); $('catQ').placeholder = T('catQ');
     document.querySelectorAll('[data-back]').forEach(function (b) { b.textContent = T('back'); b.onclick = back; });
     document.title = T('title');
     $('tabs').innerHTML = TABS.map(function (t) { return '<button data-v="' + t[0] + '"' + (cur === t[0] ? ' class="on"' : '') + '><b>' + t[1] + '</b>' + esc(T(t[2])) + '</button>'; }).join('');
@@ -1209,10 +1307,11 @@
   }
 
   // ---------- старт ----------
-  Promise.all([kvGet('settings', null), kvGet('profiles', []), kvGet('marks', {}), kvGet('history', []), kvGet('diary', {}), kvGet('shop', null), kvGet('shopDict', {}), kvGet('recipes', []), kvGet('cookHave', [])]).then(function (r) {
+  Promise.all([kvGet('settings', null), kvGet('profiles', []), kvGet('marks', {}), kvGet('history', []), kvGet('diary', {}), kvGet('shop', null), kvGet('shopDict', {}), kvGet('recipes', []), kvGet('cookHave', []), kvGet('shopCat', null)]).then(function (r) {
     if (r[0]) Object.keys(r[0]).forEach(function (k) { S[k] = r[0][k]; });
-    profiles = r[1]; marks = r[2]; history = r[3]; diary = r[4]; shopDict = r[6]; recipes = r[7]; cookHave = r[8];
+    profiles = r[1]; marks = r[2]; history = r[3]; diary = r[4]; recipes = r[7]; cookHave = r[8];
     shop = r[5] && r[5].lists && r[5].lists.length ? r[5] : {cur: 'l1', lists: [{id: 'l1', name: T('defList'), items: []}], tpls: []};
+    if (r[9] && r[9].items) shopCat = r[9]; else { seedCat(r[6]); saveCat(); }
     applyTexts();
     var m = /[?&#]code=(\d{8,14})/.exec(location.href); if (m) openCode(m[1]);
   }).catch(function (e) { document.body.insertAdjacentHTML('afterbegin', '<div class="warn w">IndexedDB: ' + esc(e && e.message || e) + '</div>'); });
