@@ -18,8 +18,8 @@
   высота    — расход дома в ваттах / 10, плюс 1.
 Сколько хватит аккумулятора при нынешней нагрузке, картинка /r.bmp:
   ширина 1 — неизвестно (нет данных или не введена ёмкость), иначе 2 + минуты (не больше 2880).
-  Считается так: (заряд − 20 %) × ёмкость А·ч × 24 В / (средний расход за 2 мин / 0,9 КПД).
-  Пока ёмкость не введена, берётся 5 кВт·ч (208 А·ч).
+  Считается так: (заряд − 20 %) × ёмкость А·ч × 25,6 В / (средний расход за 2 мин / 0,9 КПД).
+  Пока ёмкость не введена, берётся 200 А·ч (2 × 100 А·ч LiFePO4).
 То же в виде JSON: /inv.json. Ключ Home Assistant вводится на странице http://localhost:8088/
 
 Запуск: python3 relay.py   (порт 8088; другой: python3 relay.py 8099)
@@ -47,8 +47,8 @@ ENT = {'pct': INV + 'battery_capacity_percent', 'load': INV + 'ac_output_active_
 DIR = os.environ.get('STATE_DIRECTORY') or os.path.dirname(os.path.abspath(__file__))
 TOKEN_FILE = os.path.join(DIR, 'ha_token')
 CAP_FILE = os.path.join(DIR, 'battery_ah')
-VOLT, CUTOFF, EFF = 24, 20, 0.9
-DEFAULT_AH = round(5000 / 24)   # пока не введена ёмкость: ~5 кВт·ч
+VOLT, CUTOFF, EFF = 25.6, 20, 0.9   # два LiFePO4 8S 25,6 В параллельно; инвертор отключает при 20 %; КПД
+DEFAULT_AH = 200                 # 2 × 100 А·ч (EnerGO + LiTime), ~5,1 кВт·ч
 hist = []                        # (время, расход) за 2 минуты, чтобы время не прыгало   # аккумулятор 24 В, инвертор отключает при 20 %, КПД инвертора
 inv = {'ok_at': 0, 'pct': None, 'load': None, 'bat': None, 'grid': None, 'err': ''}
 
@@ -272,7 +272,7 @@ class H(BaseHTTPRequestHandler):
 Ключ Home Assistant (длинный токен):<br><input name="t" style="width:90%;font-size:1em" autocomplete="off">
 <button>Сохранить</button></form>
 <form method="post" action="/cap" style="margin-top:1em">
-Ёмкость аккумуляторов, А·ч (при 24 В), сейчас: {self.cap_txt()}<br><input name="a" style="width:8em;font-size:1em" inputmode="decimal">
+Ёмкость аккумуляторов, А·ч (при 25,6 В), сейчас: {self.cap_txt()}<br><input name="a" style="width:8em;font-size:1em" inputmode="decimal">
 <button>Сохранить</button></form>
 <p style="color:#999">Где взять: откройте http://localhost:8123 → внизу слева ваше имя → вкладка «Безопасность» →
 «Долгосрочные токены доступа» → «Создать токен», назовите «часы», скопируйте и вставьте сюда.</p>''')
@@ -280,7 +280,7 @@ class H(BaseHTTPRequestHandler):
 
     def cap_txt(self):
         a = battery_ah()
-        return f'{a:g} А·ч' + ('' if os.path.exists(CAP_FILE) else ' (пока условно, 5 кВт·ч)')
+        return f'{a:g} А·ч' + ('' if os.path.exists(CAP_FILE) else ' (по умолчанию: 2 × 100 А·ч)')
 
     def local(self):
         return self.client_address[0] in ('127.0.0.1', '::1', '::ffff:127.0.0.1')
