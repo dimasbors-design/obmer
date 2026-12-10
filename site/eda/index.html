@@ -103,6 +103,8 @@ a{color:var(--acc)}
 </head>
 <body>
 
+<div class="card" id="bkBar" hidden style="background:var(--ybg);border-color:transparent;margin-top:44px"><div class="small" id="bkText"></div><div class="row" style="margin-top:8px"><button class="sm main" id="bkNow"></button><button class="sm" id="bkLater"></button></div></div>
+
 <!-- ===== СКАН ===== -->
 <section class="view on" id="v-scan">
   <h1 id="t-title">Я то что я ЕМ</h1>
@@ -294,6 +296,7 @@ a{color:var(--acc)}
   <div class="card">
     <b>💾 <span id="t-backup"></span></b>
     <div class="hint" id="t-backuphint"></div>
+    <div class="small" id="lastBk"></div>
     <div class="row wrap" style="margin-top:8px"><button class="sm" id="btnExport"></button><button class="sm" id="btnImport"></button><input type="file" id="fImport" accept=".json,application/json" hidden></div>
   </div>
   <div class="card small muted" id="about"></div>

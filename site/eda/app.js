@@ -38,6 +38,7 @@
       addManual: 'Добавить вручную', mName: 'Что съели', mGr: 'Граммы', mKcal: 'Ккал на 100 г', add: 'Добавить', who: 'Кто съел', grams: 'Сколько граммов', calNoNorm: 'Укажите в профиле дату рождения, вес и рост, чтобы посчитать норму.',
       calHint: 'Норма — ориентир по формуле Миффлина — Сан Жеора с учётом активности. Детям — по возрастным нормам.',
       noKcal: 'У товара нет калорийности. Дополните таблицу: «Изменить».', needPerson: 'Сначала добавьте человека во вкладке «Семья».',
+      bkNever: '💾 Копия данных ещё не сохранялась. Сохраните её в «Файлы» или себе в Telegram, чтобы ничего не потерять.', bkOld: '💾 Копию данных не сохраняли больше недели.', bkNow: '📤 Сохранить копию', bkLater: 'Позже', bkLast: 'Последняя копия: ', bkNo: 'ещё не было', 
       segList: '🛒 Список', segCat: '📋 Справочник', catQ: 'Найти или добавить товар', catByDep: 'По отделам', catAbc: 'А–Я', catFav: '⭐ Частые', catHint: 'Нажмите на товар, чтобы поставить ✓ и добавить в список', catAddNew: '+ Добавить', catNew: 'Новый товар', catEdit: 'Товар в справочнике', catAddList: 'Добавить в справочник и в список', catFavNone: 'Здесь появятся товары, которые вы добавляете чаще всего.', dep: 'Отдел', fromList: 'Убрать из списка', shopAllDone: 'Всё куплено 👍', 
       tabShop: 'Покупки', tabRec: 'Рецепты', shop: 'Покупки', defList: 'Покупки', shopIn: 'Что купить (можно через запятую)', shopDone: 'Куплено', shopEmpty: 'Список пуст. Впишите, что купить.', shopItem: 'Позиция',
       shopClear: '🧹 Убрать купленное', shopUndo: '↩ Вернуть', shopSend: '📤 Отправить', shopPaste: '📋 Вставить список', shopPasteHint: 'Вставьте список из сообщения: каждая позиция с новой строки или через запятую.', copied: 'Скопировано',
@@ -92,6 +93,7 @@
       addManual: 'Додати вручну', mName: 'Що з\'їли', mGr: 'Грами', mKcal: 'Ккал на 100 г', add: 'Додати', who: 'Хто з\'їв', grams: 'Скільки грамів', calNoNorm: 'Вкажіть у профілі дату народження, вагу і зріст, щоб порахувати норму.',
       calHint: 'Норма — орієнтир за формулою Міффліна — Сан Жеора з урахуванням активності. Дітям — за віковими нормами.',
       noKcal: 'У товару немає калорійності. Доповніть таблицю: «Змінити».', needPerson: 'Спочатку додайте людину у вкладці «Сім\'я».',
+      bkNever: '💾 Копію даних ще не зберігали. Збережіть її у «Файли» або собі в Telegram, щоб нічого не втратити.', bkOld: '💾 Копію даних не зберігали понад тиждень.', bkNow: '📤 Зберегти копію', bkLater: 'Пізніше', bkLast: 'Остання копія: ', bkNo: 'ще не було', 
       segList: '🛒 Список', segCat: '📋 Довідник', catQ: 'Знайти або додати товар', catByDep: 'За відділами', catAbc: 'А–Я', catFav: '⭐ Часті', catHint: 'Натисніть на товар, щоб поставити ✓ і додати до списку', catAddNew: '+ Додати', catNew: 'Новий товар', catEdit: 'Товар у довіднику', catAddList: 'Додати в довідник і в список', catFavNone: 'Тут з\'являться товари, які ви додаєте найчастіше.', dep: 'Відділ', fromList: 'Прибрати зі списку', shopAllDone: 'Усе куплено 👍', 
       tabShop: 'Покупки', tabRec: 'Рецепти', shop: 'Покупки', defList: 'Покупки', shopIn: 'Що купити (можна через кому)', shopDone: 'Куплено', shopEmpty: 'Список порожній. Впишіть, що купити.', shopItem: 'Позиція',
       shopClear: '🧹 Прибрати куплене', shopUndo: '↩ Повернути', shopSend: '📤 Надіслати', shopPaste: '📋 Вставити список', shopPasteHint: 'Вставте список із повідомлення: кожна позиція з нового рядка або через кому.', copied: 'Скопійовано',
@@ -156,6 +158,7 @@
     document.querySelectorAll('#tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === id); });
     if (id !== 'v-scan') stopCam();
     $('btnGear').hidden = ['v-scan', 'v-hist', 'v-shop', 'v-rec', 'v-fam'].indexOf(id) < 0;
+    if (S.lang) renderBkBar();
   }
   function back() { show(stack.pop() || 'v-scan', false); refreshCurrent(); }
   function refreshCurrent() { if (cur === 'v-scan') renderRecent(); if (cur === 'v-hist') renderHist(); if (cur === 'v-fam') { renderCal(); renderFam(); } if (cur === 'v-shop' && shop) renderShop(); if (cur === 'v-rec') renderRec(); if (cur === 'v-recipe' && curR) renderRecipe(); }
@@ -819,15 +822,25 @@
   function renderSet() {
     $('langChips').innerHTML = [['ru', 'Русский'], ['uk', 'Українська']].map(function (l) { return '<button class="chip' + (S.lang === l[0] ? ' sel' : '') + '" data-l="' + l[0] + '">' + l[1] + '</button>'; }).join('');
     document.querySelectorAll('#langChips .chip').forEach(function (b) { b.onclick = function () { S.lang = b.dataset.l; saveSettings(); applyTexts(); renderSet(); }; });
+    $('lastBk').textContent = T('bkLast') + (S.lastBackup ? new Date(S.lastBackup).toLocaleDateString(S.lang === 'uk' ? 'uk-UA' : 'ru-RU', {day: 'numeric', month: 'long', year: 'numeric'}) : T('bkNo'));
     $('sKey').value = S.apiKey || ''; $('sModel').value = S.model || 'claude-opus-5-5';
   }
   $('btnKeySave').onclick = function () { S.apiKey = $('sKey').value.trim(); S.model = $('sModel').value; saveSettings().then(function () { toast(T('keySaved')); }); };
+  function backupDone() { S.lastBackup = Date.now(); delete S.bkSnooze; saveSettings(); renderBkBar(); if (cur === 'v-set') renderSet(); }
+  function renderBkBar() {
+    var now = Date.now(), hasData = history.length || recipes.length || (shop && shop.lists.some(function (l) { return l.items.length; })) || profiles.length;
+    var due = hasData && (!S.lastBackup || now - S.lastBackup > 7 * 864e5) && (!S.bkSnooze || now > S.bkSnooze);
+    $('bkBar').hidden = !due || ['v-scan', 'v-hist', 'v-shop', 'v-rec', 'v-fam'].indexOf(cur) < 0;
+    $('bkText').textContent = S.lastBackup ? T('bkOld') : T('bkNever');
+  }
+  $('bkNow').onclick = function () { $('btnExport').click(); };
+  $('bkLater').onclick = function () { S.bkSnooze = Date.now() + 3 * 864e5; saveSettings(); renderBkBar(); };
   $('btnExport').onclick = function () {
     pAll().then(function (all) {
-      var data = {app: 'ya-em', v: 1, at: new Date().toISOString(), products: all.filter(function (p) { return p.own || p.edited || p.cat || p.aiNote; }), profiles: profiles, marks: marks, history: history, diary: diary, shop: shop, shopCat: shopCat, recipes: recipes, settings: {lang: S.lang, model: S.model}};
+      var data = {app: 'ya-em', v: 1, at: new Date().toISOString(), products: all.filter(function (p) { return !p.missing; }), profiles: profiles, marks: marks, history: history, diary: diary, shop: shop, shopCat: shopCat, recipes: recipes, settings: {lang: S.lang, model: S.model}};
       var name = 'ya-em-' + todayKey() + '.json', file = new File([JSON.stringify(data)], name, {type: 'application/json'});
-      if (navigator.canShare && navigator.canShare({files: [file]})) navigator.share({files: [file], title: name}).catch(function () {});
-      else { var a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
+      if (navigator.canShare && navigator.canShare({files: [file]})) navigator.share({files: [file], title: name}).then(backupDone).catch(function () {});
+      else { var a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); a.remove(); backupDone(); }
     });
   };
   $('btnImport').onclick = function () { $('fImport').click(); };
@@ -1292,7 +1305,7 @@
       't-hist': 'hist', 't-cmp': 'cmpT', 't-cal': 'cal', 't-addmanual': 'addManual', 'l-mname': 'mName', 'l-mgr': 'mGr', 'l-mkcal': 'mKcal', 'btnManual': 'add', 'calHint': 'calHint',
       't-fam': 'fam', 'famHint': 'famHint', 'btnAddPerson': 'addPerson', 'l-pname': 'pName', 'l-pbirth': 'pBirth', 'l-psex': 'pSex', 'l-pw': 'pW', 'l-ph': 'pH', 'l-pact': 'pAct', 'l-pkcal': 'pKcal',
       'l-pcond': 'pCond', 'l-pall': 'pAll', 'pHint': 'pHint', 'btnPSave': 'save', 'btnPDel': 'del', 't-set': 'set', 'l-lang': 'lang', 't-aiset': 'aiSet', 't-aisethint': 'aiSetHint', 'l-key': 'key', 'l-model': 'model',
-      'btnKeySave': 'keySave', 't-shop': 'shop', 'btnShopClear': 'shopClear', 'btnShopUndo': 'shopUndo', 'btnShopSend': 'shopSend', 'btnShopPaste': 'shopPaste', 't-rec': 'rec', 'segCook': 'segCook', 'segBook': 'segBook', 'cookHint': 'cookHint',
+      'btnKeySave': 'keySave', 't-shop': 'shop', 'btnShopClear': 'shopClear', 'bkNow': 'bkNow', 'bkLater': 'bkLater', 'btnShopUndo': 'shopUndo', 'btnShopSend': 'shopSend', 'btnShopPaste': 'shopPaste', 't-rec': 'rec', 'segCook': 'segCook', 'segBook': 'segBook', 'cookHint': 'cookHint',
       'btnCookCat': 'cookFromCat', 'btnCookClear': 'cookClear', 'btnCookGo': 'cookGo', 'btnRecNew': 'recNew', 'l-rname': 'rname', 'l-rsec': 'rsec', 'l-rtime': 'rtime', 'l-rserv': 'rserv', 'l-rphoto': 'rphoto', 'btnRPhoto': 'takePhoto',
       'l-ringr': 'rIngrL', 'l-rsteps': 'rStepsL', 'l-rnote': 'rnote', 'btnROcr': 'rOcr', 'btnRAi': 'rAi', 'rOcrHint': 'rOcrHint', 'btnRSave': 'save', 't-people': 'people', 't-backup': 'backup', 't-backuphint': 'backupHint', 'btnExport': 'exp', 'btnImport': 'imp', 'about': 'about'};
     Object.keys(map).forEach(function (id) { var el = $(id); if (el) el.textContent = T(map[id]); });
@@ -1313,6 +1326,8 @@
     shop = r[5] && r[5].lists && r[5].lists.length ? r[5] : {cur: 'l1', lists: [{id: 'l1', name: T('defList'), items: []}], tpls: []};
     if (r[9] && r[9].items) shopCat = r[9]; else { seedCat(r[6]); saveCat(); }
     applyTexts();
+    renderBkBar();
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(function (p) { if (!p) return navigator.storage.persist(); }).catch(function () {});
     var m = /[?&#]code=(\d{8,14})/.exec(location.href); if (m) openCode(m[1]);
   }).catch(function (e) { document.body.insertAdjacentHTML('afterbegin', '<div class="warn w">IndexedDB: ' + esc(e && e.message || e) + '</div>'); });
   if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js', {scope: './'}).catch(function () {});
