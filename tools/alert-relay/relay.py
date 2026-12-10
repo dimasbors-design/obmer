@@ -12,13 +12,19 @@
   ширина 4  — нет связи с сайтом тревог больше 2 минут;
   высота    — сколько минут идёт тревога, плюс 1.
 
+Инвертор (из Home Assistant на этом же ноутбуке), картинка /p.bmp:
+  ширина 1  — данных нет (не введён ключ или HA не отвечает);
+  ширина 10+N — заряд аккумулятора N %, плюс 200, если есть сеть (свет);
+  высота    — расход дома в ваттах / 10, плюс 1.
+То же в виде JSON: /inv.json. Ключ Home Assistant вводится на странице http://localhost:8088/
+
 Запуск: python3 relay.py   (порт 8088; другой: python3 relay.py 8099)
 Проверка в браузере ноутбука: http://localhost:8088/
 Учебная тревога на 3 минуты:   http://localhost:8088/test  (или /test?part)
 
 Только стандартная библиотека Python 3, ничего ставить не нужно.
 """
-import json, os, struct, sys, threading, time, urllib.request
+import json, os, struct, sys, threading, time, urllib.parse, urllib.request
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -29,6 +35,14 @@ REGION = 'Вінницька область'
 DISTRICTS = ['Вінницький район', 'Гайсинський район', 'Жмеринський район',
              'Могилів-Подільський район', 'Тульчинський район', 'Хмільницький район']
 UA = {'User-Agent': 'obmer-clock-relay/1.0 (+https://dimasbors-design.github.io/obmer/clock/)'}
+
+HA = os.environ.get('HA_URL', 'http://127.0.0.1:8123')
+INV = 'sensor.podval_esp_inverter_anern3200_invertor_'
+ENT = {'pct': INV + 'battery_capacity_percent', 'load': INV + 'ac_output_active_power',
+       'bat': 'sensor.inv_battery_power', 'grid': 'binary_sensor.inv_grid_present'}
+DIR = os.environ.get('STATE_DIRECTORY') or os.path.dirname(os.path.abspath(__file__))
+TOKEN_FILE = os.path.join(DIR, 'ha_token')
+inv = {'ok_at': 0, 'pct': None, 'load': None, 'bat': None, 'grid': None, 'err': ''}
 
 state = {'ok_at': 0, 'full': None, 'parts': {}, 'err': '', 'test_until': 0, 'test_part': False}
 lock = threading.Lock()
@@ -89,6 +103,46 @@ def poller():
         time.sleep(EVERY)
 
 
+def ha_token():
+    try:
+        return open(TOKEN_FILE, encoding='utf-8').read().strip()
+    except OSError:
+        return ''
+
+
+def num(v):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def inv_poller():
+    while True:
+        tok = ha_token()
+        if not tok:
+            inv['err'] = 'не введён ключ Home Assistant'
+        else:
+            try:
+                got = {}
+                for k, e in ENT.items():
+                    req = urllib.request.Request(HA + '/api/states/' + e, headers={'Authorization': 'Bearer ' + tok})
+                    got[k] = json.load(urllib.request.urlopen(req, timeout=5)).get('state')
+                with lock:
+                    inv.update(ok_at=time.time(), pct=num(got['pct']), load=num(got['load']),
+                               bat=num(got['bat']), grid=got['grid'] == 'on' if got['grid'] in ('on', 'off') else None, err='')
+            except Exception as ex:
+                inv['err'] = str(ex)[:200]
+        time.sleep(EVERY)
+
+
+def inv_now():
+    with lock:
+        v = dict(inv)
+    v['fresh'] = time.time() - v['ok_at'] < 60 and v['pct'] is not None
+    return v
+
+
 def current():
     """(код ширины, начало тревоги в секундах или None, подпись)."""
     now = time.time()
@@ -137,6 +191,17 @@ class H(BaseHTTPRequestHandler):
         if path == '/s.json':
             return self.send(200, json.dumps({'code': code, 'start': st, 'text': text}, ensure_ascii=False).encode(),
                              'application/json; charset=utf-8')
+        if path == '/p.bmp':
+            v = inv_now()
+            if not v['fresh']:
+                return self.send(200, bmp(1, 1), 'image/bmp')
+            w = 10 + int(round(max(0, min(100, v['pct'])))) + (200 if v['grid'] else 0)
+            h = 1 + int(round(max(0, min(9990, v['load'] or 0)) / 10))
+            return self.send(200, bmp(w, h), 'image/bmp')
+        if path == '/inv.json':
+            v = inv_now()
+            return self.send(200, json.dumps({k: v[k] for k in ('fresh', 'pct', 'load', 'bat', 'grid', 'err')},
+                                             ensure_ascii=False).encode(), 'application/json; charset=utf-8')
         if path == '/test':
             with lock:
                 state['test_until'] = time.time() + 180
@@ -157,9 +222,41 @@ class H(BaseHTTPRequestHandler):
 <p><a style="color:#8cf" href="/test">Учебная тревога (вся область, 3 мин)</a> ·
 <a style="color:#8cf" href="/test?part">Учебная тревога (район)</a> ·
 <a style="color:#8cf" href="/test/stop">Остановить учебную</a></p>
+{self.inv_html()}
 </body></html>'''
             return self.send(200, page.encode(), 'text/html; charset=utf-8')
         self.send(404, b'not found', 'text/plain')
+
+    def inv_html(self):
+        v = inv_now()
+        if v['fresh']:
+            line = (f"Аккумулятор {v['pct']:.0f} % · расход {v['load'] or 0:.0f} Вт · "
+                    + ('сеть есть' if v['grid'] else 'сети нет' if v['grid'] is False else 'сеть: ?'))
+        else:
+            line = 'Инвертор: нет данных (' + (v['err'] or 'ждём ответа') + ')'
+        form = ''
+        if self.local():
+            form = ('''<form method="post" action="/token" style="margin-top:1em">
+Ключ Home Assistant (длинный токен):<br><input name="t" style="width:90%;font-size:1em" autocomplete="off">
+<button>Сохранить</button></form>
+<p style="color:#999">Где взять: откройте http://localhost:8123 → внизу слева ваше имя → вкладка «Безопасность» →
+«Долгосрочные токены доступа» → «Создать токен», назовите «часы», скопируйте и вставьте сюда.</p>''')
+        return f'<h2 style="margin-top:1.5em">{line}</h2>' + form
+
+    def local(self):
+        return self.client_address[0] in ('127.0.0.1', '::1', '::ffff:127.0.0.1')
+
+    def do_POST(self):
+        if self.path != '/token' or not self.local():
+            return self.send(403, b'forbidden', 'text/plain')
+        n = int(self.headers.get('Content-Length') or 0)
+        t = urllib.parse.parse_qs(self.rfile.read(min(n, 10000)).decode('utf-8', 'replace')).get('t', [''])[0].strip()
+        if t:
+            fd = os.open(TOKEN_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, 'w', encoding='utf-8') as f:
+                f.write(t)
+            inv['err'] = 'ключ сохранён, проверяю…'
+        return self.redirect()
 
     def redirect(self):
         self.send_response(303)
@@ -173,6 +270,7 @@ class H(BaseHTTPRequestHandler):
 def main():
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8088
     threading.Thread(target=poller, daemon=True).start()
+    threading.Thread(target=inv_poller, daemon=True).start()
     print(f'Посредник тревог слушает порт {port}. Проверка: http://localhost:{port}/', flush=True)
     ThreadingHTTPServer(('0.0.0.0', port), H).serve_forever()
 

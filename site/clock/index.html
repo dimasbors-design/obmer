@@ -88,6 +88,8 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
   .pb.go,.pb.no{width:42vw;}
 }
 /* ---- свет (график отключений) и второй экран ---- */
+#inv{font-size:3.2vw;margin-top:0.6vw;color:#9fd49f;font-weight:300;cursor:pointer;} #inv.mid{color:#f2c200;} #inv.low{color:#ff6a5a;} #inv small{font-size:0.75em;color:#999;margin-left:1vw;}
+.night #inv{color:#4a6282;} .night #inv.low{color:#8a3a30;}
 #power{font-size:4.2vw;margin-top:1vw;color:#f0b060;font-weight:300;line-height:1.15;cursor:pointer;}
 #power.off{color:#ff6a5a;font-weight:400;}
 #pg2{display:none;position:absolute;top:0;left:0;right:0;bottom:0;background:#000;z-index:9;padding:3vh 3vw;
@@ -123,7 +125,7 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
 #pg2 .hint{position:absolute;bottom:1vh;left:3vw;right:3vw;font-size:1.6vw;color:#555;text-align:center;}
 #pg2 .na{color:#888;}
 .night #power,.night #pg2 h2,.night .plab,.night .pst,.night .prow{color:#4a6282;} .night .prow.cur{background:#0c1018;outline-color:#4a6282;}
-@media (orientation:portrait){ #power{font-size:4.8vw;margin-top:0.4vw;} #pg2 h2{font-size:5vw;} .plab{font-size:4vw;} #pg2 .hint{font-size:2.4vw;}
+@media (orientation:portrait){ #power{font-size:4.8vw;margin-top:0.4vw;} #inv{font-size:4.4vw;} #pg2 h2{font-size:5vw;} .plab{font-size:4vw;} #pg2 .hint{font-size:2.4vw;}
   #aside{left:3vw;right:3vw;top:2vh;} .abig{font-size:5vw;} .asm{font-size:3vw;}
   /* вертикально блоки идут друг под другом, чтобы не наезжали при любой длине текста */
   #aside,#pnow,#ppow{position:static;width:auto;margin-bottom:2vh;} .pst{font-size:8vw;} .prow{font-size:3.2vw;margin-bottom:0.3vh;}
@@ -181,6 +183,7 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
     <div id="date"></div>
     <div id="weather"></div>
     <div id="power"></div>
+    <div id="inv"></div>
   </div>
   <div id="right">
     <div id="mon"></div>
@@ -697,6 +700,7 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
   setInterval(function(){ if(pg3.className==='on') drawPg3(); }, 20*1000);
   pg3.addEventListener('click', function(){ showPg3(false); }, false);
   $('power').addEventListener('click', function(e){ e.stopPropagation(); showPg2(true); }, false);
+  $('inv').addEventListener('click', function(e){ e.stopPropagation(); showPg2(true); }, false);
   $('alarm').addEventListener('click', function(e){ e.stopPropagation(); showPg2(true); }, false);
 
   // ===== Новости Винницы вслух =====
@@ -883,12 +887,34 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
       if(done) return; done=true; clearTimeout(to);
       var w=im.naturalWidth||im.width, h=im.naturalHeight||im.height, t=new Date().getTime();
       RL={w:w, start:t-(h-1)*60000, t:t}; drawAlerts();
+      pollInv(base);
     };
     im.onerror=function(){ if(done) return; done=true; clearTimeout(to); relayFail(); };
     im.src=base.replace(/\/+$/,'')+'/s.bmp?t='+new Date().getTime();
   }
+  // инвертор: ноутбук читает Home Assistant и отдаёт /p.bmp (ширина 10+заряд%, +200 если есть сеть; высота 1+расход/10 Вт)
+  var INV=null;
+  function drawInv(){
+    var el=$('inv'), ok=INV && new Date().getTime()-INV.t<90*1000;
+    if(!ok){ el.innerHTML=''; el.className=''; return; }
+    el.innerHTML='\ud83d\udd0b '+INV.pct+'% \u00b7 '+INV.load+' Вт<small>'+(INV.grid?'от сети':'от аккумулятора')+'</small>';
+    el.className = INV.pct<20 ? 'low' : INV.pct<50 ? 'mid' : '';
+  }
+  function pollInv(base){
+    var im=new Image(), done=false;
+    var to=setTimeout(function(){ done=true; im.onload=im.onerror=null; }, 8000);
+    im.onload=function(){
+      if(done) return; done=true; clearTimeout(to);
+      var w=im.naturalWidth||im.width, h=im.naturalHeight||im.height;
+      if(w<10){ INV=null; drawInv(); return; }
+      var g=w>=200; if(g) w-=200;
+      INV={pct:w-10, load:(h-1)*10, grid:g, t:new Date().getTime()}; drawInv();
+    };
+    im.onerror=function(){ done=true; clearTimeout(to); };
+    im.src=base.replace(/\/+$/,'')+'/p.bmp?t='+new Date().getTime();
+  }
   var rlStarted=false;
-  function startRelay(){ if(rlStarted||!RELAY) return; rlStarted=true; pollRelay(); setInterval(function(){ if(RELAY) pollRelay(); }, 10*1000); setInterval(drawAlerts, 30*1000); }
+  function startRelay(){ if(rlStarted||!RELAY) return; rlStarted=true; pollRelay(); setInterval(function(){ if(RELAY) pollRelay(); }, 10*1000); setInterval(drawAlerts, 30*1000); setInterval(drawInv, 30*1000); }
   // запускаем после полной загрузки страницы: если ноутбук выключен, Safari не «висит» в загрузке
   if(document.readyState==='complete') setTimeout(startRelay, 2000);
   else window.addEventListener('load', function(){ setTimeout(startRelay, 2000); }, false);
