@@ -253,7 +253,17 @@ html,body{margin:0;padding:0;height:100%;background:#000;color:#f2f2f2;overflow:
   // (http://10.0.1.69:8123/local/panel/): со страницы github.io (https) браузер такие данные не пускает.
   var haHome = location.protocol==='http:';
   var RELAY = 'http://'+location.hostname+':8088';
-  var IV=null;
+  var IV=null, BPH=[];
+  var BAT_WH = 5000;   // ёмкость аккумуляторов, Вт·ч (5 кВт·ч) — для «хватит на …»
+  // сколько ещё продержится батарея при нынешней нагрузке: заряд × ёмкость / разряд (среднее за ~2 мин)
+  function left(pct){
+    if(BPH.length<2) return '';
+    var sum=0; for(var i=0;i<BPH.length;i++) sum+=BPH[i]; var avg=sum/BPH.length;
+    if(avg<=20) return '';
+    var m=Math.round(BAT_WH*pct/100/avg*60), h=Math.floor(m/60);
+    if(h>=48) return 'хватит больше 2 суток';
+    return 'хватит на ≈ '+(h? h+' ч ':'')+(h>=10?'':(m%60)+' мин');
+  }
   function drawInv(){
     var el=$('inv');
     function na(t){ el.className='na'; $('ibat').innerHTML='--'; $('iload').innerHTML='Инвертор'; $('igrid').innerHTML=t; $('igrid').className=''; }
@@ -266,7 +276,7 @@ html,body{margin:0;padding:0;height:100%;background:#000;color:#f2f2f2;overflow:
     $('iload').innerHTML = (w===null||w===undefined) ? '' : 'Дом: '+Math.round(w)+' Вт';
     var s='', has=(bp!==null&&bp!==undefined);
     if(IV.grid===true) s='сеть есть'+(has&&bp<-20?' · заряд '+Math.round(-bp)+' Вт':'');
-    else if(IV.grid===false) s='нет сети · батарея'+(has&&bp>20?' '+Math.round(bp)+' Вт':'');
+    else if(IV.grid===false){ s='нет сети · батарея'+(has&&bp>20?' '+Math.round(bp)+' Вт':''); var lf=left(b); if(lf) s+='<br>'+lf; }
     $('igrid').innerHTML=s; $('igrid').className = IV.grid===false?'off':'';
   }
   function loadInv(){
@@ -274,6 +284,7 @@ html,body{margin:0;padding:0;height:100%;background:#000;color:#f2f2f2;overflow:
     var x=new XMLHttpRequest(); x.open('GET',RELAY+'/inv.json?t='+new Date().getTime(),true); x.timeout=8000;
     x.onreadystatechange=function(){ if(x.readyState!==4) return;
       if(x.status===200){ try{ IV=JSON.parse(x.responseText); }catch(e){ IV=null; } } else IV=null;
+      if(IV && IV.fresh && typeof IV.bat==='number'){ BPH.push(IV.bat); if(BPH.length>8) BPH.shift(); }
       drawInv(); };
     x.send();
   }
