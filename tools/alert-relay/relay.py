@@ -16,6 +16,9 @@
   ширина 1  — данных нет (не введён ключ или HA не отвечает);
   ширина 10+N — заряд аккумулятора N %, плюс 200, если есть сеть (свет);
   высота    — расход дома в ваттах / 10, плюс 1.
+Сколько хватит аккумулятора при нынешней нагрузке, картинка /r.bmp:
+  ширина 1 — неизвестно (нет данных или не введена ёмкость), иначе 2 + минуты (не больше 2880).
+  Считается так: (заряд − 20 %) × ёмкость А·ч × 24 В / (расход / 0,9 КПД).
 То же в виде JSON: /inv.json. Ключ Home Assistant вводится на странице http://localhost:8088/
 
 Запуск: python3 relay.py   (порт 8088; другой: python3 relay.py 8099)
@@ -42,6 +45,8 @@ ENT = {'pct': INV + 'battery_capacity_percent', 'load': INV + 'ac_output_active_
        'bat': 'sensor.inv_battery_power', 'grid': 'binary_sensor.inv_grid_present'}
 DIR = os.environ.get('STATE_DIRECTORY') or os.path.dirname(os.path.abspath(__file__))
 TOKEN_FILE = os.path.join(DIR, 'ha_token')
+CAP_FILE = os.path.join(DIR, 'battery_ah')
+VOLT, CUTOFF, EFF = 24, 20, 0.9   # аккумулятор 24 В, инвертор отключает при 20 %, КПД инвертора
 inv = {'ok_at': 0, 'pct': None, 'load': None, 'bat': None, 'grid': None, 'err': ''}
 
 state = {'ok_at': 0, 'full': None, 'parts': {}, 'err': '', 'test_until': 0, 'test_part': False}
@@ -136,10 +141,23 @@ def inv_poller():
         time.sleep(EVERY)
 
 
+def battery_ah():
+    try:
+        return float(open(CAP_FILE, encoding='utf-8').read().strip().replace(',', '.'))
+    except (OSError, ValueError):
+        return 0
+
+
 def inv_now():
     with lock:
         v = dict(inv)
     v['fresh'] = time.time() - v['ok_at'] < 60 and v['pct'] is not None
+    ah, load = battery_ah(), v['load'] or 0
+    v['ah'] = ah
+    v['mins'] = None
+    if v['fresh'] and ah > 0 and load > 5:
+        wh = max(0, v['pct'] - CUTOFF) / 100 * ah * VOLT
+        v['mins'] = int(wh / (load / EFF) * 60)
     return v
 
 
@@ -198,9 +216,12 @@ class H(BaseHTTPRequestHandler):
             w = 10 + int(round(max(0, min(100, v['pct'])))) + (200 if v['grid'] else 0)
             h = 1 + int(round(max(0, min(9990, v['load'] or 0)) / 10))
             return self.send(200, bmp(w, h), 'image/bmp')
+        if path == '/r.bmp':
+            m = inv_now()['mins']
+            return self.send(200, bmp(1 if m is None else 2 + min(m, 2880), 1), 'image/bmp')
         if path == '/inv.json':
             v = inv_now()
-            return self.send(200, json.dumps({k: v[k] for k in ('fresh', 'pct', 'load', 'bat', 'grid', 'err')},
+            return self.send(200, json.dumps({k: v[k] for k in ('fresh', 'pct', 'load', 'bat', 'grid', 'ah', 'mins', 'err')},
                                              ensure_ascii=False).encode(), 'application/json; charset=utf-8')
         if path == '/test':
             with lock:
@@ -232,25 +253,44 @@ class H(BaseHTTPRequestHandler):
         if v['fresh']:
             line = (f"Аккумулятор {v['pct']:.0f} % · расход {v['load'] or 0:.0f} Вт · "
                     + ('сеть есть' if v['grid'] else 'сети нет' if v['grid'] is False else 'сеть: ?'))
+            if v['mins'] is not None:
+                line += f" · хватит на {v['mins'] // 60} ч {v['mins'] % 60:02d} мин"
         else:
             line = 'Инвертор: нет данных (' + (v['err'] or 'ждём ответа') + ')'
         form = ''
         if self.local():
-            form = ('''<form method="post" action="/token" style="margin-top:1em">
+            form = (f'''<form method="post" action="/token" style="margin-top:1em">
 Ключ Home Assistant (длинный токен):<br><input name="t" style="width:90%;font-size:1em" autocomplete="off">
+<button>Сохранить</button></form>
+<form method="post" action="/cap" style="margin-top:1em">
+Ёмкость аккумуляторов, А·ч (при 24 В), сейчас: {self.cap_txt()}<br><input name="a" style="width:8em;font-size:1em" inputmode="decimal">
 <button>Сохранить</button></form>
 <p style="color:#999">Где взять: откройте http://localhost:8123 → внизу слева ваше имя → вкладка «Безопасность» →
 «Долгосрочные токены доступа» → «Создать токен», назовите «часы», скопируйте и вставьте сюда.</p>''')
         return f'<h2 style="margin-top:1.5em">{line}</h2>' + form
 
+    def cap_txt(self):
+        a = battery_ah()
+        return f'{a:g} А·ч' if a else 'не введена'
+
     def local(self):
         return self.client_address[0] in ('127.0.0.1', '::1', '::ffff:127.0.0.1')
 
     def do_POST(self):
-        if self.path != '/token' or not self.local():
+        if self.path not in ('/token', '/cap') or not self.local():
             return self.send(403, b'forbidden', 'text/plain')
         n = int(self.headers.get('Content-Length') or 0)
-        t = urllib.parse.parse_qs(self.rfile.read(min(n, 10000)).decode('utf-8', 'replace')).get('t', [''])[0].strip()
+        q = urllib.parse.parse_qs(self.rfile.read(min(n, 10000)).decode('utf-8', 'replace'))
+        if self.path == '/cap':
+            a = (q.get('a', [''])[0]).strip().replace(',', '.')
+            try:
+                if float(a) >= 0:
+                    with open(CAP_FILE, 'w', encoding='utf-8') as f:
+                        f.write(a)
+            except ValueError:
+                pass
+            return self.redirect()
+        t = q.get('t', [''])[0].strip()
         if t:
             fd = os.open(TOKEN_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             with os.fdopen(fd, 'w', encoding='utf-8') as f:
