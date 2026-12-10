@@ -21,6 +21,18 @@ html,body{margin:0;padding:0;height:100%;background:#000;color:#f2f2f2;overflow:
 .tile{float:left;width:17vw;height:19vh;margin:0 0 2vh 1vw;border:1px solid #1e1e1e;border-radius:1.2vw;
   -webkit-box-sizing:border-box;box-sizing:border-box;padding:1vh 1vw;color:#444;font-size:2.2vw;line-height:1.2;}
 .tile small{display:block;font-size:0.75em;color:#2c2c2c;margin-top:0.6vh;}
+/* инвертор (данные из Home Assistant, только когда панель открыта с домашнего сервера) */
+#inv{position:absolute;right:0;top:0;width:34vw;text-align:right;line-height:1.15;}
+#inv .ib{font-size:11vw;font-weight:300;color:#7fd6a0;line-height:1;}
+#inv .ib i{font-style:normal;font-size:0.4em;margin-left:0.5vw;color:#5a9a72;}
+#inv.low .ib{color:#ffb84d;} #inv.crit .ib{color:#ff6a5a;}
+#iload{font-size:3.6vw;color:#ddd;font-weight:300;margin-top:1vh;}
+#igrid{font-size:2.6vw;color:#888;font-weight:300;margin-top:0.8vh;}
+#igrid.off{color:#ff6a5a;}
+#inv.na .ib{color:#333;} #inv.na .ib i{color:#333;} #inv.na #iload{color:#444;} #inv.na #igrid{color:#333;}
+#inv.old{opacity:0.45;}
+.night #inv .ib,.night #inv .ib i,.night #iload,.night #igrid{color:#4a6282;}
+.night #inv.crit .ib,.night #igrid.off{color:#7a3a36;}
 /* полоса отключений */
 #pw{position:absolute;left:3vw;right:3vw;top:72vh;height:12vh;cursor:pointer;}
 #pwt{font-size:3.4vw;color:#f0b060;font-weight:300;white-space:nowrap;overflow:hidden;line-height:1.1;}
@@ -73,7 +85,7 @@ html,body{margin:0;padding:0;height:100%;background:#000;color:#f2f2f2;overflow:
     <div id="dow"></div>
   </div>
   <div id="tiles">
-    <div class="tile">Инвертор<small>заряд, сеть · скоро</small></div>
+    <div id="inv" class="na"><div class="ib"><span id="ibat">--</span><i>%</i></div><div id="iload"></div><div id="igrid"></div></div>
   </div>
   <div id="pw">
     <div id="pwt"></div>
@@ -234,6 +246,50 @@ html,body{margin:0;padding:0;height:100%;background:#000;color:#f2f2f2;overflow:
     var r=e.target.getAttribute && e.target.getAttribute('data-r'); if(!r) return;
     $('rov').className=''; if(r!=='close') playRadio(+r);
   }, false);
+
+  // ===== Инвертор Anern через Home Assistant =====
+  // Работает, когда панель открыта с домашнего сервера (http://10.0.1.69:8123/local/panel/).
+  // Ключ доступа (long-lived token) один раз передаётся в ссылке ?ha=... и запоминается на телефоне.
+  var HA_E='sensor.podval_esp_inverter_anern3200_invertor_';
+  var INV={bat:HA_E+'battery_capacity_percent', load:HA_E+'ac_output_active_power',
+           bp:'sensor.inv_battery_power', grid:'binary_sensor.inv_grid_present'};
+  var haTok=null, invOk=0;
+  (function(){
+    var m=/[?&]ha=([^&#]+)/.exec(location.search);
+    try{ if(m){ localStorage.setItem('haToken',decodeURIComponent(m[1])); history.replaceState(null,'',location.pathname); }
+         haTok=localStorage.getItem('haToken'); }catch(e){}
+  })();
+  var haHome = location.protocol==='http:' && location.port==='8123';
+  function haGet(id, cb){
+    var x=new XMLHttpRequest(); x.open('GET','/api/states/'+id,true);
+    x.setRequestHeader('Authorization','Bearer '+haTok);
+    x.onreadystatechange=function(){ if(x.readyState!==4) return;
+      var v=null; if(x.status===200){ try{ v=JSON.parse(x.responseText).state; }catch(e){} } cb(v); };
+    x.send();
+  }
+  var IV={};
+  function drawInv(){
+    var el=$('inv'), b=parseFloat(IV.bat), w=parseFloat(IV.load), bp=parseFloat(IV.bp), now=new Date().getTime();
+    if(!haHome){ el.className='na'; $('ibat').innerHTML='--'; $('iload').innerHTML='Инвертор'; $('igrid').innerHTML='только с домашнего сервера'; return; }
+    if(!haTok){ el.className='na'; $('ibat').innerHTML='--'; $('iload').innerHTML='Инвертор'; $('igrid').innerHTML='нужен ключ Home Assistant'; return; }
+    if(isNaN(b)){ el.className='na'; $('ibat').innerHTML='--'; $('iload').innerHTML='Инвертор'; $('igrid').innerHTML='нет данных'; return; }
+    el.className=(b<=20?'crit':b<=40?'low':'')+(now-invOk>2*60*1000?' old':'');
+    $('ibat').innerHTML=Math.round(b);
+    $('iload').innerHTML = isNaN(w) ? '' : 'Дом: '+Math.round(w)+' Вт';
+    var g=IV.grid, s;
+    if(g==='on') s = 'сеть есть'+(!isNaN(bp)&&bp<-20?' · заряд '+Math.round(-bp)+' Вт':'');
+    else if(g==='off') s = 'нет сети · от батареи'+(!isNaN(bp)&&bp>20?' '+Math.round(bp)+' Вт':'');
+    else s='';
+    $('igrid').innerHTML=s; $('igrid').className = g==='off'?'off':'';
+  }
+  function loadInv(){
+    if(!haHome || !haTok){ drawInv(); return; }
+    var keys=['bat','load','bp','grid'], left=keys.length, got={};
+    for(var i=0;i<keys.length;i++) (function(k){ haGet(INV[k], function(v){ got[k]=v; if(--left) return;
+      if(got.bat!==null && got.bat!=='unavailable' && got.bat!=='unknown'){ IV=got; invOk=new Date().getTime(); }
+      drawInv(); }); })(keys[i]);
+  }
+  loadInv(); setInterval(loadInv, 15*1000);
 
   // офлайн: страница и последний график света сохраняются на телефоне (sw.js)
   if('serviceWorker' in navigator){ try{ navigator.serviceWorker.register('sw.js'); }catch(e){} }
