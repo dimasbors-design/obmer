@@ -68,6 +68,7 @@ jobs:
           V=$(TZ=Europe/Kyiv git log -1 --format=%cd --date=format-local:'%d.%m %H:%M' -- site/clock/index.html)
           sed -i "s|<span id=\"verV\">[^<]*<|<span id=\"verV\">$V<|" site/clock/index.html
           grep -o '<span id="verV">[^<]*<' site/clock/index.html
+          echo "$V" > site/clock/version.txt   # часы сверяют с ним свою версию и обновляются сами
           sed -i "s/^# версия:.*/# версия: $(cat site/clock/index.html | sha1sum | cut -c1-12)/" site/clock/offline.appcache
           cat site/clock/offline.appcache
       - uses: actions/configure-pages@v5

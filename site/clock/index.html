@@ -54,9 +54,9 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
 /* ---- кухонные таймеры ---- */
 #left{cursor:pointer;}
 /* дата сборки часов, слева от времени: видно, обновились ли часы */
-#ver{position:absolute;top:1vh;left:0.6vw;font-size:1.1vw;line-height:1.3;color:#555;text-align:left;z-index:1;}
+#ver{position:absolute;top:1vh;left:0.6vw;font-size:1.4vw;line-height:1.3;color:#555;text-align:left;z-index:1;}
 .night #ver{color:#2a3646;}
-@media (orientation:portrait){ #ver{top:8vh;left:1vw;font-size:1.7vw;} }
+@media (orientation:portrait){ #ver{top:6vh;left:1vw;width:10vw;font-size:2.4vw;} }
 #timers{position:absolute;top:73vh;left:1%;width:19%;bottom:1vh;text-align:center;}
 #timers .tm{display:block;width:auto;margin:0 0 1vh 0;text-align:center;font-size:3.6vw;white-space:nowrap;padding-left:0;padding-right:0;}
 .tm{display:inline-block;margin:0 0.6vw;padding:0.6vw 0.8vw;border:2px solid #3a6;border-radius:1.2vw;
@@ -209,7 +209,7 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
   /* вертикально: две колонки под временем — слева день и погода, справа свет и аккумулятор */
   #lc,#rc{display:inline-block;vertical-align:top;width:48%;margin-top:0.5vh;}
   #rc{border-left:1px solid #333;}
-  #date{font-size:6vw;} #weather{font-size:4.2vw;margin-top:0.6vw;} #weather small{margin-left:0;} #mon{font-size:6vw;}
+  #date{font-size:6vw;} #weather{font-size:5.2vw;margin-top:0.6vw;} #weather small{margin-left:0;} #mon{font-size:6vw;}
   /* слева: день, свет, погода; справа только инвертор, крупнее */
   #power{font-size:4vw !important;margin-top:0.6vh !important;} #weather{margin-top:0.8vh;}
   #inv{font-size:5.2vw !important;margin-top:1vh;} #inv small{font-size:0.75em;color:#ccc;margin-top:1vh;line-height:1.3;} #inv .sep{display:none;} #inv .lf{display:block;}
@@ -861,7 +861,26 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
   try{
     var ac=window.applicationCache, updWait=false;
     // новая версия скачана: перезагружаемся, как только ничего не идёт (таймер, чтение, радио, рецепт на экране)
-    var updTry=function(){ if(updWait && !timers.length && !reading && radioOn<0 && $('kov').className!=='on' && $('sov').className!=='on') location.reload(); };
+    var updIdle=function(){ return !timers.length && !reading && radioOn<0 && $('kov').className!=='on' && $('sov').className!=='on'; };
+    var updTry=function(){ if(updWait && updIdle()) location.reload(); };
+    // Запасной путь: приложение с экрана «Домой» на старом iPad не замечает новую версию через офлайн-кэш.
+    // Раз в 10 минут сверяем свою версию с version.txt на сайте. Если она другая и офлайн-кэш за 45 секунд
+    // не обновил часы сам, открываем их заново из сети по адресу с ?v=.
+    var verNew='', verAt=0;
+    var verChk=function(){
+      var mine=($('verV').innerHTML||'').replace(/^\s+|\s+$/g,''); if(!mine || mine==='dev') return;
+      var x=new XMLHttpRequest();
+      x.open('GET','version.txt?t='+new Date().getTime(),true);
+      x.onreadystatechange=function(){
+        if(x.readyState!==4 || !(x.status===200 || (x.status===0 && x.responseText))) return;
+        var v=(x.responseText||'').replace(/^\s+|\s+$/g,'');
+        if(!v || v===mine || v.length>20 || !/^[0-9. :]+$/.test(v)) return;
+        if(!verNew){ verNew=v; verAt=new Date().getTime(); try{ if(ac) ac.update(); }catch(e){} }
+      };
+      try{ x.send(); }catch(e){}
+    };
+    var verGo=function(){ if(verNew && new Date().getTime()-verAt>45*1000 && updIdle()) location.replace('index.html?v='+encodeURIComponent(verNew)+'&t='+new Date().getTime()); };
+    setTimeout(verChk, 15*1000); setInterval(verChk, 10*60*1000); setInterval(verGo, 15*1000);
     if(ac){
       ac.addEventListener('updateready', function(){
         try{ ac.swapCache(); }catch(e){}
