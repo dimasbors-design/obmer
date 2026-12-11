@@ -1,0 +1,7 @@
+{
+  "name": "obmer-tests",
+  "private": true,
+  "description": "Проверки «Я ЕМ», часов и сервера списка. Запуск: npm test",
+  "scripts": { "test": "node run.js" },
+  "devDependencies": { "playwright": "^1.50.0" }
+}
