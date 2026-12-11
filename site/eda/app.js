@@ -1103,18 +1103,35 @@
       .catch(function () { srvState = T('srvErr'); })
       .then(function () { srvBusy = false; if ($('srvSt')) { $('srvSt').textContent = srvState; } if (srvAgain) srvSoon(); });
   }
-  // «молоко хлеб» без запятых (диктовка) -> два пункта, если все слова знакомы по справочнику
+  // «молоко хлеб» без запятых (диктовка) -> отдельные пункты по словам справочника.
+  // Незнакомые слова подряд остаются одним пунктом («стегно»), прилагательное прилипает к следующему слову («красный перец»).
   function splitByCat(t) {
     var w = E.norm(t).replace(/[.,!?]/g, ' ').split(' ').filter(Boolean); if (w.length < 2) return null;
-    var first = {}; shopCat.items.forEach(function (c) { [c.nm, c.ru, c.uk].forEach(function (n) { var f = E.norm(n || '').split(' ')[0]; if (f.length >= 3) first[f] = 1; }); });
-    var out = [], i = 0;
+    var first = {}, bag = {};
+    shopCat.items.forEach(function (c) { [c.nm, c.ru, c.uk].forEach(function (n) { n = E.norm(n || ''); if (!n) return; var p = n.split(' '); if (p[0].length >= 3) first[p[0]] = 1; if (p.length > 1) bag[p.slice().sort().join(' ')] = c; }); });
+    function cap(x) { return x.charAt(0).toUpperCase() + x.slice(1); }
+    function isAdj(x) { return /(ый|ий|ой|ая|яя|ое|ее|ые|ие|ні|на|не)$/.test(x) && x.length > 4; }
+    var out = [], run = [], known = 0, i = 0, lastSoft = false;
+    function flush() {
+      if (!run.length) return;
+      if (lastSoft && out.length && run.every(isAdj)) out[out.length - 1] += ' ' + run.join(' ');   // «сок апельсиновый»
+      else out.push(cap(run.join(' ')));
+      run = []; lastSoft = false;
+    }
     while (i < w.length) {
       var hit = null;
-      for (var n = Math.min(3, w.length - i); n >= 1 && !hit; n--) { var ph = w.slice(i, i + n).join(' '), c = findCat(ph); if (c) hit = [n, ciName(c)]; else if (n === 1 && first[ph]) hit = [1, ph.charAt(0).toUpperCase() + ph.slice(1)]; }
-      if (!hit) return null;
-      out.push(hit[1]); i += hit[0];
+      for (var n = Math.min(3, w.length - i); n >= 1 && !hit; n--) {
+        var ph = w.slice(i, i + n), c = findCat(ph.join(' ')) || (n > 1 && bag[ph.slice().sort().join(' ')]);
+        if (c) hit = [n, ciName(c), true]; else if (n === 1 && first[ph[0]]) hit = [1, cap(ph[0]), false];
+      }
+      if (!hit) { run.push(w[i]); i++; continue; }
+      known++;
+      if (run.length && isAdj(run[run.length - 1]) && !hit[2]) { lastSoft = false; run.push(w[i]); flush(); }
+      else { flush(); out.push(hit[1]); lastSoft = hit[0] === 1; }
+      i += hit[0];
     }
-    return out.length > 1 ? out : null;
+    flush();
+    return known && out.length > 1 ? out : null;
   }
   function srvSplitNew(L, old) {
     var did = false;
