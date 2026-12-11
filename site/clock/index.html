@@ -41,6 +41,7 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
   border-radius:50%;background:#ffb84d;color:#000;font-weight:500;}
 #ev{font-size:1em;color:#ffd27a;font-weight:400;line-height:1.25;}
 #soon{font-size:0.75em;margin-top:1.6vh;color:#bbb;font-weight:300;line-height:1.25;}
+#soon .memo{font-size:0.75em;}
 #sel{display:none;font-size:0.9em;color:#eee;font-weight:300;line-height:1.25;}
 #sel b{font-weight:500;color:#8cc8ff;} #sel .none{color:#888;}
 #bottom.selmode #ev,#bottom.selmode #soon{display:none;}
@@ -352,7 +353,7 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
   function eventsOfYear(y){
     if(evCache[y]) return evCache[y];
     var map = {}, i, f, k;
-    function add(m,d,txt,t){ k=key(m,d); (map[k]=map[k]||[]).push({t:txt,k:t}); }
+    function add(m,d,txt,t,ft){ k=key(m,d); (map[k]=map[k]||[]).push({t:txt,k:t,f:ft}); }
     for(i=0;i<FIXED.length;i++){ f=FIXED[i]; add(+f[0].substr(3,2)-1, +f[0].substr(0,2), f[1], f[2]); }
     var E = easter(y);
     function rel(n,txt,t){ var x=new Date(E.getFullYear(),E.getMonth(),E.getDate()+n); add(x.getMonth(),x.getDate(),txt,t); }
@@ -367,7 +368,7 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
       else if(f[3]==='m'){ txt = 'День памяти: '+txt+(n>0?', '+n+' '+yrs(n):''); kind='m'; }
       else if(f[3]==='w') txt = '\ud83d\udc8d '+txt+(n>0?', '+n+' '+yrs(n):'');
       if(n<0) continue;
-      add(+f[0].substr(3,2)-1, +f[0].substr(0,2), txt, kind);
+      add(+f[0].substr(3,2)-1, +f[0].substr(0,2), txt, kind, f[3]);
     }
     evCache[y]=map; return map;
   }
@@ -384,9 +385,16 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
     var t = eventsOn(now);
     $('ev').innerHTML = t.length ? names(t,'<br>') : '';
     var s='';
+    // напоминание заранее: день рождения — за 7 дней, день памяти и день рождения ушедших — за 3 дня и мельче, остальное — за 30
     for(var n=1;n<=30;n++){
-      var x=new Date(now.getFullYear(),now.getMonth(),now.getDate()+n), l=eventsOn(x);
-      if(l.length){ s = (n===1?'Завтра':'Через '+n+' '+plural(n))+': '+names(l); break; }
+      var x=new Date(now.getFullYear(),now.getMonth(),now.getDate()+n), l=eventsOn(x), r=[];
+      for(var j=0;j<l.length;j++){
+        var e=l[j], mem=(e.f==='m'||e.f==='bd');
+        if(e.f==='b' && n>7) continue;
+        if(mem && n>3) continue;
+        r.push(mem?'<span class="memo">'+e.t+'</span>':e.t);
+      }
+      if(r.length){ s = (n===1?'Завтра':'Через '+n+' '+plural(n))+': '+r.join(' · '); break; }
     }
     $('soon').innerHTML = s;
     fitBottom();
