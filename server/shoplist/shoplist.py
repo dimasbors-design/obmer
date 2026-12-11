@@ -9,6 +9,7 @@ DATA = os.environ.get('SHOP_DATA', '/data/shop.json')
 PORT = int(os.environ.get('SHOP_PORT', '8091'))
 FIELDS = ('t', 'cat', 'done', 'dt')
 LOCK = threading.Lock()
+GIF = b'GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff!\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;'
 
 
 def load():
@@ -150,6 +151,13 @@ class H(BaseHTTPRequestHandler):
             return self.reply(200, {'ok': True})
         if not self.authed(q):
             return self.reply(401, {'error': 'bad key'})
+        if u.path == '/api/add':
+            # для старого Safari (часы на iPad): добавить картинкой по http, ответ — 1x1 GIF
+            with LOCK:
+                db = load()
+                if add_texts(db, split_text((q.get('text') or [''])[0]), 'clock'):
+                    save(db)
+            return self.reply(200, GIF, 'image/gif')
         if u.path == '/api/list':
             with LOCK:
                 return self.reply(200, load())

@@ -60,6 +60,17 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
 .tm.add{border-color:#333;color:#777;}
 .tm.done{border-color:#f44;color:#fff;background:#a00;}
 .tm.done.blink{background:#000;color:#f66;}
+/* ---- 🛒 в общий список покупок (домашний сервер, server/shoplist) ---- */
+.tm.shop{border-color:#3a6;background:#2d6a2a;color:#fff;}
+#sov{display:none;position:absolute;top:0;left:0;right:0;bottom:0;background:#000;z-index:12;padding:4vh 5vw;text-align:left;}
+#sov.on{display:block;}
+#sov h3{margin:0 0 3vh;font-size:4.4vw;font-weight:300;color:#9f9;}
+#sov form{display:-webkit-box;display:-webkit-flex;display:flex;margin:0;}
+#sovIn{-webkit-box-flex:1;-webkit-flex:1;flex:1;min-width:0;font-size:3.6vw;padding:1.6vw;border:3px solid #3a6;border-radius:1.2vw;background:#fff;color:#000;-webkit-appearance:none;}
+#sov .b{font-size:3.4vw;padding:1.6vw 2.4vw;border-radius:1.2vw;margin-left:1.6vw;cursor:pointer;line-height:1.2;}
+#sov .go{background:#3a6;color:#000;} #sov .no{background:#222;color:#aaa;}
+#sovMsg{margin-top:3vh;font-size:2.6vw;color:#aaa;line-height:1.3;}
+#sovMsg.ok{font-size:4vw;color:#9f9;} #sovMsg.err{color:#f88;}
 #ov{display:none;position:absolute;top:0;left:0;right:0;bottom:0;background:#000;z-index:10;text-align:center;}
 #ov.on{display:block;}
 #rov{display:none;position:absolute;top:0;left:0;right:0;bottom:0;background:#000;z-index:11;text-align:center;padding-top:4vh;}
@@ -219,6 +230,11 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
   <div id="rov">
     <h3 id="rovt">Что включить?</h3>
     <div id="rovl"></div>
+  </div>
+  <div id="sov">
+    <h3>&#128722; Что купить?</h3>
+    <form id="sovF" action="#"><input id="sovIn" type="text" autocomplete="off" autocorrect="off" placeholder="молоко, хлеб, яйца"><span class="b go" id="sovGo">В список</span><span class="b no" id="sovNo">&#10005;</span></form>
+    <div id="sovMsg"></div>
   </div>
   <div id="ov">
     <div id="ovt">05:00</div>
@@ -459,6 +475,34 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
       }
     }catch(e){}
   }
+  // ===== 🛒 Общий список покупок: продиктовать и отправить на домашний сервер (server/shoplist) =====
+  // Ключ задаётся один раз ссылкой ...clock/?shop=КЛЮЧ (запоминается), ?shop=off — убрать кнопку.
+  // Отправка картинкой по http (как у тревог): старый Safari со страницы https разрешает только так.
+  var SHOPK=null, SHOPU='http://10.0.1.69:8091', sovT=null;
+  try{
+    var sm=location.search.match(/[?&]shop=([^&]+)/);
+    if(sm){ SHOPK=decodeURIComponent(sm[1]); if(SHOPK==='off'){ localStorage.removeItem('clockShop'); SHOPK=null; } else localStorage.setItem('clockShop',SHOPK); }
+    else SHOPK=localStorage.getItem('clockShop');
+  }catch(e){}
+  function closeShop(){ if(sovT){ clearTimeout(sovT); sovT=null; } $('sovIn').blur(); $('sov').className=''; }
+  function openShop(){
+    var inp=$('sovIn'); inp.value=''; $('sovMsg').className=''; $('sovMsg').innerHTML='Нажмите &#127908; на клавиатуре и назовите продукты. Потом «В список».';
+    $('sov').className='on'; inp.focus();
+    if(sovT) clearTimeout(sovT); sovT=setTimeout(closeShop, 3*60*1000);
+  }
+  function sendShop(){
+    var txt=$('sovIn').value.replace(/^\s+|\s+$/g,''); if(!txt) return;
+    var im=new Image(), done=false, msg=$('sovMsg');
+    $('sovIn').blur(); msg.className=''; msg.innerHTML='Отправляю…';
+    var to=setTimeout(function(){ fail(); }, 8000);
+    function fail(){ if(done) return; done=true; msg.className='err'; msg.innerHTML='Не отправилось: нет связи с домашним сервером (проверьте Wi-Fi) или неверный ключ. Нажмите «В список» ещё раз.'; }
+    im.onload=function(){ if(done) return; done=true; clearTimeout(to); msg.className='ok'; msg.innerHTML='&#10003; В списке: '+txt.replace(/</g,'&lt;'); $('sovIn').value=''; if(sovT) clearTimeout(sovT); sovT=setTimeout(closeShop, 2500); };
+    im.onerror=function(){ clearTimeout(to); fail(); };
+    im.src=SHOPU+'/api/add?key='+encodeURIComponent(SHOPK)+'&text='+encodeURIComponent(txt)+'&t='+new Date().getTime();
+  }
+  $('sovGo').addEventListener('click', sendShop, false);
+  $('sovNo').addEventListener('click', closeShop, false);
+  $('sovF').addEventListener('submit', function(e){ e.preventDefault(); sendShop(); }, false);
   function openOv(){
     if(timers.length>=3){ return; }
     unlockAudio(); tSet=300; $('ovt').innerHTML=fmt(tSet); $('ov').className='on';
@@ -473,6 +517,7 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
     }
     if(timers.length<3) h += '<span class="tm add" data-add="1">&#9201; '+(timers.length?'+':'Таймер')+'</span>';
     if(timers.length<2 || reading || radioOn>=0) h += '<span class="tm news" data-news="1">'+(reading||radioOn>=0?'&#9632; Выкл':'&#9654; Слушать')+'</span>';
+    if(SHOPK && h.split('class="tm').length-1 < 3) h += '<span class="tm shop" data-shop="1">&#128722; Купить</span>';
     $('timers').innerHTML = h;
     beepOn = anyDone;
   }
@@ -488,8 +533,9 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
     $('ovt').innerHTML=fmt(tSet);
   }, false);
   $('timers').addEventListener('click', function(e){
-    var t=e.target; while(t && t.getAttribute && !t.getAttribute('data-t') && !t.getAttribute('data-add') && !t.getAttribute('data-news')) t=t.parentNode;
+    var t=e.target; while(t && t.getAttribute && !t.getAttribute('data-t') && !t.getAttribute('data-add') && !t.getAttribute('data-news') && !t.getAttribute('data-shop')) t=t.parentNode;
     if(!t || !t.getAttribute) return;
+    if(t.getAttribute('data-shop')){ openShop(); return; }
     if(t.getAttribute('data-news')){ if(reading) stopNews(); else if(radioOn>=0) stopRadio(); else openRadio(); return; }
     if(t.getAttribute('data-add')){ openOv(); return; }
     var id=+t.getAttribute('data-t');
@@ -658,7 +704,7 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
   document.addEventListener('touchstart', function(e){ var t=e.touches[0]; tx=t.clientX; ty=t.clientY; }, false);
   document.addEventListener('touchend', function(e){
     var t=e.changedTouches[0], dx=t.clientX-tx, dy=t.clientY-ty;
-    if(!(Math.abs(dx)>60 && Math.abs(dx)>Math.abs(dy)*1.5 && $('ov').className.indexOf('on')<0 && $('rov').className!=='on')) return;
+    if(!(Math.abs(dx)>60 && Math.abs(dx)>Math.abs(dy)*1.5 && $('ov').className.indexOf('on')<0 && $('rov').className!=='on' && $('sov').className!=='on')) return;
     // часы: влево — свет и тревоги, вправо — уроки; с любого экрана смахивание возвращает к часам
     if(pg2.className==='on') showPg2(false);
     else if(pg3.className==='on') showPg3(false);
