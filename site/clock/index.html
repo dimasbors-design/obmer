@@ -93,6 +93,8 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
 #kt{position:absolute;top:9vh;left:4vw;right:4vw;bottom:24vh;overflow:hidden;font-size:6vw;font-weight:300;line-height:1.3;white-space:pre-wrap;color:#f2f2f2;}
 #kb{position:absolute;left:2vw;right:2vw;bottom:2vh;text-align:center;}
 .kb{display:inline-block;margin:0.8vw;padding:2.2vw 0;width:22vw;font-size:3.6vw;border:2px solid #444;border-radius:1.4vw;color:#eee;cursor:pointer;white-space:nowrap;}
+.ki{padding:0.5vh 0;border-bottom:1px solid #222;cursor:pointer;} .ki.no{color:#ff8a7a;} .ki.no:before{content:'\2717  ';}
+#kt small{display:block;font-size:0.6em;color:#888;margin-bottom:1vh;}
 .kb.go{width:40vw;border-color:#3a6;background:#2d6a2a;color:#fff;} .kb.tmr{border-color:#3a6;color:#9f9;width:30vw;} .kb.off{display:none;}
 @media (orientation:portrait){
   #side{top:5vh;left:79.5%;width:19%;} /* ниже строки заряда iPad */
@@ -523,7 +525,18 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
   }catch(e){}
   function closeShop(){ if(sovT){ clearTimeout(sovT); sovT=null; } $('sovIn').blur(); $('sov').className=''; }
   function openShop(){
-    if(!SHOPK){ var k=window.prompt('Ключ списка покупок (с домашнего сервера)'); if(!k) return; SHOPK=k.replace(/\s/g,''); try{ localStorage.setItem('clockShop',SHOPK); }catch(e){} }
+    if(!SHOPK){
+      // код из 6 цифр с телефона («Я ЕМ» → Настройки → «Подключить часы») меняется на ключ; можно ввести и сам ключ
+      var k=window.prompt('Код с телефона, 6 цифр («Я ЕМ» → Настройки → «Подключить часы»). Или ключ списка целиком'); if(!k) return; k=k.replace(/\s/g,'');
+      if(/^\d{6}$/.test(k)){
+        readPng(SHOPU+'/api/pair.png?code='+k, function(key){
+          if(!key){ window.alert('Код не подошёл или устарел. Получите новый код на телефоне и попробуйте ещё раз.'); return; }
+          SHOPK=key; try{ localStorage.setItem('clockShop',SHOPK); }catch(e){} kitLoad(); openShop();
+        });
+        return;
+      }
+      SHOPK=k; try{ localStorage.setItem('clockShop',SHOPK); }catch(e){}
+    }
     var inp=$('sovIn'); inp.value=''; $('sovMsg').className=''; $('sovMsg').innerHTML='Нажмите &#127908; на клавиатуре и назовите продукты. Потом «В список».';
     $('sov').className='on'; inp.focus();
     if(sovT) clearTimeout(sovT); sovT=setTimeout(closeShop, 3*60*1000);
@@ -602,13 +615,13 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
   $('side').addEventListener('click', tmClick, false);
   // ===== 📖 Кухонный режим: рецепт с телефона («📺 На iPad» в «Я ЕМ») через домашний сервер =====
   // Сервер отдаёт рецепт картинкой PNG (байты в пикселях): со страницы https старый Safari грузит с http только картинки.
-  var KIT=null, kStep=0, kSay=0;
-  function kitLoad(){
-    if(!SHOPK || SHOPK==='off') return;
-    var im=new Image();
+  var KIT=null, kStep=0, kSay=0, kNo={};   // kNo: отмеченные продукты, которых нет
+  // байты из картинки PNG с домашнего сервера (3 байта на пиксель, первые 4 — длина) -> строка; null при ошибке
+  function readPng(url, cb){
+    var im=new Image(), done=false;
+    function fin(v){ if(done) return; done=true; cb(v); }
     im.crossOrigin='anonymous';
     im.onload=function(){
-      var k=null;
       try{
         var c=document.createElement('canvas'); c.width=im.width; c.height=im.height;
         var x=c.getContext('2d'); x.drawImage(im,0,0);
@@ -616,18 +629,27 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
         for(var i=0;i<px.length;i+=4){ by.push(px[i],px[i+1],px[i+2]); }
         var n=((by[0]<<24)>>>0)+(by[1]<<16)+(by[2]<<8)+by[3], str='';
         for(var j=4;j<4+n && j<by.length;j++) str+=String.fromCharCode(by[j]);
-        if(n) k=JSON.parse(decodeURIComponent(escape(str)));
-      }catch(e){ return; }
+        fin(decodeURIComponent(escape(str)));
+      }catch(e){ fin(null); }
+    };
+    im.onerror=function(){ fin(null); };
+    setTimeout(function(){ fin(null); }, 8000);
+    im.src=url+(url.indexOf('?')<0?'?':'&')+'t='+new Date().getTime();
+  }
+  function kitLoad(){
+    if(!SHOPK || SHOPK==='off') return;
+    readPng(SHOPU+'/api/kitchen.png?key='+encodeURIComponent(SHOPK), function(str){
+      if(str===null) return;
+      var k=null; try{ if(str) k=JSON.parse(str); }catch(e){ return; }
       var was=KIT?KIT.id:'';
       KIT = k && k.steps && k.steps.length ? k : null;
       if(KIT && KIT.id!==was){
         var sv=(localStorage.getItem('clockKit')||'').split(':');
-        kStep = sv[0]===KIT.id ? Math.min(+sv[1]||0, KIT.steps.length-1) : 0;
+        kStep = sv[0]===KIT.id ? Math.min(+sv[1]||0, KIT.steps.length-1) : 0; kNo={};
       }
       if(!KIT && $('kov').className==='on') $('kov').className='';
       lastSide=''; drawTimers();
-    };
-    im.src=SHOPU+'/api/kitchen.png?key='+encodeURIComponent(SHOPK)+'&t='+new Date().getTime();
+    });
   }
   kitLoad(); setInterval(kitLoad, 30*1000);
   function fitKit(){
@@ -640,9 +662,17 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
     var st=KIT.steps[kStep], n=KIT.steps.length;
     try{ localStorage.setItem('clockKit', KIT.id+':'+kStep); }catch(e){}
     $('kh').innerHTML='&#128214; '+esc(KIT.name)+'<small>шаг '+(kStep+1)+' из '+n+'</small><span class="kt" id="khT"></span>';
-    $('kt').innerHTML=esc(st.t);
     var tb=$('kb').getElementsByTagName('span')[0];
-    tb.innerHTML = st.min ? '&#9201; '+st.min+' мин' : ''; tb.className = 'kb tmr'+(st.min?'':' off');
+    if(st.ing){
+      // продукты: нажать на то, чего нет, и отправить в общий список
+      var h='<small>Нажмите на то, чего нет дома</small>', cnt=0;
+      for(var i=0;i<st.ing.length;i++){ if(kNo[i]) cnt++; h+='<div class="ki'+(kNo[i]?' no':'')+'" data-i="'+i+'">'+esc(st.ing[i].t)+'</div>'; }
+      $('kt').innerHTML=h;
+      tb.innerHTML = cnt ? 'В список: '+cnt : ''; tb.className = 'kb tmr'+(cnt?'':' off');
+    } else {
+      $('kt').innerHTML=esc(st.t);
+      tb.innerHTML = st.min ? '&#9201; '+st.min+' мин' : ''; tb.className = 'kb tmr'+(st.min?'':' off');
+    }
     $('kb').getElementsByTagName('span')[3].className='kb'+(kStep>0?'':' off');
     $('kb').getElementsByTagName('span')[4].innerHTML = kStep<n-1 ? 'Дальше &#9654;' : '&#10003; Готово';
     fitKit(); drawTimers();
@@ -651,10 +681,21 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
   function openKit(){ if(!KIT) return; unlockAudio(); $('kov').className='on'; drawKit(); }
   function closeKit(){ kitStopSay(); $('kov').className=''; }
   $('kov').addEventListener('click', function(e){
-    var t=e.target; while(t && t.getAttribute && !t.getAttribute('data-k')) t=t.parentNode;
+    var t=e.target; while(t && t.getAttribute && !t.getAttribute('data-k') && !t.getAttribute('data-i')) t=t.parentNode;
     if(!t || !t.getAttribute || !KIT) return;
     var a=t.getAttribute('data-k'), st=KIT.steps[kStep];
     unlockAudio();
+    if(t.getAttribute('data-i')){ var ix=+t.getAttribute('data-i'); kNo[ix]=!kNo[ix]; drawKit(); return; }
+    if(a==='tmr' && st.ing){
+      var nm=[]; for(var q=0;q<st.ing.length;q++) if(kNo[q]) nm.push(st.ing[q].n);
+      if(!nm.length) return;
+      var im=new Image(), fin=false;
+      t.innerHTML='Отправляю…';
+      var res=function(ok){ if(fin) return; fin=true; if(ok) kNo={}; t.innerHTML = ok ? '&#10003; В списке' : 'Не отправилось'; setTimeout(function(){ if($('kov').className==='on') drawKit(); }, 2000); };
+      im.onload=function(){ res(true); }; im.onerror=function(){ res(false); }; setTimeout(function(){ res(false); }, 8000);
+      im.src=SHOPU+'/api/add?key='+encodeURIComponent(SHOPK)+'&text='+encodeURIComponent(nm.join(', '))+'&t='+new Date().getTime();
+      return;
+    }
     if(a==='home'){ closeKit(); return; }
     if(a==='prev' && kStep>0){ kitStopSay(); kStep--; drawKit(); }
     else if(a==='next'){ kitStopSay(); if(kStep<KIT.steps.length-1){ kStep++; drawKit(); } else { kStep=0; drawKit(); closeKit(); } }
