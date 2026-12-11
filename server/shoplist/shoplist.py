@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Общий список покупок для «Я ЕМ». Без зависимостей, хранит всё в одном JSON-файле."""
-import html, json, os, re, struct, threading, time, uuid, zlib
+import html, json, os, re, secrets, struct, threading, time, uuid, zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, quote
 
@@ -11,6 +11,9 @@ FIELDS = ('t', 'cat', 'done', 'dt')
 LOCK = threading.Lock()
 KITCHEN = os.path.join(os.path.dirname(DATA), 'kitchen.json')
 KITCHEN_TTL = 12 * 3600  # рецепт держится на часах 12 часов
+BACKUPS = os.path.join(os.path.dirname(DATA), 'backup')   # копии данных телефонов, по файлу на устройство
+BACKUP_MAX = 80 * 1024 * 1024
+PAIR = {'code': '', 'until': 0, 'tries': 0}   # одноразовый код, по которому часы получают ключ
 GIF = b'GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff!\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;'
 
 
@@ -108,8 +111,15 @@ def kitchen_get():
 
 
 def kitchen_put(b):
-    steps = [{'t': str(s.get('t', ''))[:2000], 'min': int(s['min']) if str(s.get('min') or '').isdigit() else None}
-             for s in (b.get('steps') or [])[:60] if isinstance(s, dict) and str(s.get('t', '')).strip()]
+    steps = []
+    for s in (b.get('steps') or [])[:60]:
+        if not isinstance(s, dict) or not str(s.get('t', '')).strip():
+            continue
+        st = {'t': str(s.get('t', ''))[:2000], 'min': int(s['min']) if str(s.get('min') or '').isdigit() else None}
+        ing = [{'t': str(x.get('t', ''))[:120], 'n': str(x.get('n', ''))[:60]} for x in (s.get('ing') or [])[:40] if isinstance(x, dict) and x.get('n')]
+        if ing:
+            st['ing'] = ing   # продукты рецепта: на часах можно отметить, чего нет, и отправить в общий список
+        steps.append(st)
     if not steps:
         return None
     k = {'id': 'k' + uuid.uuid4().hex[:8], 'at': int(time.time() * 1000), 'name': str(b.get('name') or 'Рецепт')[:80], 'steps': steps}
@@ -118,6 +128,38 @@ def kitchen_put(b):
         json.dump(k, f, ensure_ascii=False)
     os.replace(tmp, KITCHEN)
     return k
+
+
+def pair_new():
+    PAIR.update(code='%06d' % secrets.randbelow(1000000), until=time.time() + 300, tries=0)
+    return PAIR['code']
+
+
+def pair_take(code):
+    """Ключ в обмен на код: один раз, 5 минут, не больше 5 попыток."""
+    if not PAIR['code'] or time.time() > PAIR['until']:
+        return ''
+    PAIR['tries'] += 1
+    ok = secrets.compare_digest(str(code), PAIR['code'])
+    if ok or PAIR['tries'] >= 5:
+        PAIR['code'] = ''
+    return KEY if ok else ''
+
+
+def backup_path(dev):
+    return os.path.join(BACKUPS, dev + '.json') if re.fullmatch(r'[a-z0-9]{1,40}', dev or '') else None
+
+
+def backup_list():
+    out = []
+    try:
+        for f in os.listdir(BACKUPS):
+            if f.endswith('.json'):
+                st = os.stat(os.path.join(BACKUPS, f))
+                out.append({'dev': f[:-5], 'at': int(st.st_mtime * 1000), 'size': st.st_size})
+    except OSError:
+        pass
+    return sorted(out, key=lambda x: -x['at'])
 
 
 PAGE = '''<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8">
@@ -187,8 +229,21 @@ class H(BaseHTTPRequestHandler):
                 return self.reply(200, render_page(load(), (q.get('key') or [''])[0]), 'text/html; charset=utf-8')
         if u.path == '/api/ping':
             return self.reply(200, {'ok': True})
+        if u.path == '/api/pair.png':
+            # часы меняют код с телефона на ключ (картинкой, как рецепт); без ключа, поэтому до проверки
+            with LOCK:
+                k = pair_take((q.get('code') or [''])[0])
+            return self.reply(200, data_png(k.encode('utf-8')), 'image/png')
         if not self.authed(q):
             return self.reply(401, {'error': 'bad key'})
+        if u.path == '/api/backups':
+            return self.reply(200, {'list': backup_list()})
+        if u.path == '/api/backup':
+            p = backup_path((q.get('dev') or [''])[0])
+            if not p or not os.path.exists(p):
+                return self.reply(404, {'error': 'not found'})
+            with open(p, 'rb') as f:
+                return self.reply(200, f.read())
         if u.path == '/api/add':
             # для старого Safari (часы на iPad): добавить картинкой по http, ответ — 1x1 GIF
             with LOCK:
@@ -232,6 +287,26 @@ class H(BaseHTTPRequestHandler):
             self.send_header('Content-Length', '0')
             self.end_headers()
             return
+        if u.path == '/api/pair':
+            with LOCK:
+                return self.reply(200, {'code': pair_new()})
+        if u.path == '/api/backup':
+            # копия данных телефона: сохраняется как есть, предыдущая остаётся рядом (.prev)
+            p = backup_path((q.get('dev') or [''])[0])
+            n = int(self.headers.get('Content-Length') or 0)
+            if not p or n <= 0 or n > BACKUP_MAX:
+                return self.reply(400, {'error': 'bad backup'})
+            raw = self.rfile.read(n)
+            if not raw.lstrip().startswith(b'{'):
+                return self.reply(400, {'error': 'bad backup'})
+            os.makedirs(BACKUPS, exist_ok=True)
+            with LOCK:
+                with open(p + '.tmp', 'wb') as f:
+                    f.write(raw)
+                if os.path.exists(p):
+                    os.replace(p, p + '.prev')
+                os.replace(p + '.tmp', p)
+            return self.reply(200, {'ok': True, 'size': n})
         b = self.body()
         with LOCK:
             db = load()

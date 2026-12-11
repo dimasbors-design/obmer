@@ -254,6 +254,7 @@ a{color:var(--acc)}
     <div class="chips" id="bookSec"></div>
     <ul class="list card" id="bookList"></ul>
     <button class="main wide" id="btnRecNew"></button>
+    <button class="wide" style="margin-top:8px" id="btnRecStart"></button>
   </div>
 </section>
 
@@ -299,7 +300,12 @@ a{color:var(--acc)}
     <div class="hint" id="t-srvhint"></div>
     <label id="l-srvurl"></label><input id="sSrvUrl" type="url" autocomplete="off" placeholder="https://….ts.net">
     <label id="l-srvkey"></label><input id="sSrvKey" type="password" autocomplete="off">
-    <div class="row wrap" style="margin-top:8px"><button class="sm" id="btnSrvOk"></button><button class="sm" id="btnSrvInvite" hidden></button><button class="sm" id="btnSrvOff" hidden></button></div>
+    <div class="row wrap" style="margin-top:8px"><button class="sm" id="btnSrvOk"></button><button class="sm" id="btnSrvInvite" hidden></button><button class="sm" id="btnSrvPair" hidden></button><button class="sm" id="btnSrvOff" hidden></button></div>
+    <div id="srvBkBox" hidden style="margin-top:10px;border-top:1px solid #ddd;padding-top:8px">
+      <label style="display:flex;align-items:center;gap:8px;margin:0"><input type="checkbox" id="sSrvBk" style="width:auto"><span id="l-srvbk"></span></label>
+      <div class="small muted" id="srvBkSt"></div>
+      <div class="row wrap" style="margin-top:6px"><button class="sm" id="btnSrvBkNow"></button><button class="sm" id="btnSrvBkGet"></button></div>
+    </div>
   </div>
   <div class="card">
     <b>💾 <span id="t-backup"></span></b>

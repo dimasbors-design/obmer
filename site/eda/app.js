@@ -124,6 +124,12 @@
   Object.assign(TX.uk, {srvT: 'Спільний список родини (домашній сервер)', srvHint: 'Список «🏠 Спільний» зберігається на вашому сервері. Його бачать усі, хто підключений, туди ж потрапляє те, що надиктовано Siri.',
     srvUrl: 'Адреса сервера', srvKey: 'Ключ списку', srvConnect: 'Підключити', srvInvite: 'Запросити родину', srvOff: 'Відключити', srvList: '🏠 Спільний', srvOk: 'Зв’язок із сервером: ', srvErr: 'Немає зв’язку з сервером',
     srvJoin: 'Підключити спільний список родини з цього сервера?', srvDone: 'Спільний список підключено', srvInviteTx: 'Відкрийте посилання, щоб підключити спільний список покупок у «Я ЇМ»:'});
+  Object.assign(TX.ru, {recStart: '📚 Готовые рецепты', startT: 'Готовые рецепты', startHint: 'Выберите разделы. Рецепты добавятся в вашу книгу, их можно менять и удалять.', startAdd: 'Добавить: ', startNone: 'Все готовые рецепты уже в книге', startDone: 'Добавлено рецептов: ', startErr: 'Не загрузилось: нужен интернет',
+    srvPair: 'Подключить часы', pairT: 'Код для часов', pairHint: 'На часах нажмите «Купить» и введите этот код. Он действует 5 минут и один раз.', pairErr: 'Не получилось: нет связи с сервером',
+    srvBk: 'Копия данных на домашний сервер раз в день', srvBkNow: 'Сохранить сейчас', srvBkGet: 'Восстановить с сервера', srvBkOk: 'Копия на сервере: ', srvBkNever: 'Копии на сервере ещё нет', srvBkErr: 'Копия не сохранилась: нет связи с сервером', srvBkList: 'Копии на сервере', srvBkEmpty: 'На сервере копий нет', srvBkThis: 'это устройство', srvBkOther: 'другое устройство', srvBkAsk: 'Загрузить эту копию? Данные добавятся к тем, что уже есть на телефоне.', devName: 'Телефон'});
+  Object.assign(TX.uk, {recStart: '📚 Готові рецепти', startT: 'Готові рецепти', startHint: 'Виберіть розділи. Рецепти додадуться до вашої книги, їх можна змінювати й видаляти.', startAdd: 'Додати: ', startNone: 'Усі готові рецепти вже в книзі', startDone: 'Додано рецептів: ', startErr: 'Не завантажилося: потрібен інтернет',
+    srvPair: 'Підключити годинник', pairT: 'Код для годинника', pairHint: 'На годиннику натисніть «Купить» і введіть цей код. Він діє 5 хвилин і один раз.', pairErr: 'Не вдалося: немає зв’язку з сервером',
+    srvBk: 'Копія даних на домашній сервер раз на день', srvBkNow: 'Зберегти зараз', srvBkGet: 'Відновити з сервера', srvBkOk: 'Копія на сервері: ', srvBkNever: 'Копії на сервері ще немає', srvBkErr: 'Копія не збереглася: немає зв’язку з сервером', srvBkList: 'Копії на сервері', srvBkEmpty: 'На сервері копій немає', srvBkThis: 'цей пристрій', srvBkOther: 'інший пристрій', srvBkAsk: 'Завантажити цю копію? Дані додадуться до тих, що вже є на телефоні.', devName: 'Телефон'});
   Object.assign(TX.ru, {toIpad: '📺 На iPad', ipadSent: 'Рецепт на iPad: нажмите на часах «📖»', ipadErr: 'Не отправилось на iPad: нет связи с сервером', ingrHead: 'Продукты'});
   Object.assign(TX.uk, {toIpad: '📺 На iPad', ipadSent: 'Рецепт на iPad: натисніть на годиннику «📖»', ipadErr: 'Не надіслалося на iPad: немає зв’язку з сервером', ingrHead: 'Продукти'});
   function T(k) { return (TX[S.lang] || TX.ru)[k] || TX.ru[k] || k; }
@@ -833,7 +839,8 @@
     $('lastBk').textContent = T('bkLast') + (S.lastBackup ? new Date(S.lastBackup).toLocaleDateString(S.lang === 'uk' ? 'uk-UA' : 'ru-RU', {day: 'numeric', month: 'long', year: 'numeric'}) : T('bkNo'));
     $('sKey').value = S.apiKey || ''; $('sModel').value = S.model || 'claude-opus-5-5';
     $('sSrvUrl').value = S.srvUrl || ''; $('sSrvKey').value = S.srvKey || '';
-    $('btnSrvInvite').hidden = $('btnSrvOff').hidden = !S.srvUrl;
+    $('btnSrvInvite').hidden = $('btnSrvOff').hidden = $('btnSrvPair').hidden = $('srvBkBox').hidden = !S.srvUrl;
+    $('sSrvBk').checked = !!S.srvBk; $('srvBkSt').textContent = S.srvBkAt ? T('srvBkOk') + new Date(S.srvBkAt).toLocaleString(S.lang === 'uk' ? 'uk' : 'ru', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}) : T('srvBkNever');
   }
   $('btnSrvOk').onclick = function () { if (!$('sSrvUrl').value.trim()) return; srvConnect($('sSrvUrl').value, $('sSrvKey').value).then(renderSet); };
   $('btnSrvOff').onclick = function () { S.srvUrl = ''; S.srvKey = ''; saveSettings(); renderSet(); };
@@ -852,9 +859,44 @@
   }
   $('bkNow').onclick = function () { $('btnExport').click(); };
   $('bkLater').onclick = function () { S.bkSnooze = Date.now() + 3 * 864e5; saveSettings(); renderBkBar(); };
+  function buildBackup() {
+    return pAll().then(function (all) {
+      return {app: 'ya-em', v: 1, at: new Date().toISOString(), products: all.filter(function (p) { return !p.missing; }), profiles: profiles, marks: marks, history: history, diary: diary, shop: shop, shopCat: shopCat, recipes: recipes, settings: {lang: S.lang, model: S.model}};
+    });
+  }
+  // ---------- часы: код вместо ключа; копия данных на домашний сервер ----------
+  function srvFetch(path, opt) {
+    opt = opt || {}; opt.cache = 'no-store'; opt.headers = Object.assign({'X-Key': S.srvKey || ''}, opt.headers || {});
+    return fetch(S.srvUrl.replace(/\/+$/, '') + path, opt).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+  }
+  $('btnSrvPair').onclick = function () {
+    srvFetch('/api/pair', {method: 'POST'}).then(function (d) {
+      sheet('<h2 style="margin-top:0">' + esc(T('pairT')) + '</h2><div style="font-size:54px;font-weight:700;letter-spacing:6px;text-align:center;margin:14px 0">' + esc(d.code) + '</div><div class="hint">' + esc(T('pairHint')) + '</div>');
+    }).catch(function () { toast(T('pairErr')); });
+  };
+  function devId() { if (!S.dev) { S.dev = 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); saveSettings(); } return S.dev; }
+  function srvBackup(quiet) {
+    return buildBackup().then(function (data) {
+      return srvFetch('/api/backup?dev=' + encodeURIComponent(devId()), {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)});
+    }).then(function () { S.srvBkAt = Date.now(); saveSettings(); if (cur === 'v-set') renderSet(); if (!quiet) toast(T('srvBkOk') + '✓'); })
+      .catch(function () { if (!quiet) toast(T('srvBkErr')); });
+  }
+  $('sSrvBk').onchange = function () { S.srvBk = this.checked; saveSettings(); if (S.srvBk) srvBackup(); };
+  $('btnSrvBkNow').onclick = function () { srvBackup(); };
+  $('btnSrvBkGet').onclick = function () {
+    srvFetch('/api/backups').then(function (d) {
+      var l = d.list || [];
+      sheet('<h2 style="margin-top:0">' + esc(T('srvBkList')) + '</h2>' + (l.length ? '<ul class="list card" id="bkL">' + l.map(function (b, i) {
+        return '<li class="link" data-code="' + i + '"><div class="grow"><div>' + esc(new Date(b.at).toLocaleString(S.lang === 'uk' ? 'uk' : 'ru')) + '</div><div class="muted small">' + esc(b.dev === S.dev ? T('srvBkThis') : T('srvBkOther')) + ' · ' + Math.max(1, Math.round(b.size / 1024)) + ' КБ</div></div></li>';
+      }).join('') + '</ul>' : '<div class="hint">' + esc(T('srvBkEmpty')) + '</div>'));
+      bindLinks('#bkL', function (i) {
+        if (!confirm(T('srvBkAsk'))) return;
+        srvFetch('/api/backup?dev=' + encodeURIComponent(l[+i].dev)).then(function (data) { closeSheet(); return importData(data); }).catch(function (e) { toast('Ошибка / Помилка: ' + (e.message || e)); });
+      });
+    }).catch(function () { toast(T('srvErr')); });
+  };
   $('btnExport').onclick = function () {
-    pAll().then(function (all) {
-      var data = {app: 'ya-em', v: 1, at: new Date().toISOString(), products: all.filter(function (p) { return !p.missing; }), profiles: profiles, marks: marks, history: history, diary: diary, shop: shop, shopCat: shopCat, recipes: recipes, settings: {lang: S.lang, model: S.model}};
+    buildBackup().then(function (data) {
       var name = 'ya-em-' + todayKey() + '.json', file = new File([JSON.stringify(data)], name, {type: 'application/json'});
       if (navigator.canShare && navigator.canShare({files: [file]})) navigator.share({files: [file], title: name}).then(backupDone).catch(function () {});
       else { var a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); a.remove(); backupDone(); }
@@ -863,8 +905,11 @@
   $('btnImport').onclick = function () { $('fImport').click(); };
   $('fImport').onchange = function () {
     var f = this.files[0]; this.value = ''; if (!f) return;
-    f.text().then(function (t) {
-      var d = JSON.parse(t); if (d.app !== 'ya-em') throw new Error('format');
+    f.text().then(function (t) { return importData(JSON.parse(t)); }).catch(function (e) { toast('Ошибка / Помилка: ' + (e.message || e)); });
+  };
+  function importData(d) {
+    return Promise.resolve().then(function () {
+      if (!d || d.app !== 'ya-em') throw new Error('format');
       var ps = d.products || [];
       return Promise.all(ps.map(pPut)).then(function () {
         (d.profiles || []).forEach(function (p) { var i = profiles.map(function (x) { return x.id; }).indexOf(p.id); if (i >= 0) profiles[i] = p; else profiles.push(p); });
@@ -879,8 +924,8 @@
         if (d.shopCat && d.shopCat.items) d.shopCat.items.forEach(function (c) { var i = shopCat.items.map(function (x) { return x.id; }).indexOf(c.id); if (i >= 0) shopCat.items[i] = c; else shopCat.items.push(c); });
         return Promise.all([saveProfiles(), saveMarks(), saveHistory(), saveDiary(), saveRecipes(), saveShop(), saveCat()]).then(function () { toast(T('impDone') + ps.length + ' ' + T('products')); });
       });
-    }).catch(function (e) { toast('Ошибка / Помилка: ' + (e.message || e)); });
-  };
+    });
+  }
 
 
   // ---------- общий вызов Claude (ключ пользователя) ----------
@@ -1357,7 +1402,7 @@
   }
   // Кухонный режим: рецепт по шагам уходит на домашний сервер, часы на iPad его показывают
   function ipadSteps(r) {
-    var st = (r.ingr || []).length ? [{t: T('ingrHead') + ':\n' + r.ingr.join('\n'), min: null}] : [];
+    var st = (r.ingr || []).length ? [{t: T('ingrHead') + ':\n' + r.ingr.join('\n'), min: null, ing: r.ingr.map(function (x) { return {t: x, n: E.ingrName(x)}; })}] : [];
     String(r.steps || '').split(/\n+/).forEach(function (x) {
       x = x.replace(/^\s*\d+\s*[.)]\s*/, '').trim(); if (!x) return;
       var m = x.match(/(\d+)(?:\s*[-–]\s*(\d+))?\s*(мин|хв)/i), hh = x.match(/(\d+)\s*(час|годин)/i);
@@ -1390,6 +1435,28 @@
   $('bookSearch').oninput = function () { renderBook(); };
   $('bookSort').onchange = function () { bookSort = this.value; renderBook(); };
   $('btnRecNew').onclick = function () { openREdit(null); };
+  // Готовые рецепты: starter.json с сайта, выбранные разделы копируются в книгу
+  $('btnRecStart').onclick = function () {
+    fetch('starter.json').then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function (all) {
+      var have = {}; recipes.forEach(function (r) { have[r.id] = 1; });
+      var fresh = all.filter(function (r) { return r && r.id && !have[r.id]; });
+      if (!fresh.length) { toast(T('startNone')); return; }
+      var cnt = {}, sel = {}; fresh.forEach(function (r) { cnt[r.sec] = (cnt[r.sec] || 0) + 1; sel[r.sec] = 1; });
+      function draw() {
+        var n = fresh.filter(function (r) { return sel[r.sec]; }).length;
+        sheet('<h2 style="margin-top:0">' + esc(T('startT')) + '</h2><div class="hint">' + esc(T('startHint')) + '</div><div class="chips" id="stSec">' +
+          RSEC.filter(function (s) { return cnt[s[0]]; }).map(function (s) { return '<button class="chip' + (sel[s[0]] ? ' sel' : '') + '" data-s="' + s[0] + '">' + esc(secName(s[0])) + ' ' + cnt[s[0]] + '</button>'; }).join('') +
+          '</div><button class="main wide" id="stOk"' + (n ? '' : ' disabled') + '>' + esc(T('startAdd')) + n + '</button>');
+        document.querySelectorAll('#stSec .chip').forEach(function (b) { b.onclick = function () { sel[b.dataset.s] = !sel[b.dataset.s]; draw(); }; });
+        $('stOk').onclick = function () {
+          var add = fresh.filter(function (r) { return sel[r.sec]; }), now = Date.now();
+          add.forEach(function (r, i) { r.src = 'book'; r.at = now - i; recipes.push(r); });
+          saveRecipes().then(function () { closeSheet(); toast(T('startDone') + add.length); renderBook(); });
+        };
+      }
+      draw();
+    }).catch(function () { toast(T('startErr')); });
+  };
   var editR = null;
   function openREdit(r) {
     editR = r ? JSON.parse(JSON.stringify(r)) : {id: 'r' + Date.now(), src: 'book', sec: 'main', ingr: [], at: Date.now()};
@@ -1447,7 +1514,7 @@
       'l-pcond': 'pCond', 'l-pall': 'pAll', 'pHint': 'pHint', 'btnPSave': 'save', 'btnPDel': 'del', 't-set': 'set', 'l-lang': 'lang', 't-aiset': 'aiSet', 't-aisethint': 'aiSetHint', 'l-key': 'key', 'l-model': 'model',
       'btnKeySave': 'keySave', 't-shop': 'shop', 'btnShopClear': 'shopClear', 'bkNow': 'bkNow', 'bkLater': 'bkLater', 'btnShopUndo': 'shopUndo', 'btnShopSend': 'shopSend', 'btnShopPaste': 'shopPaste', 't-rec': 'rec', 'segCook': 'segCook', 'segBook': 'segBook', 'cookHint': 'cookHint',
       'btnCookCat': 'cookFromCat', 'btnCookClear': 'cookClear', 'btnCookGo': 'cookGo', 'btnRecNew': 'recNew', 'l-rname': 'rname', 'l-rsec': 'rsec', 'l-rtime': 'rtime', 'l-rserv': 'rserv', 'l-rphoto': 'rphoto', 'btnRPhoto': 'takePhoto',
-      'l-ringr': 'rIngrL', 'l-rsteps': 'rStepsL', 'l-rnote': 'rnote', 'btnROcr': 'rOcr', 'btnRAi': 'rAi', 'rOcrHint': 'rOcrHint', 'btnRSave': 'save', 't-people': 'people', 't-backup': 'backup', 't-srv': 'srvT', 't-srvhint': 'srvHint', 'l-srvurl': 'srvUrl', 'l-srvkey': 'srvKey', 'btnSrvOk': 'srvConnect', 'btnSrvInvite': 'srvInvite', 'btnSrvOff': 'srvOff', 't-backuphint': 'backupHint', 'btnExport': 'exp', 'btnImport': 'imp', 'about': 'about'};
+      'l-ringr': 'rIngrL', 'l-rsteps': 'rStepsL', 'l-rnote': 'rnote', 'btnROcr': 'rOcr', 'btnRAi': 'rAi', 'rOcrHint': 'rOcrHint', 'btnRSave': 'save', 't-people': 'people', 't-backup': 'backup', 't-srv': 'srvT', 't-srvhint': 'srvHint', 'l-srvurl': 'srvUrl', 'l-srvkey': 'srvKey', 'btnSrvOk': 'srvConnect', 'btnSrvInvite': 'srvInvite', 'btnSrvPair': 'srvPair', 'l-srvbk': 'srvBk', 'btnSrvBkNow': 'srvBkNow', 'btnSrvBkGet': 'srvBkGet', 'btnRecStart': 'recStart', 'btnSrvOff': 'srvOff', 't-backuphint': 'backupHint', 'btnExport': 'exp', 'btnImport': 'imp', 'about': 'about'};
     Object.keys(map).forEach(function (id) { var el = $(id); if (el) el.textContent = T(map[id]); });
     $('codeIn').placeholder = T('codePh'); $('histSearch').placeholder = T('search'); $('shopIn').placeholder = T('shopIn'); $('cookIn').placeholder = T('cookIn'); $('bookSearch').placeholder = T('bookSearch'); $('catQ').placeholder = T('catQ');
     document.querySelectorAll('[data-back]').forEach(function (b) { b.textContent = T('back'); b.onclick = back; });
@@ -1467,6 +1534,7 @@
     if (r[9] && r[9].items) shopCat = r[9]; else { seedCat(r[6]); saveCat(); }
     applyTexts();
     renderBkBar();
+    if (S.srvUrl && S.srvBk && (!S.srvBkAt || Date.now() - S.srvBkAt > 864e5)) setTimeout(function () { srvBackup(true); }, 5000);   // копия на домашний сервер раз в день
     if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(function (p) { if (!p) return navigator.storage.persist(); }).catch(function () {});
     var m = /[?&#]code=(\d{8,14})/.exec(location.href); if (m) openCode(m[1]);
     var j = /#join=([^&]+)&k=([^&]*)/.exec(location.href);
