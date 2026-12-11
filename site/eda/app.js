@@ -118,6 +118,12 @@
     }
   };
   var S = {lang: 'ru', apiKey: '', model: 'claude-opus-5-5'};
+  Object.assign(TX.ru, {srvT: 'Общий список семьи (домашний сервер)', srvHint: 'Список «🏠 Общий» хранится на вашем сервере. Его видят все, кто подключён, туда же попадает то, что надиктовано Siri.',
+    srvUrl: 'Адрес сервера', srvKey: 'Ключ списка', srvConnect: 'Подключить', srvInvite: 'Пригласить семью', srvOff: 'Отключить', srvList: '🏠 Общий', srvOk: 'Связь с сервером: ', srvErr: 'Нет связи с сервером',
+    srvJoin: 'Подключить общий список семьи с этого сервера?', srvDone: 'Общий список подключён', srvInviteTx: 'Откройте ссылку, чтобы подключить общий список покупок в «Я ЕМ»:'});
+  Object.assign(TX.uk, {srvT: 'Спільний список родини (домашній сервер)', srvHint: 'Список «🏠 Спільний» зберігається на вашому сервері. Його бачать усі, хто підключений, туди ж потрапляє те, що надиктовано Siri.',
+    srvUrl: 'Адреса сервера', srvKey: 'Ключ списку', srvConnect: 'Підключити', srvInvite: 'Запросити родину', srvOff: 'Відключити', srvList: '🏠 Спільний', srvOk: 'Зв’язок із сервером: ', srvErr: 'Немає зв’язку з сервером',
+    srvJoin: 'Підключити спільний список родини з цього сервера?', srvDone: 'Спільний список підключено', srvInviteTx: 'Відкрийте посилання, щоб підключити спільний список покупок у «Я ЇМ»:'});
   function T(k) { return (TX[S.lang] || TX.ru)[k] || TX.ru[k] || k; }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;'}[c]; }); }
   function fmt(v) { return v == null || isNaN(v) ? '—' : E.fmt(v); }
@@ -161,7 +167,7 @@
     if (S.lang) renderBkBar();
   }
   function back() { show(stack.pop() || 'v-scan', false); refreshCurrent(); }
-  function refreshCurrent() { if (cur === 'v-scan') renderRecent(); if (cur === 'v-hist') renderHist(); if (cur === 'v-fam') { renderCal(); renderFam(); } if (cur === 'v-shop' && shop) renderShop(); if (cur === 'v-rec') renderRec(); if (cur === 'v-recipe' && curR) renderRecipe(); }
+  function refreshCurrent() { if (cur === 'v-scan') renderRecent(); if (cur === 'v-hist') renderHist(); if (cur === 'v-fam') { renderCal(); renderFam(); } if (cur === 'v-shop' && shop) { renderShop(); srvSync(); } if (cur === 'v-rec') renderRec(); if (cur === 'v-recipe' && curR) renderRecipe(); }
   function toast(t) { var el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(function () { el.classList.remove('on'); }, 2600); }
   function sheet(html) { $('sheetBox').innerHTML = html; $('sheet').classList.add('on'); }
   function closeSheet() { $('sheet').classList.remove('on'); }
@@ -824,7 +830,16 @@
     document.querySelectorAll('#langChips .chip').forEach(function (b) { b.onclick = function () { S.lang = b.dataset.l; saveSettings(); applyTexts(); renderSet(); }; });
     $('lastBk').textContent = T('bkLast') + (S.lastBackup ? new Date(S.lastBackup).toLocaleDateString(S.lang === 'uk' ? 'uk-UA' : 'ru-RU', {day: 'numeric', month: 'long', year: 'numeric'}) : T('bkNo'));
     $('sKey').value = S.apiKey || ''; $('sModel').value = S.model || 'claude-opus-5-5';
+    $('sSrvUrl').value = S.srvUrl || ''; $('sSrvKey').value = S.srvKey || '';
+    $('btnSrvInvite').hidden = $('btnSrvOff').hidden = !S.srvUrl;
   }
+  $('btnSrvOk').onclick = function () { if (!$('sSrvUrl').value.trim()) return; srvConnect($('sSrvUrl').value, $('sSrvKey').value).then(renderSet); };
+  $('btnSrvOff').onclick = function () { S.srvUrl = ''; S.srvKey = ''; saveSettings(); renderSet(); };
+  $('btnSrvInvite').onclick = function () {
+    var u = location.href.split('#')[0] + '#join=' + encodeURIComponent(S.srvUrl) + '&k=' + encodeURIComponent(S.srvKey || ''), t = T('srvInviteTx') + '\n' + u;
+    if (navigator.share) navigator.share({text: t}).catch(function () {});
+    else if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { toast(T('copied')); });
+  };
   $('btnKeySave').onclick = function () { S.apiKey = $('sKey').value.trim(); S.model = $('sModel').value; saveSettings().then(function () { toast(T('keySaved')); }); };
   function backupDone() { S.lastBackup = Date.now(); delete S.bkSnooze; saveSettings(); renderBkBar(); if (cur === 'v-set') renderSet(); }
   function renderBkBar() {
@@ -897,7 +912,7 @@
   var CAT2DEP = {dairy: 'dairy', meat: 'meat', bread: 'bread', grain: 'grain', veg: 'veg', sweet: 'sweet', drink: 'drink', sauce: 'groc', canned: 'groc', baby: 'baby', food_other: 'other', beauty: 'hyg', chem: 'chem', things: 'house'};
   function depName(k) { var d = DEPMAP[k] || DEPMAP.other; return d.icon + ' ' + (S.lang === 'uk' ? d.uk : d.ru); }
   function depColor(k) { return (DEPMAP[k] || DEPMAP.other).color; }
-  function saveShop() { return kvSet('shop', shop); }
+  function saveShop() { srvSoon(); return kvSet('shop', shop); }
   function saveCat() { return kvSet('shopCat', shopCat); }
   function curList() { return shop.lists.filter(function (l) { return l.id === shop.cur; })[0] || shop.lists[0]; }
   function ciName(c) { return c.nm || (S.lang === 'uk' ? c.uk : c.ru) || c.ru || c.uk || ''; }
@@ -949,6 +964,7 @@
     $('shopListBox').hidden = shopTab !== 'list'; $('shopCatBox').hidden = shopTab !== 'cat';
     $('shopSel').innerHTML = shop.lists.map(function (l) { return '<option value="' + l.id + '">' + esc(l.name) + ' (' + l.items.filter(function (x) { return !x.done; }).length + ')</option>'; }).join('');
     $('shopSel').value = L.id;
+    $('srvSt').hidden = !L.srv; $('srvSt').textContent = srvState;
     if (shopTab === 'cat') { renderCatalog(); return; }
     var open = L.items.filter(function (x) { return !x.done; }).map(function (x, i) { return [x, i]; })
       .sort(function (a, b) { return ((DEPMAP[itemDep(a[0])] || DEPMAP.other).i - (DEPMAP[itemDep(b[0])] || DEPMAP.other).i) || (a[1] - b[1]); }).map(function (a) { return a[0]; });
@@ -1045,6 +1061,56 @@
     };
     $('siDel').onclick = function () { L.items = L.items.filter(function (i) { return i !== x; }); saveShop(); closeSheet(); renderShop(); };
   }
+  // ---------- общий список на домашнем сервере ----------
+  var SRVF = ['t', 'cat', 'done', 'dt'], srvBusy = false, srvAgain = false, srvTimer = 0, srvState = '';
+  function srvList() { return shop && shop.lists.filter(function (l) { return l.srv; })[0]; }
+  function srvSoon() { if (!srvList() || !S.srvUrl) return; clearTimeout(srvTimer); srvTimer = setTimeout(srvSync, 400); }
+  function srvPick(x) { var o = {id: x.id}; SRVF.forEach(function (k) { if (x[k] !== undefined && x[k] !== null && x[k] !== false) o[k] = x[k]; }); return o; }
+  function srvOps(L) {
+    var base = L.base || {}, ops = [], seen = {};
+    L.items.forEach(function (x) {
+      seen[x.id] = 1; var b = base[x.id], o = srvPick(x);
+      if (!b) { ops.push({op: 'add', item: o}); return; }
+      var ch = {id: x.id}, any = false;
+      SRVF.forEach(function (k) { if (JSON.stringify(o[k]) !== JSON.stringify(b[k])) { ch[k] = k === 'done' ? !!o[k] : (o[k] === undefined ? null : o[k]); any = true; } });
+      if (any) ops.push({op: 'upd', item: ch});
+    });
+    Object.keys(base).forEach(function (id) { if (!seen[id]) ops.push({op: 'del', item: {id: id}}); });
+    return ops;
+  }
+  function srvSync() {
+    var L = srvList(); if (!L || !S.srvUrl) return Promise.resolve();
+    if (srvBusy) { srvAgain = true; return Promise.resolve(); }
+    srvBusy = true; srvAgain = false;
+    var ops = srvOps(L), before = JSON.stringify(L.items);
+    return fetch(S.srvUrl.replace(/\/+$/, '') + '/api/sync', {method: 'POST', cache: 'no-store', headers: {'Content-Type': 'application/json', 'X-Key': S.srvKey || ''}, body: JSON.stringify({ops: ops})})
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (db) {
+        srvState = T('srvOk') + new Date().toLocaleTimeString(S.lang === 'uk' ? 'uk' : 'ru', {hour: '2-digit', minute: '2-digit'});
+        if (srvAgain || JSON.stringify(L.items) !== before) { srvAgain = true; return; }
+        var old = {}; L.items.forEach(function (x) { old[x.id] = x; });
+        L.base = {}; L.items = (db.items || []).map(function (it) {
+          var b = srvPick(it); L.base[it.id] = b;
+          var x = old[it.id] || {id: it.id};
+          SRVF.forEach(function (k) { if (b[k] === undefined || b[k] === null) delete x[k]; else x[k] = b[k]; });
+          if (!x.ref) { var c = findCat(x.t); if (c) x.ref = c.id; }
+          return x;
+        });
+        kvSet('shop', shop);
+        if (cur === 'v-shop' && JSON.stringify(L.items) !== before) renderShop();
+      })
+      .catch(function () { srvState = T('srvErr'); })
+      .then(function () { srvBusy = false; if ($('srvSt')) { $('srvSt').textContent = srvState; } if (srvAgain) srvSoon(); });
+  }
+  function srvConnect(url, key) {
+    S.srvUrl = String(url || '').trim().replace(/\/+$/, ''); S.srvKey = String(key || '').trim(); saveSettings();
+    var L = srvList();
+    if (!L) { L = {id: 'srv', name: T('srvList'), srv: true, items: [], base: {}}; shop.lists.unshift(L); }
+    shop.cur = L.id; kvSet('shop', shop);
+    return srvSync().then(function () { toast(srvState === T('srvErr') ? srvState : T('srvDone')); });
+  }
+  setInterval(function () { if (cur === 'v-shop' && !document.hidden) srvSync(); }, 15000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && cur === 'v-shop') srvSync(); });
   $('segList').onclick = function () { shopTab = 'list'; renderShop(); };
   $('segCat').onclick = function () { shopTab = 'cat'; renderShop(); };
   $('catQ').oninput = function () { renderCatalog(); };
@@ -1307,7 +1373,7 @@
       'l-pcond': 'pCond', 'l-pall': 'pAll', 'pHint': 'pHint', 'btnPSave': 'save', 'btnPDel': 'del', 't-set': 'set', 'l-lang': 'lang', 't-aiset': 'aiSet', 't-aisethint': 'aiSetHint', 'l-key': 'key', 'l-model': 'model',
       'btnKeySave': 'keySave', 't-shop': 'shop', 'btnShopClear': 'shopClear', 'bkNow': 'bkNow', 'bkLater': 'bkLater', 'btnShopUndo': 'shopUndo', 'btnShopSend': 'shopSend', 'btnShopPaste': 'shopPaste', 't-rec': 'rec', 'segCook': 'segCook', 'segBook': 'segBook', 'cookHint': 'cookHint',
       'btnCookCat': 'cookFromCat', 'btnCookClear': 'cookClear', 'btnCookGo': 'cookGo', 'btnRecNew': 'recNew', 'l-rname': 'rname', 'l-rsec': 'rsec', 'l-rtime': 'rtime', 'l-rserv': 'rserv', 'l-rphoto': 'rphoto', 'btnRPhoto': 'takePhoto',
-      'l-ringr': 'rIngrL', 'l-rsteps': 'rStepsL', 'l-rnote': 'rnote', 'btnROcr': 'rOcr', 'btnRAi': 'rAi', 'rOcrHint': 'rOcrHint', 'btnRSave': 'save', 't-people': 'people', 't-backup': 'backup', 't-backuphint': 'backupHint', 'btnExport': 'exp', 'btnImport': 'imp', 'about': 'about'};
+      'l-ringr': 'rIngrL', 'l-rsteps': 'rStepsL', 'l-rnote': 'rnote', 'btnROcr': 'rOcr', 'btnRAi': 'rAi', 'rOcrHint': 'rOcrHint', 'btnRSave': 'save', 't-people': 'people', 't-backup': 'backup', 't-srv': 'srvT', 't-srvhint': 'srvHint', 'l-srvurl': 'srvUrl', 'l-srvkey': 'srvKey', 'btnSrvOk': 'srvConnect', 'btnSrvInvite': 'srvInvite', 'btnSrvOff': 'srvOff', 't-backuphint': 'backupHint', 'btnExport': 'exp', 'btnImport': 'imp', 'about': 'about'};
     Object.keys(map).forEach(function (id) { var el = $(id); if (el) el.textContent = T(map[id]); });
     $('codeIn').placeholder = T('codePh'); $('histSearch').placeholder = T('search'); $('shopIn').placeholder = T('shopIn'); $('cookIn').placeholder = T('cookIn'); $('bookSearch').placeholder = T('bookSearch'); $('catQ').placeholder = T('catQ');
     document.querySelectorAll('[data-back]').forEach(function (b) { b.textContent = T('back'); b.onclick = back; });
@@ -1329,6 +1395,8 @@
     renderBkBar();
     if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(function (p) { if (!p) return navigator.storage.persist(); }).catch(function () {});
     var m = /[?&#]code=(\d{8,14})/.exec(location.href); if (m) openCode(m[1]);
+    var j = /#join=([^&]+)&k=([^&]*)/.exec(location.href);
+    if (j) { window.history.replaceState(null, '', location.pathname); if (confirm(T('srvJoin') + '\n' + decodeURIComponent(j[1]))) srvConnect(decodeURIComponent(j[1]), decodeURIComponent(j[2])).then(function () { stack = []; show('v-shop', false); refreshCurrent(); }); }
   }).catch(function (e) { document.body.insertAdjacentHTML('afterbegin', '<div class="warn w">IndexedDB: ' + esc(e && e.message || e) + '</div>'); });
   if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js', {scope: './'}).catch(function () {});
 })();
