@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Общий список покупок для «Я ЕМ». Без зависимостей, хранит всё в одном JSON-файле."""
-import html, json, os, re, secrets, struct, threading, time, uuid, zlib
+import hmac, html, json, os, re, secrets, struct, threading, time, uuid, zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, quote
 
@@ -14,6 +14,8 @@ KITCHEN_TTL = 12 * 3600  # рецепт держится на часах 12 ча
 BACKUPS = os.path.join(os.path.dirname(DATA), 'backup')   # копии данных телефонов, по файлу на устройство
 BACKUP_MAX = 80 * 1024 * 1024
 PAIR = {'code': '', 'until': 0, 'tries': 0}   # одноразовый код, по которому часы получают ключ
+GIF_BADKEY = b'GIF89a\x02\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff!\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x02\x00\x01\x00\x00\x02\x02\x04\x0a\x00;'   # 2x1: «ключ неверный» для часов
+BODY_MAX = 1024 * 1024
 GIF = b'GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff!\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;'
 
 
@@ -67,7 +69,7 @@ def apply_ops(db, ops):
     for op in ops or []:
         kind, it = op.get('op'), op.get('item') or {}
         iid = it.get('id')
-        if not iid:
+        if not iid or not re.fullmatch(r'[A-Za-z0-9_-]{1,40}', str(iid)):
             continue
         cur = find(db, iid)
         if kind == 'add' and not cur:
@@ -190,6 +192,8 @@ def render_page(db, key):
 
 
 class H(BaseHTTPRequestHandler):
+    timeout = 15   # зависшее соединение не держит поток
+
     def cors(self):
         self.send_header('Access-Control-Allow-Origin', '*')
         self.send_header('Access-Control-Allow-Headers', 'Content-Type, X-Key')
@@ -207,7 +211,7 @@ class H(BaseHTTPRequestHandler):
 
     def authed(self, q):
         k = self.headers.get('X-Key') or (q.get('key') or [''])[0]
-        return bool(KEY) and k == KEY
+        return bool(KEY) and hmac.compare_digest(k.encode('utf-8'), KEY.encode('utf-8'))
 
     def body(self):
         n = int(self.headers.get('Content-Length') or 0)
@@ -235,6 +239,8 @@ class H(BaseHTTPRequestHandler):
                 k = pair_take((q.get('code') or [''])[0])
             return self.reply(200, data_png(k.encode('utf-8')), 'image/png')
         if not self.authed(q):
+            if u.path == '/api/add':
+                return self.reply(200, GIF_BADKEY, 'image/gif')   # картинка грузится, но часы видят: ключ не тот
             return self.reply(401, {'error': 'bad key'})
         if u.path == '/api/backups':
             return self.reply(200, {'list': backup_list()})
@@ -264,6 +270,8 @@ class H(BaseHTTPRequestHandler):
         u = urlparse(self.path); q = parse_qs(u.query)
         if not self.authed(q):
             return self.reply(401, {'error': 'bad key'})
+        if u.path != '/api/backup' and int(self.headers.get('Content-Length') or 0) > BODY_MAX:
+            return self.reply(413, {'error': 'too big'})
         if u.path.startswith('/page/'):
             n = int(self.headers.get('Content-Length') or 0)
             f = parse_qs(self.rfile.read(n).decode('utf-8', 'replace')) if n else {}

@@ -119,10 +119,10 @@
   };
   var S = {lang: 'ru', apiKey: '', model: 'claude-opus-5-5'};
   Object.assign(TX.ru, {srvT: 'Общий список семьи (домашний сервер)', srvHint: 'Список «🏠 Общий» хранится на вашем сервере. Его видят все, кто подключён, туда же попадает то, что надиктовано Siri.',
-    srvUrl: 'Адрес сервера', srvKey: 'Ключ списка', srvConnect: 'Подключить', srvInvite: 'Пригласить семью', srvOff: 'Отключить', srvList: '🏠 Общий', srvOk: 'Связь с сервером: ', srvErr: 'Нет связи с сервером',
+    srvUrl: 'Адрес сервера', srvKey: 'Ключ списка', srvConnect: 'Подключить', srvInvite: 'Пригласить семью', srvOff: 'Отключить', srvList: '🏠 Общий', srvOk: 'Связь с сервером: ', srvErr: 'Нет связи с сервером', srvKeyErr: 'Неверный ключ списка', saveErr: 'Не удалось сохранить: память телефона заполнена', netSlow: 'Нет ответа: слабая связь, попробуйте ещё раз', aiCut: 'Ответ не поместился, попробуйте ещё раз',
     srvJoin: 'Подключить общий список семьи с этого сервера?', srvDone: 'Общий список подключён', srvInviteTx: 'Откройте ссылку, чтобы подключить общий список покупок в «Я ЕМ»:'});
   Object.assign(TX.uk, {srvT: 'Спільний список родини (домашній сервер)', srvHint: 'Список «🏠 Спільний» зберігається на вашому сервері. Його бачать усі, хто підключений, туди ж потрапляє те, що надиктовано Siri.',
-    srvUrl: 'Адреса сервера', srvKey: 'Ключ списку', srvConnect: 'Підключити', srvInvite: 'Запросити родину', srvOff: 'Відключити', srvList: '🏠 Спільний', srvOk: 'Зв’язок із сервером: ', srvErr: 'Немає зв’язку з сервером',
+    srvUrl: 'Адреса сервера', srvKey: 'Ключ списку', srvConnect: 'Підключити', srvInvite: 'Запросити родину', srvOff: 'Відключити', srvList: '🏠 Спільний', srvOk: 'Зв’язок із сервером: ', srvErr: 'Немає зв’язку з сервером', srvKeyErr: 'Неправильний ключ списку', saveErr: 'Не вдалося зберегти: пам’ять телефона заповнена', netSlow: 'Немає відповіді: слабкий зв’язок, спробуйте ще раз', aiCut: 'Відповідь не вмістилася, спробуйте ще раз',
     srvJoin: 'Підключити спільний список родини з цього сервера?', srvDone: 'Спільний список підключено', srvInviteTx: 'Відкрийте посилання, щоб підключити спільний список покупок у «Я ЇМ»:'});
   Object.assign(TX.ru, {recStart: '📚 Готовые рецепты', startT: 'Готовые рецепты', startHint: 'Выберите разделы. Рецепты добавятся в вашу книгу, их можно менять и удалять.', startAdd: 'Добавить: ', startNone: 'Все готовые рецепты уже в книге', startDone: 'Добавлено рецептов: ', startErr: 'Не загрузилось: нужен интернет',
     srvPair: 'Подключить часы', pairT: 'Код для часов', pairHint: 'На часах нажмите «Купить» и введите этот код. Он действует 5 минут и один раз.', pairErr: 'Не получилось: нет связи с сервером',
@@ -147,7 +147,7 @@
     });
     return dbp;
   }
-  function tx(store, mode, fn) { return db().then(function (d) { return new Promise(function (ok, no) { var t = d.transaction(store, mode), s = t.objectStore(store), res = fn(s); t.oncomplete = function () { ok(res && typeof res === 'object' && 'readyState' in res ? res.result : res); }; t.onerror = function () { no(t.error); }; }); }); }
+  function tx(store, mode, fn) { return db().then(function (d) { return new Promise(function (ok, no) { var t = d.transaction(store, mode), s = t.objectStore(store), res = fn(s); t.oncomplete = function () { ok(res && typeof res === 'object' && 'readyState' in res ? res.result : res); }; t.onerror = function () { no(t.error); }; t.onabort = function () { if (mode === 'readwrite') toast(T('saveErr')); no(t.error || new Error('abort')); }; }); }); }
   function kvGet(k, def) { return tx('kv', 'readonly', function (s) { return s.get(k); }).then(function (v) { return v === undefined ? def : v; }); }
   function kvSet(k, v) { return tx('kv', 'readwrite', function (s) { s.put(v, k); }); }
   function fixP(p) { if (p) ['name', 'brand', 'quantity', 'ingredients'].forEach(function (k) { if (p[k] && p[k].indexOf('&') >= 0) p[k] = E.decodeEnt(p[k]); }); return p; }
@@ -261,7 +261,13 @@
   // ---------- поиск товара ----------
   var BASES = [['food', 'https://world.openfoodfacts.org'], ['beauty', 'https://world.openbeautyfacts.org'], ['home', 'https://world.openproductsfacts.org']];
   var FIELDS = 'code,product_name,product_name_ru,product_name_uk,product_name_en,generic_name,brands,quantity,image_front_small_url,image_front_url,image_url,ingredients_text,ingredients_text_ru,ingredients_text_uk,ingredients_text_en,nutriments,nutriscore_grade,nova_group,allergens_tags,traces_tags,additives_tags,categories,countries,stores';
-  function fetchJSON(url) { return fetch(url, {headers: {'Accept': 'application/json'}}).then(function (r) { if (!r.ok && r.status !== 404) throw new Error('HTTP ' + r.status); return r.json(); }); }
+  // запрос с ограничением по времени: при слабой связи не висит бесконечно
+  function fetchT(url, opt, ms) {
+    if (!window.AbortController) return fetch(url, opt);
+    var c = new AbortController(), tm = setTimeout(function () { c.abort(); }, ms || 8000);
+    return fetch(url, Object.assign({}, opt || {}, {signal: c.signal})).then(function (r) { clearTimeout(tm); return r; }, function (e) { clearTimeout(tm); throw (e && e.name === 'AbortError') ? new Error(T('netSlow')) : e; });
+  }
+  function fetchJSON(url) { return fetchT(url, {headers: {'Accept': 'application/json'}}).then(function (r) { if (!r.ok && r.status !== 404) throw new Error('HTTP ' + r.status); return r.json(); }); }
   function lookupOnline(code) {
     var i = 0;
     function next() {
@@ -499,13 +505,14 @@
     var prompt = 'A family in Ukraine has this product at home:\n' + info.join('\n') +
       '\n\nFamily health notes (no names): ' + (Object.keys(conds).join(', ') || 'none') +
       '\n\nWrite short practical recommendations in ' + lang + ', plain text without markdown, 5 short sections with a title line each: what it is; how to use it well; how to store it and shelf life after opening; who should be careful (mention the family notes if relevant); healthier or cheaper alternatives in Ukraine. Up to 120 words total. If the data is too thin, say what is unknown instead of guessing. This is general guidance, not medical advice.';
-    return fetch('https://api.anthropic.com/v1/messages', {
+    return fetchT('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: {'content-type': 'application/json', 'x-api-key': S.apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true', 'anthropic-beta': 'server-side-fallback-2026-07-01'},
       body: JSON.stringify({model: S.model || 'claude-opus-5-5', max_tokens: 1500, fallbacks: 'default', output_config: {effort: 'low'}, messages: [{role: 'user', content: prompt}]})
-    }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error((j.error && j.error.message) || ('HTTP ' + r.status)); return j; }); })
+    }, 90000).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error((j.error && j.error.message) || ('HTTP ' + r.status)); return j; }); })
       .then(function (j) {
         if (j.stop_reason === 'refusal') throw new Error('refusal');
+        if (j.stop_reason === 'max_tokens') throw new Error(T('aiCut'));
         var t = (j.content || []).filter(function (b) { return b.type === 'text'; }).map(function (b) { return b.text; }).join('').trim();
         if (!t) throw new Error('empty'); return t;
       });
@@ -517,7 +524,7 @@
     var qm = /(\d+(?:[.,]\d+)?)\s*(г|g|мл|ml)\b/i.exec(p.quantity || ''), def = qm ? Math.round(parseFloat(qm[1].replace(',', '.'))) : 100;
     if (def > 500) def = 100;
     sheet('<h2 style="margin-top:0">' + esc(T('ate')) + ': ' + esc(p.name || '') + '</h2><label>' + esc(T('who')) + '</label><div class="chips" id="aWho">' +
-      profiles.map(function (pr) { return '<button class="chip' + (pr.id === who ? ' sel' : '') + '" data-id="' + pr.id + '">' + esc(pr.name) + '</button>'; }).join('') +
+      profiles.map(function (pr) { return '<button class="chip' + (pr.id === who ? ' sel' : '') + '" data-id="' + esc(pr.id) + '">' + esc(pr.name) + '</button>'; }).join('') +
       '</div><label>' + esc(T('grams')) + '</label><input id="aGr" inputmode="decimal" value="' + def + '"><div class="prog" id="aKc"></div><button class="main wide" id="aOk">' + esc(T('add')) + '</button>');
     function upd() { var g = parseFloat(($('aGr').value || '0').replace(',', '.')) || 0; $('aKc').textContent = fmt(E.portion(p.nutr, g).kcal) + ' ккал'; }
     upd(); $('aGr').oninput = upd;
@@ -631,14 +638,15 @@
         sugars: {type: ['number', 'null']}, fiber: {type: ['number', 'null']}, salt: {type: ['number', 'null']}}};
       var content = imgs.map(function (d) { return {type: 'image', source: {type: 'base64', media_type: 'image/jpeg', data: d.split(',')[1]}}; });
       content.push({type: 'text', text: 'These are photos of one product package sold in Ukraine. Read them and fill the fields. name: product name as printed (keep the original language). ingredients: the full ingredient list exactly as printed, in its original language, including E-numbers, percentages and "may contain" notes; empty string if not visible. Nutrition values are per 100 g or 100 ml in grams (kcal for energy); use null for anything not visible. If only sodium is given, salt = sodium × 2.5. kind: food, beauty (cosmetics, hygiene) or home (household goods).'});
-      return fetch('https://api.anthropic.com/v1/messages', {
+      return fetchT('https://api.anthropic.com/v1/messages', {
         method: 'POST',
         headers: {'content-type': 'application/json', 'x-api-key': S.apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true', 'anthropic-beta': 'server-side-fallback-2026-07-01'},
         body: JSON.stringify({model: S.model || 'claude-opus-5-5', max_tokens: 4000, fallbacks: 'default', output_config: {effort: 'low', format: {type: 'json_schema', schema: schema}}, messages: [{role: 'user', content: content}]})
-      });
+      }, 90000);
     }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error((j.error && j.error.message) || ('HTTP ' + r.status)); return j; }); })
       .then(function (j) {
         if (j.stop_reason === 'refusal') throw new Error('refusal');
+        if (j.stop_reason === 'max_tokens') throw new Error(T('aiCut'));
         var txt = (j.content || []).filter(function (b) { return b.type === 'text'; }).map(function (b) { return b.text; }).join('');
         var d = JSON.parse(txt);
         if (d.name && !$('eName').value) $('eName').value = d.name;
@@ -764,7 +772,7 @@
     if (!profiles.length) { $('calWho').innerHTML = ''; $('calSum').innerHTML = esc(T('needPerson')); $('calList').innerHTML = ''; return; }
     if (!calWho || !profiles.some(function (p) { return p.id === calWho; })) calWho = profiles[0].id;
     calDay = calDay || todayKey();
-    $('calWho').innerHTML = profiles.map(function (pr) { return '<button class="chip' + (pr.id === calWho ? ' sel' : '') + '" data-id="' + pr.id + '">' + esc(pr.name) + '</button>'; }).join('');
+    $('calWho').innerHTML = profiles.map(function (pr) { return '<button class="chip' + (pr.id === calWho ? ' sel' : '') + '" data-id="' + esc(pr.id) + '">' + esc(pr.name) + '</button>'; }).join('');
     document.querySelectorAll('#calWho .chip').forEach(function (b) { b.onclick = function () { calWho = b.dataset.id; renderCal(); }; });
     $('calDate').textContent = calDay === todayKey() ? T('today') : new Date(calDay + 'T12:00').toLocaleDateString(S.lang === 'uk' ? 'uk-UA' : 'ru-RU', {day: 'numeric', month: 'long', weekday: 'short'});
     var pr = profiles.filter(function (p) { return p.id === calWho; })[0], list = (diary[calWho] || {})[calDay] || [];
@@ -867,7 +875,7 @@
   // ---------- часы: код вместо ключа; копия данных на домашний сервер ----------
   function srvFetch(path, opt) {
     opt = opt || {}; opt.cache = 'no-store'; opt.headers = Object.assign({'X-Key': S.srvKey || ''}, opt.headers || {});
-    return fetch(S.srvUrl.replace(/\/+$/, '') + path, opt).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+    return fetchT(S.srvUrl.replace(/\/+$/, '') + path, opt, 30000).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
   }
   $('btnSrvPair').onclick = function () {
     srvFetch('/api/pair', {method: 'POST'}).then(function (d) {
@@ -931,13 +939,14 @@
   // ---------- общий вызов Claude (ключ пользователя) ----------
   function askClaude(content, schema, maxTokens) {
     var oc = {effort: 'low'}; if (schema) oc.format = {type: 'json_schema', schema: schema};
-    return fetch('https://api.anthropic.com/v1/messages', {
+    return fetchT('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: {'content-type': 'application/json', 'x-api-key': S.apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true', 'anthropic-beta': 'server-side-fallback-2026-07-01'},
       body: JSON.stringify({model: S.model || 'claude-opus-5-5', max_tokens: maxTokens || 4000, fallbacks: 'default', output_config: oc, messages: [{role: 'user', content: content}]})
-    }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error((j.error && j.error.message) || ('HTTP ' + r.status)); return j; }); })
+    }, 90000).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error((j.error && j.error.message) || ('HTTP ' + r.status)); return j; }); })
       .then(function (j) {
         if (j.stop_reason === 'refusal') throw new Error('refusal');
+        if (j.stop_reason === 'max_tokens') throw new Error(T('aiCut'));
         var t = (j.content || []).filter(function (b) { return b.type === 'text'; }).map(function (b) { return b.text; }).join('').trim();
         if (!t) throw new Error('empty');
         return schema ? JSON.parse(t) : t;
@@ -1016,9 +1025,9 @@
     var open = L.items.filter(function (x) { return !x.done; }).map(function (x, i) { return [x, i]; })
       .sort(function (a, b) { return ((DEPMAP[itemDep(a[0])] || DEPMAP.other).i - (DEPMAP[itemDep(b[0])] || DEPMAP.other).i) || (a[1] - b[1]); }).map(function (a) { return a[0]; });
     var done = L.items.filter(function (x) { return x.done; }).sort(function (a, b) { return (a.dt || 0) - (b.dt || 0); });
-    $('shopList').innerHTML = open.map(function (x) { return '<li class="it" data-id="' + x.id + '" style="border-left-color:' + depColor(itemDep(x)) + '"><span class="ck"></span><span class="grow tx">' + esc(x.t) + '</span><button class="sm" data-ed="1">✎</button></li>'; }).join('') ||
+    $('shopList').innerHTML = open.map(function (x) { return '<li class="it" data-id="' + esc(x.id) + '" style="border-left-color:' + depColor(itemDep(x)) + '"><span class="ck"></span><span class="grow tx">' + esc(x.t) + '</span><button class="sm" data-ed="1">✎</button></li>'; }).join('') ||
       '<li class="muted">' + esc(done.length ? T('shopAllDone') : T('shopEmpty')) + '</li>';
-    $('shopDoneList').innerHTML = done.map(function (x) { return '<li data-id="' + x.id + '"><span class="grow">' + esc(x.t) + '</span></li>'; }).join('');
+    $('shopDoneList').innerHTML = done.map(function (x) { return '<li data-id="' + esc(x.id) + '"><span class="grow">' + esc(x.t) + '</span></li>'; }).join('');
     document.querySelectorAll('#shopList li[data-id], #shopDoneList li[data-id]').forEach(function (li) {
       li.onclick = function (e) {
         var x = L.items.filter(function (i) { return i.id === li.dataset.id; })[0]; if (!x) return;
@@ -1130,11 +1139,16 @@
     if (srvBusy) { srvAgain = true; return Promise.resolve(); }
     srvBusy = true; srvAgain = false;
     var ops = srvOps(L), before = JSON.stringify(L.items);
-    return fetch(S.srvUrl.replace(/\/+$/, '') + '/api/sync', {method: 'POST', cache: 'no-store', headers: {'Content-Type': 'application/json', 'X-Key': S.srvKey || ''}, body: JSON.stringify({ops: ops})})
+    return fetchT(S.srvUrl.replace(/\/+$/, '') + '/api/sync', {method: 'POST', cache: 'no-store', headers: {'Content-Type': 'application/json', 'X-Key': S.srvKey || ''}, body: JSON.stringify({ops: ops})})
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function (db) {
         srvState = T('srvOk') + new Date().toLocaleTimeString(S.lang === 'uk' ? 'uk' : 'ru', {hour: '2-digit', minute: '2-digit'});
-        if (srvAgain || JSON.stringify(L.items) !== before) { srvAgain = true; return; }
+        if (srvAgain || JSON.stringify(L.items) !== before) {
+          // ответ не применяем (список правили во время запроса), но запоминаем, что сервер уже получил отправленное
+          var got = {}; (db.items || []).forEach(function (it) { got[it.id] = it; }); L.base = L.base || {};
+          ops.forEach(function (o) { var id = o.item.id; if (o.op === 'del') delete L.base[id]; else if (got[id]) L.base[id] = srvPick(got[id]); });
+          srvAgain = true; return;
+        }
         var old = {}; L.items.forEach(function (x) { old[x.id] = x; });
         L.base = {}; L.items = (db.items || []).map(function (it) {
           var b = srvPick(it); L.base[it.id] = b;
@@ -1147,7 +1161,7 @@
         kvSet('shop', shop);
         if (cur === 'v-shop' && JSON.stringify(L.items) !== before) renderShop();
       })
-      .catch(function () { srvState = T('srvErr'); })
+      .catch(function (e) { srvState = /HTTP 401/.test(e && e.message) ? T('srvKeyErr') : T('srvErr'); })
       .then(function () { srvBusy = false; if ($('srvSt')) { $('srvSt').textContent = srvState; } if (srvAgain) srvSoon(); });
   }
   // «молоко хлеб» без запятых (диктовка) -> отдельные пункты по словам справочника.
@@ -1159,6 +1173,12 @@
     shopCat.items.forEach(function (c) { [c.nm, c.ru, c.uk].forEach(function (n) { n = E.norm(n || ''); if (!n) return; var p = n.split(' '); if (p[0].length >= 3) first[p[0]] = 1; if (p.length > 1) bag[p.slice().sort().join(' ')] = c; }); });
     function cap(x) { return x.charAt(0).toUpperCase() + x.slice(1); }
     function isAdj(x) { return /(ый|ий|ой|ая|яя|ое|ее|ые|ие|ні|на|не)$/.test(x) && x.length > 4; }
+    function gen(x, adj) {
+      x = E.norm(x);
+      if (adj) return /(ый|ий|ой)$/.test(x) ? 'm' : /(ая|яя|на)$/.test(x) ? 'f' : /(ое|ее|не)$/.test(x) ? 'n' : 'p';
+      return /[ая]$/.test(x) ? 'f' : /[оеё]$/.test(x) ? 'n' : /[ыи]$/.test(x) ? 'p' : /ь$/.test(x) ? '' : 'm';
+    }
+    function sameGender(noun, adj) { return gen(noun, false) === gen(adj, true); }
     var out = [], run = [], known = 0, i = 0, lastSoft = false;
     function flush() {
       if (!run.length) return;
@@ -1175,6 +1195,8 @@
       if (QTY.test(w[i]) && (run.length || out.length)) { if (run.length) run.push(w[i]); else out[out.length - 1] += ' ' + w[i]; i++; continue; }   // «молоко 2», «яйца два десятка»
       if (!hit) { run.push(w[i]); i++; continue; }
       known++;
+      // «сок яблочный хлеб»: прилагательное сразу после известного продукта и того же рода остаётся с ним, а не уходит к следующему слову
+      if (run.length === 1 && lastSoft && out.length && isAdj(run[0]) && !hit[2] && sameGender(out[out.length - 1], run[0])) { out[out.length - 1] += ' ' + run[0]; run = []; lastSoft = false; }
       if (run.length && isAdj(run[run.length - 1]) && !hit[2]) { lastSoft = false; run.push(w[i]); flush(); }
       else { flush(); out.push(hit[1]); lastSoft = hit[0] === 1; }
       i += hit[0];
@@ -1209,7 +1231,7 @@
     var L = srvList();
     if (!L) { L = {id: 'srv', name: T('srvList'), srv: true, items: [], base: {}}; shop.lists.unshift(L); }
     shop.cur = L.id; kvSet('shop', shop);
-    return srvSync().then(function () { toast(srvState === T('srvErr') ? srvState : T('srvDone')); });
+    return srvSync().then(function () { toast(srvState === T('srvErr') || srvState === T('srvKeyErr') ? srvState : T('srvDone')); });
   }
   setInterval(function () { if (cur === 'v-shop' && !document.hidden) srvSync(); }, 15000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden && cur === 'v-shop') srvSync(); });
@@ -1276,7 +1298,7 @@
   function saveRecipes() { return kvSet('recipes', recipes); }
   function loadBase() {
     if (baseRec) return Promise.resolve(baseRec);
-    return fetch('recipes.json', {cache: 'no-store'}).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    return fetchT('recipes.json', {cache: 'no-store'}, 15000).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function (a) { baseRec = a; return a; });
   }
   function baseToRecipe(b, i) {
@@ -1411,7 +1433,7 @@
     return st;
   }
   function sendIpad(r) {
-    fetch(S.srvUrl.replace(/\/+$/, '') + '/api/kitchen', {method: 'POST', cache: 'no-store', headers: {'Content-Type': 'application/json', 'X-Key': S.srvKey || ''}, body: JSON.stringify({name: r.name, steps: ipadSteps(r)})})
+    fetchT(S.srvUrl.replace(/\/+$/, '') + '/api/kitchen', {method: 'POST', cache: 'no-store', headers: {'Content-Type': 'application/json', 'X-Key': S.srvKey || ''}, body: JSON.stringify({name: r.name, steps: ipadSteps(r)})})
       .then(function (x) { if (!x.ok) throw new Error(x.status); toast(T('ipadSent')); }).catch(function () { toast(T('ipadErr')); });
   }
   function renderBook() {
