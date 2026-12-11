@@ -52,6 +52,7 @@ type Plan struct {
 	Counts   map[string]int `json:"counts"`
 	Bytes    int64     `json:"bytes"`
 	Created  time.Time `json:"created"`
+	Unread   int       `json:"unread,omitempty"` // сверка: сколько папок главного архива не прочиталось
 }
 
 func kindName(r *Rec) string {

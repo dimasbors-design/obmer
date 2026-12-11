@@ -183,9 +183,30 @@ func (m *moveJob) ensureParts() {
 
 func (m *moveJob) set(f func()) { m.mu.Lock(); f(); m.mu.Unlock() }
 
+// keptMark — пометка в имени файла с флешки, который при раскладке лёг рядом с уже имеющимся на компьютере.
+const keptMark = " (из переезда)"
+
+// sideName: «план.txt» → «план (из переезда).txt».
+func sideName(t string) string {
+	ext := filepath.Ext(t)
+	stem := strings.TrimSuffix(filepath.Base(t), ext)
+	if stem == "" { // имя вида «.настройки»: пометка в конец
+		return t + keptMark
+	}
+	return filepath.Join(filepath.Dir(t), stem+keptMark+ext)
+}
+
+// sameContent: одинаково ли содержимое двух файлов (ошибка чтения — считаем, что разное).
+func sameContent(a, b string) bool {
+	ha, err1 := hashFile(a)
+	hb, err2 := hashFile(b)
+	return err1 == nil && err2 == nil && ha == hb
+}
+
 // copyTree копирует папку; файлы, которые уже есть в месте назначения с тем же размером и датой, пропускает.
-func (m *moveJob) copyTree(src, dst string) (int, int) {
-	ok, fail := 0, 0
+// keepMine — режим «Разложить на этом ПК»: файл, который на компьютере уже есть и отличается, не затирается,
+// а версия с флешки кладётся рядом с пометкой «(из переезда)». kept — сколько таких файлов.
+func (m *moveJob) copyTree(src, dst string, keepMine bool) (ok, fail, kept int) {
 	filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil
@@ -211,10 +232,27 @@ func (m *moveJob) copyTree(src, dst string) (int, int) {
 			fail++
 			return nil
 		}
-		if ti, err := os.Stat(t); err == nil && ti.Size() == inf.Size() && !ti.ModTime().Before(inf.ModTime()) {
+		skip := func() error { // файл уже на месте
 			m.set(func() { m.done += inf.Size() })
 			ok++
 			return nil
+		}
+		if ti, err := os.Stat(t); err == nil {
+			if ti.Size() == inf.Size() && !ti.ModTime().Before(inf.ModTime()) {
+				return skip()
+			}
+			if keepMine {
+				if ti.Size() == inf.Size() && sameContent(p, t) {
+					return skip() // содержимое то же, отличается только дата
+				}
+				side := sideName(t)
+				if si, err := os.Stat(side); err == nil && si.Size() == inf.Size() && !si.ModTime().Before(inf.ModTime()) {
+					kept++ // версия с флешки уже лежит рядом (раскладывали раньше)
+					return skip()
+				}
+				t = uniqueTarget(side, nil)
+				kept++
+			}
 		}
 		m.set(func() { m.text = "Копирую: " + rel })
 		if err := copyFileKeepTime(p, t, inf.ModTime()); err != nil {
@@ -225,7 +263,7 @@ func (m *moveJob) copyTree(src, dst string) (int, int) {
 		m.set(func() { m.done += inf.Size() })
 		return nil
 	})
-	return ok, fail
+	return ok, fail, kept
 }
 
 func (m *moveJob) collect(dest string, keys map[string]bool) {
@@ -252,7 +290,7 @@ func (m *moveJob) collect(dest string, keys map[string]bool) {
 		case "browsers":
 			m.set(func() { m.text = "Закладки и вкладки браузеров…" })
 			if d, err := backupBrowsers(); err == nil {
-				m.copyTree(d, filepath.Join(root, "Браузеры"))
+				m.copyTree(d, filepath.Join(root, "Браузеры"), false)
 				if f, _, err := saveTabs(); err == nil {
 					copyPlain(f, filepath.Join(root, "Браузеры", filepath.Base(f)))
 				}
@@ -275,7 +313,7 @@ func (m *moveJob) collect(dest string, keys map[string]bool) {
 			runHidden(30*time.Second, "netsh", "wlan", "export", "profile", "key=clear", "folder="+wd)
 			report = append(report, "Сети Wi-Fi")
 		default:
-			ok, fail := m.copyTree(p.Path, filepath.Join(root, "Папки", p.Name))
+			ok, fail, _ := m.copyTree(p.Path, filepath.Join(root, "Папки", p.Name), false)
 			failed += fail
 			report = append(report, fmt.Sprintf("%s: %d файлов", p.Name, ok))
 		}
@@ -306,6 +344,7 @@ func (m *moveJob) restore(src string) {
 	}
 	m.set(func() { m.total, m.done = total, 0 })
 	var report []string
+	kept := 0
 	for _, p := range parts {
 		d := filepath.Join(src, "Папки", p.Name)
 		if p.Path == "" {
@@ -314,7 +353,8 @@ func (m *moveJob) restore(src string) {
 		if _, err := os.Stat(d); err != nil {
 			continue
 		}
-		ok, _ := m.copyTree(d, p.Path)
+		ok, _, k := m.copyTree(d, p.Path, true)
+		kept += k
 		report = append(report, fmt.Sprintf("%s: %d файлов", p.Name, ok))
 	}
 	if ents, _ := os.ReadDir(filepath.Join(src, "Wi-Fi")); len(ents) > 0 {
@@ -333,7 +373,13 @@ func (m *moveJob) restore(src string) {
 		openConsole(`winget import -i "`+filepath.Join(src, "Программы", "программы.json")+`" --accept-package-agreements --accept-source-agreements --ignore-unavailable`, false)
 		report = append(report, "Программы ставятся в отдельном окне")
 	}
-	m.set(func() { m.text = "Готово."; m.result = strings.Join(report, " · ") })
+	m.set(func() {
+		m.text = "Готово."
+		m.result = strings.Join(report, " · ")
+		if kept > 0 {
+			m.err = fmt.Sprintf("Не перезаписано файлов: %d. На этом компьютере они уже есть и отличаются. Ваши файлы не тронуты, версии с флешки лежат рядом с пометкой «(из переезда)».", kept)
+		}
+	})
 }
 
 // ---------- HTTP ----------

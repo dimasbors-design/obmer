@@ -404,20 +404,19 @@ func findDupes(root string, recs []*Rec, c ruleCtx) *DupeResult {
 	return res
 }
 
-// autoMarks: в точных и похожих группах отмечает к удалению всё, кроме лучшего.
+// autoMarks: в точных группах (содержимое совпадает байт в байт) отмечает к удалению всё, кроме лучшего.
+// Похожие сами не отмечаются: похожими бывают и разные версии одного документа — их выбирает человек.
 func autoMarks(res *DupeResult, c ruleCtx) map[string]bool {
 	m := map[string]bool{}
-	for _, gs := range [][]*Group{res.Exact, res.Similar} {
-		for _, g := range gs {
-			var rs []*Rec
-			for _, p := range g.Paths {
-				rs = append(rs, res.Recs[p])
-			}
-			best := c.best(rs)
-			for _, r := range rs {
-				if r != best {
-					m[r.Path] = true
-				}
+	for _, g := range res.Exact {
+		var rs []*Rec
+		for _, p := range g.Paths {
+			rs = append(rs, res.Recs[p])
+		}
+		best := c.best(rs)
+		for _, r := range rs {
+			if r != best {
+				m[r.Path] = true
 			}
 		}
 	}

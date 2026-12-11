@@ -237,7 +237,7 @@ func applyMirror(a *App, j *Job, pl *Plan, allowDeletes bool) (int, int) {
 			}
 		}
 	} else if len(dels) > 0 {
-		logLine("ПРОПУЩЕНО", fmt.Sprintf("удаление %d файлов из копии отложено: слишком много, нужна проверка вручную", len(dels)))
+		logLine("ПРОПУЩЕНО", fmt.Sprintf("удаление %d файлов из копии отложено: по расписанию ничего не удаляется, нужно подтверждение в программе", len(dels)))
 	}
 	// перекладывание: шаг 1 — во временные имена, шаг 2 — на место
 	type mv struct{ tmp, to string }
@@ -355,11 +355,21 @@ func runMirror(a *App, j *Job, A, B string) (*Plan, error) {
 	}
 	j.SetSteps(4) // главный, копия, быстрое сравнение, полное
 	j.NextStage()
-	aRecs, err := walkMedia(a.ix, A, nil, j)
+	aRecs, unreadA, err := walkMediaUnread(a.ix, A, nil, j)
 	if err != nil {
 		return nil, err
 	}
+	for i, p := range unreadA {
+		if i == 50 {
+			logLine("НЕ ПРОЧИТАНО", fmt.Sprintf("… и ещё %d", len(unreadA)-i))
+			break
+		}
+		logLine("НЕ ПРОЧИТАНО", "главный архив: "+p)
+	}
 	if len(aRecs) == 0 {
+		if len(unreadA) > 0 {
+			return nil, fmt.Errorf("главный архив не читается (%s) — сверка остановлена, копия не тронута", unreadA[0])
+		}
 		return nil, fmt.Errorf("в главном архиве не найдено ни одного фото — сверка остановлена, чтобы не очистить копию")
 	}
 	j.NextStage()
@@ -367,16 +377,46 @@ func runMirror(a *App, j *Job, A, B string) (*Plan, error) {
 	if err != nil {
 		return nil, err
 	}
+	// То, что в главном архиве не прочиталось, нельзя считать удалённым: если в копии под такой
+	// папкой что-то лежит, сверка останавливается и копию не трогает.
+	if bad, n := unreadCovered(A, B, unreadA, bRecs); n > 0 {
+		more := ""
+		if len(unreadA) > 1 {
+			more = fmt.Sprintf(" (всего не прочитано: %d, список в журнале)", len(unreadA))
+		}
+		return nil, fmt.Errorf("в главном архиве не удалось прочитать: %s%s. В копии на этом месте лежит файлов: %d. "+
+			"Сверка остановлена, копия не тронута. Проверьте диск или доступ к папке и запустите сверку снова", bad, more, n)
+	}
 	pl := planMirror(j, a.ix, A, B, aRecs, bRecs)
 	if j.Cancelled() {
 		return nil, errCancelled
 	}
+	pl.Unread = len(unreadA)
 	a.ix.Save()
 	return pl, nil
 }
 
+// unreadCovered: сколько файлов копии лежит там, где главный архив прочитать не удалось.
+// Возвращает первую такую папку (или файл) главного архива и число файлов копии под всеми ними.
+func unreadCovered(A, B string, unreadA []string, bRecs []*Rec) (string, int) {
+	first, n := "", 0
+	for _, b := range bRecs {
+		for _, u := range unreadA {
+			if isUnder(b.Path, filepath.Join(B, relPath(A, u))) {
+				if first == "" {
+					first = u
+				}
+				n++
+				break
+			}
+		}
+	}
+	return first, n
+}
+
 // runScheduledSync — запуск «ФОТО-укладчик.exe --sync» из Планировщика Windows, без окна.
 func runScheduledSync(dataDir string) {
+	logDir = filepath.Join(dataDir, "журналы") // журнал ведётся и без окна программы
 	s := loadSettings(dataDir)
 	a := &App{dataDir: dataDir, marks: map[string]bool{}, settings: s}
 	a.ix = newIndex(dataDir)
@@ -388,15 +428,18 @@ func runScheduledSync(dataDir string) {
 		saveSyncStatus(dataDir, SyncStatus{Time: now, OK: false, Message: err.Error(), Auto: true})
 		return
 	}
-	allow := !tooManyDeletes(pl)
-	done, fails := applyMirror(a, j, pl, allow)
-	msg := fmt.Sprintf("дописано %d, переложено %d, в корзину %d", pl.Counts["scopy"], pl.Counts["smove"], pl.Counts["sdel"])
-	if !allow {
-		msg = fmt.Sprintf("дописано %d, переложено %d; удаление %d файлов отложено — откройте программу и проверьте", pl.Counts["scopy"], pl.Counts["smove"], pl.Counts["sdel"])
+	// По расписанию, без человека, из копии ничего не удаляется: лишнее ждёт подтверждения в программе.
+	_, fails := applyMirror(a, j, pl, false)
+	extra := pl.Counts["sdel"]
+	msg := fmt.Sprintf("дописано %d, переложено %d", pl.Counts["scopy"], pl.Counts["smove"])
+	if extra > 0 {
+		msg += fmt.Sprintf("; лишних файлов в копии: %d — они не тронуты. Нажмите «Сверить» и подтвердите удаление сами", extra)
+	}
+	if pl.Unread > 0 {
+		msg += fmt.Sprintf("; не прочитано папок в главном архиве: %d (см. журнал)", pl.Unread)
 	}
 	if fails > 0 {
-		msg += fmt.Sprintf(", ошибок %d (см. журнал)", fails)
+		msg += fmt.Sprintf("; ошибок %d (см. журнал)", fails)
 	}
-	_ = done
-	saveSyncStatus(dataDir, SyncStatus{Time: now, OK: fails == 0 && allow, Message: msg, Auto: true})
+	saveSyncStatus(dataDir, SyncStatus{Time: now, OK: fails == 0 && extra == 0 && pl.Unread == 0, Message: msg, Auto: true})
 }

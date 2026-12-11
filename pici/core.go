@@ -246,17 +246,27 @@ func isUnder(p, root string) bool {
 // walkMedia собирает медиафайлы под root. tops — какие папки первого уровня брать
 // (nil — все); файлы прямо в корне берутся всегда.
 func walkMedia(ix *Index, root string, tops map[string]bool, job *Job) ([]*Rec, error) {
+	out, _, err := walkMediaUnread(ix, root, tops, job)
+	return out, err
+}
+
+// walkMediaUnread — то же, что walkMedia, но дополнительно возвращает папки и файлы, которые
+// не удалось прочитать (нет доступа, сбой диска, оборвалась сеть). Сверке архивов это важно:
+// непрочитанное в главном архиве нельзя считать удалённым.
+func walkMediaUnread(ix *Index, root string, tops map[string]bool, job *Job) ([]*Rec, []string, error) {
 	var out []*Rec
+	var unread []string
 	root = filepath.Clean(root)
 	st, err := os.Stat(root)
 	if err != nil || !st.IsDir() {
-		return nil, fmt.Errorf("папка не найдена: %s", root)
+		return nil, nil, fmt.Errorf("папка не найдена: %s", root)
 	}
 	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if job != nil && job.Cancelled() {
 			return errCancelled
 		}
 		if err != nil {
+			unread = append(unread, p)
 			if d != nil && d.IsDir() && p != root {
 				return filepath.SkipDir
 			}
@@ -279,7 +289,11 @@ func walkMedia(ix *Index, root string, tops map[string]bool, job *Job) ([]*Rec, 
 			return nil
 		}
 		info, err := d.Info()
-		if err != nil || !info.Mode().IsRegular() {
+		if err != nil {
+			unread = append(unread, p)
+			return nil
+		}
+		if !info.Mode().IsRegular() {
 			return nil
 		}
 		out = append(out, ix.Refresh(p, info))
@@ -289,10 +303,10 @@ func walkMedia(ix *Index, root string, tops map[string]bool, job *Job) ([]*Rec, 
 		return nil
 	})
 	if errors.Is(err, errCancelled) {
-		return nil, err
+		return nil, nil, err
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
-	return out, nil
+	return out, unread, nil
 }
 
 // topFolder — имя папки первого уровня под root ("" если файл в корне).

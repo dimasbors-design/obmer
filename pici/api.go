@@ -463,13 +463,11 @@ func (a *App) hDupesRule(w http.ResponseWriter, r *http.Request) {
 		c := a.ruleCtx()
 		a.mu.Lock()
 		if a.dupes != nil {
-			// пересчитываем отметки в точных и похожих; ручные отметки серий и плохих кадров сохраняются
+			// пересчитываем отметки в точных; ручные отметки похожих, серий и плохих кадров сохраняются
 			auto := autoMarks(a.dupes, c)
-			for _, gs := range [][]*Group{a.dupes.Exact, a.dupes.Similar} {
-				for _, g := range gs {
-					for _, p := range g.Paths {
-						delete(a.marks, p)
-					}
+			for _, g := range a.dupes.Exact {
+				for _, p := range g.Paths {
+					delete(a.marks, p)
 				}
 			}
 			for p := range auto {
@@ -978,10 +976,14 @@ func (a *App) hSyncPlan(w http.ResponseWriter, r *http.Request) {
 		a.mu.Lock()
 		a.plan = pl
 		a.mu.Unlock()
-		if pl.Counts["scopy"]+pl.Counts["smove"]+pl.Counts["sdel"] == 0 {
-			return "Архивы одинаковые, делать ничего не нужно.", nil
+		note := ""
+		if pl.Unread > 0 {
+			note = fmt.Sprintf(" Внимание: в главном архиве не удалось прочитать папок или файлов: %d, они не сверялись (список в журнале).", pl.Unread)
 		}
-		return "План сверки готов. Проверьте и нажмите «Выполнить».", nil
+		if pl.Counts["scopy"]+pl.Counts["smove"]+pl.Counts["sdel"] == 0 {
+			return "Архивы одинаковые, делать ничего не нужно." + note, nil
+		}
+		return "План сверки готов. Проверьте и нажмите «Выполнить»." + note, nil
 	})
 	if err != nil {
 		writeErr(w, err.Error())
