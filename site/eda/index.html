@@ -103,6 +103,8 @@ a{color:var(--acc)}
 </head>
 <body>
 
+<div class="card" id="bkBar" hidden style="background:var(--ybg);border-color:transparent;margin-top:44px"><div class="small" id="bkText"></div><div class="row" style="margin-top:8px"><button class="sm main" id="bkNow"></button><button class="sm" id="bkLater"></button></div></div>
+
 <!-- ===== СКАН ===== -->
 <section class="view on" id="v-scan">
   <h1 id="t-title">Я то что я ЕМ</h1>
@@ -218,6 +220,7 @@ a{color:var(--acc)}
   <h1 id="t-shop"></h1>
   <div class="seg"><button class="sm on" id="segList"></button><button class="sm" id="segCat"></button></div>
   <div class="row"><select id="shopSel" class="grow"></select><button class="sm" id="btnShopMenu">⋯</button></div>
+  <div class="hint" id="srvSt" hidden></div>
   <div id="shopListBox">
     <div class="row" style="margin-top:8px"><input id="shopIn" class="grow" list="shopDl" autocomplete="off" enterkeyhint="done"><button class="main" id="btnShopAdd">+</button></div>
     <datalist id="shopDl"></datalist>
@@ -292,8 +295,16 @@ a{color:var(--acc)}
     <button class="sm" style="margin-top:8px" id="btnKeySave"></button>
   </div>
   <div class="card">
+    <b>🏠 <span id="t-srv"></span></b>
+    <div class="hint" id="t-srvhint"></div>
+    <label id="l-srvurl"></label><input id="sSrvUrl" type="url" autocomplete="off" placeholder="https://….ts.net">
+    <label id="l-srvkey"></label><input id="sSrvKey" type="password" autocomplete="off">
+    <div class="row wrap" style="margin-top:8px"><button class="sm" id="btnSrvOk"></button><button class="sm" id="btnSrvInvite" hidden></button><button class="sm" id="btnSrvOff" hidden></button></div>
+  </div>
+  <div class="card">
     <b>💾 <span id="t-backup"></span></b>
     <div class="hint" id="t-backuphint"></div>
+    <div class="small" id="lastBk"></div>
     <div class="row wrap" style="margin-top:8px"><button class="sm" id="btnExport"></button><button class="sm" id="btnImport"></button><input type="file" id="fImport" accept=".json,application/json" hidden></div>
   </div>
   <div class="card small muted" id="about"></div>
