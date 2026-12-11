@@ -48,3 +48,16 @@ const PNG='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAA
  console.log('land ver',await bx('#ver'),'time',await bx('#time'));
  await br.close();
 })();
+// ---- часы: запасное обновление по version.txt (приложение с экрана «Домой» не видит новый офлайн-кэш)
+(async()=>{
+ const br=await chromium.launch(); const K=await (await br.newContext({viewport:{width:768,height:1024}})).newPage();
+ let cur='01.01 00:00'; const page=fs.readFileSync(path.join(__dirname,'../site/clock/index.html'),'utf8');
+ await K.route(/\/clock\/(index\.html)?(\?.*)?$/,r=>r.fulfill({contentType:'text/html; charset=utf-8',body:page.replace('<span id="verV">dev<','<span id="verV">'+(r.request().url().includes('v=')?'02.02 00:00':cur)+'<')}));
+ await K.route(/version\.txt/,r=>r.fulfill({contentType:'text/plain',body:'02.02 00:00\n'}));
+ await K.goto('http://127.0.0.1:8765/clock/'); await K.waitForTimeout(3000);
+ ok((await K.textContent('#verV'))==='01.01 00:00' && !K.url().includes('v='),'old version shown first');
+ await K.waitForFunction(()=>location.search.indexOf('v=')>=0,null,{timeout:100000}).catch(()=>{}); await K.waitForTimeout(2000);
+ ok(K.url().includes('v=02.02') && (await K.textContent('#verV'))==='02.02 00:00','clock reopened itself with the new version: '+K.url().split('/').pop());
+ await K.waitForTimeout(80000); const u=K.url(); ok(u.includes('v=02.02') && (await K.textContent('#verV'))==='02.02 00:00','no further reloads once versions match');
+ await br.close();
+})();

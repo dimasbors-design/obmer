@@ -861,7 +861,26 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
   try{
     var ac=window.applicationCache, updWait=false;
     // новая версия скачана: перезагружаемся, как только ничего не идёт (таймер, чтение, радио, рецепт на экране)
-    var updTry=function(){ if(updWait && !timers.length && !reading && radioOn<0 && $('kov').className!=='on' && $('sov').className!=='on') location.reload(); };
+    var updIdle=function(){ return !timers.length && !reading && radioOn<0 && $('kov').className!=='on' && $('sov').className!=='on'; };
+    var updTry=function(){ if(updWait && updIdle()) location.reload(); };
+    // Запасной путь: приложение с экрана «Домой» на старом iPad не замечает новую версию через офлайн-кэш.
+    // Раз в 10 минут сверяем свою версию с version.txt на сайте. Если она другая и офлайн-кэш за 45 секунд
+    // не обновил часы сам, открываем их заново из сети по адресу с ?v=.
+    var verNew='', verAt=0;
+    var verChk=function(){
+      var mine=($('verV').innerHTML||'').replace(/^\s+|\s+$/g,''); if(!mine || mine==='dev') return;
+      var x=new XMLHttpRequest();
+      x.open('GET','version.txt?t='+new Date().getTime(),true);
+      x.onreadystatechange=function(){
+        if(x.readyState!==4 || !(x.status===200 || (x.status===0 && x.responseText))) return;
+        var v=(x.responseText||'').replace(/^\s+|\s+$/g,'');
+        if(!v || v===mine || v.length>20 || !/^[0-9. :]+$/.test(v)) return;
+        if(!verNew){ verNew=v; verAt=new Date().getTime(); try{ if(ac) ac.update(); }catch(e){} }
+      };
+      try{ x.send(); }catch(e){}
+    };
+    var verGo=function(){ if(verNew && new Date().getTime()-verAt>45*1000 && updIdle()) location.replace('index.html?v='+encodeURIComponent(verNew)+'&t='+new Date().getTime()); };
+    setTimeout(verChk, 15*1000); setInterval(verChk, 10*60*1000); setInterval(verGo, 15*1000);
     if(ac){
       ac.addEventListener('updateready', function(){
         try{ ac.swapCache(); }catch(e){}
