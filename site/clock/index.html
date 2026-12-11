@@ -41,7 +41,7 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
   border-radius:50%;background:#ffb84d;color:#000;font-weight:500;}
 #ev{font-size:1em;color:#ffd27a;font-weight:400;line-height:1.25;}
 #soon{font-size:0.75em;margin-top:1.6vh;color:#bbb;font-weight:300;line-height:1.25;}
-#soon .memo{font-size:0.75em;}
+#soon .memo,#ev .memo{font-size:0.75em;}
 #sel{display:none;font-size:0.9em;color:#eee;font-weight:300;line-height:1.25;}
 #sel b{font-weight:500;color:#8cc8ff;} #sel .none{color:#888;}
 #bottom.selmode #ev,#bottom.selmode #soon{display:none;}
@@ -383,7 +383,8 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
   }
   function drawEvents(now){
     var t = eventsOn(now);
-    $('ev').innerHTML = t.length ? names(t,'<br>') : '';
+    var tv=[]; for(var i=0;i<t.length;i++) tv.push((t[i].f==='m'||t[i].f==='bd')?'<span class="memo">'+t[i].t+'</span>':t[i].t);
+    $('ev').innerHTML = tv.join('<br>');
     var s='';
     // напоминание заранее: день рождения — за 7 дней, день памяти и день рождения ушедших — за 3 дня и мельче, остальное — за 30
     for(var n=1;n<=30;n++){
