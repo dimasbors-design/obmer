@@ -1096,11 +1096,34 @@
           if (!x.ref) { var c = findCat(x.t); if (c) x.ref = c.id; }
           return x;
         });
+        if (srvSplitNew(L, old)) srvAgain = true;
         kvSet('shop', shop);
         if (cur === 'v-shop' && JSON.stringify(L.items) !== before) renderShop();
       })
       .catch(function () { srvState = T('srvErr'); })
       .then(function () { srvBusy = false; if ($('srvSt')) { $('srvSt').textContent = srvState; } if (srvAgain) srvSoon(); });
+  }
+  // «молоко хлеб» без запятых (диктовка) -> два пункта, если все слова знакомы по справочнику
+  function splitByCat(t) {
+    var w = E.norm(t).replace(/[.,!?]/g, ' ').split(' ').filter(Boolean); if (w.length < 2) return null;
+    var first = {}; shopCat.items.forEach(function (c) { [c.nm, c.ru, c.uk].forEach(function (n) { var f = E.norm(n || '').split(' ')[0]; if (f.length >= 3) first[f] = 1; }); });
+    var out = [], i = 0;
+    while (i < w.length) {
+      var hit = null;
+      for (var n = Math.min(3, w.length - i); n >= 1 && !hit; n--) { var ph = w.slice(i, i + n).join(' '), c = findCat(ph); if (c) hit = [n, ciName(c)]; else if (n === 1 && first[ph]) hit = [1, ph.charAt(0).toUpperCase() + ph.slice(1)]; }
+      if (!hit) return null;
+      out.push(hit[1]); i += hit[0];
+    }
+    return out.length > 1 ? out : null;
+  }
+  function srvSplitNew(L, old) {
+    var did = false;
+    L.items.slice().forEach(function (x) {
+      if (old[x.id] || x.done) return; var parts = splitByCat(x.t); if (!parts) return;
+      var at = L.items.indexOf(x); did = true;
+      L.items.splice.apply(L.items, [at, 1].concat(parts.map(function (t, k) { var c = findCat(t); return {id: 'i' + Date.now() + k + Math.random().toString(36).slice(2, 6), t: t, cat: c ? c.dep : guessDep(t), ref: c && c.id}; })));
+    });
+    return did;
   }
   function srvConnect(url, key) {
     S.srvUrl = String(url || '').trim().replace(/\/+$/, ''); S.srvKey = String(key || '').trim(); saveSettings();
