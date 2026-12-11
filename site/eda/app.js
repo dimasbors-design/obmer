@@ -1170,7 +1170,8 @@
   $('segCat').onclick = function () { shopTab = 'cat'; renderShop(); };
   $('catQ').oninput = function () { renderCatalog(); };
   $('shopSel').onchange = function () { shop.cur = this.value; saveShop(); renderShop(); };
-  function shopAddInput() { var v = $('shopIn').value; if (!v.trim()) return; addToList(parseList(v)).then(function () { $('shopIn').value = ''; renderShop(); }); }
+  function splitSpoken(list) { var out = []; list.forEach(function (t) { out = out.concat(splitByCount(t) || splitByCat(t) || [t]); }); return out; }
+  function shopAddInput() { var v = $('shopIn').value; if (!v.trim()) return; addToList(splitSpoken(parseList(v))).then(function () { $('shopIn').value = ''; renderShop(); }); }
   $('btnShopAdd').onclick = shopAddInput;
   $('shopIn').addEventListener('keydown', function (e) { if (e.key === 'Enter') shopAddInput(); });
   $('btnShopClear').onclick = function () {
