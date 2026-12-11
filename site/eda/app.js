@@ -119,10 +119,10 @@
   };
   var S = {lang: 'ru', apiKey: '', model: 'claude-opus-5-5'};
   Object.assign(TX.ru, {srvT: 'Общий список семьи (домашний сервер)', srvHint: 'Список «🏠 Общий» хранится на вашем сервере. Его видят все, кто подключён, туда же попадает то, что надиктовано Siri.',
-    srvUrl: 'Адрес сервера', srvKey: 'Ключ списка', srvConnect: 'Подключить', srvInvite: 'Пригласить семью', srvOff: 'Отключить', srvList: '🏠 Общий', srvOk: 'Связь с сервером: ', srvErr: 'Нет связи с сервером', srvKeyErr: 'Неверный ключ списка', saveErr: 'Не удалось сохранить: память телефона заполнена', netSlow: 'Нет ответа: слабая связь, попробуйте ещё раз', aiCut: 'Ответ не поместился, попробуйте ещё раз',
+    srvUrl: 'Адрес сервера', srvKey: 'Ключ списка', srvConnect: 'Подключить', srvInvite: 'Пригласить семью', srvOff: 'Отключить', srvList: '🏠 Общий', srvOk: 'Связь с сервером: ', srvErr: 'Нет связи с сервером', srvKeyErr: 'Неверный ключ списка', srvNoNet: 'Нет интернета', srvPend: 'не отправлено: ', srvLast: 'последняя связь ', saveErr: 'Не удалось сохранить: память телефона заполнена', netSlow: 'Нет ответа: слабая связь, попробуйте ещё раз', aiCut: 'Ответ не поместился, попробуйте ещё раз',
     srvJoin: 'Подключить общий список семьи с этого сервера?', srvDone: 'Общий список подключён', srvInviteTx: 'Откройте ссылку, чтобы подключить общий список покупок в «Я ЕМ»:'});
   Object.assign(TX.uk, {srvT: 'Спільний список родини (домашній сервер)', srvHint: 'Список «🏠 Спільний» зберігається на вашому сервері. Його бачать усі, хто підключений, туди ж потрапляє те, що надиктовано Siri.',
-    srvUrl: 'Адреса сервера', srvKey: 'Ключ списку', srvConnect: 'Підключити', srvInvite: 'Запросити родину', srvOff: 'Відключити', srvList: '🏠 Спільний', srvOk: 'Зв’язок із сервером: ', srvErr: 'Немає зв’язку з сервером', srvKeyErr: 'Неправильний ключ списку', saveErr: 'Не вдалося зберегти: пам’ять телефона заповнена', netSlow: 'Немає відповіді: слабкий зв’язок, спробуйте ще раз', aiCut: 'Відповідь не вмістилася, спробуйте ще раз',
+    srvUrl: 'Адреса сервера', srvKey: 'Ключ списку', srvConnect: 'Підключити', srvInvite: 'Запросити родину', srvOff: 'Відключити', srvList: '🏠 Спільний', srvOk: 'Зв’язок із сервером: ', srvErr: 'Немає зв’язку з сервером', srvKeyErr: 'Неправильний ключ списку', srvNoNet: 'Немає інтернету', srvPend: 'не надіслано: ', srvLast: 'останній зв’язок ', saveErr: 'Не вдалося зберегти: пам’ять телефона заповнена', netSlow: 'Немає відповіді: слабкий зв’язок, спробуйте ще раз', aiCut: 'Відповідь не вмістилася, спробуйте ще раз',
     srvJoin: 'Підключити спільний список родини з цього сервера?', srvDone: 'Спільний список підключено', srvInviteTx: 'Відкрийте посилання, щоб підключити спільний список покупок у «Я ЇМ»:'});
   Object.assign(TX.ru, {recStart: '📚 Готовые рецепты', startT: 'Готовые рецепты', startHint: 'Выберите разделы. Рецепты добавятся в вашу книгу, их можно менять и удалять.', startAdd: 'Добавить: ', startNone: 'Все готовые рецепты уже в книге', startDone: 'Добавлено рецептов: ', startErr: 'Не загрузилось: нужен интернет',
     srvPair: 'Подключить часы', pairT: 'Код для часов', pairHint: 'На часах нажмите «Купить» и введите этот код. Он действует 5 минут и один раз.', pairErr: 'Не получилось: нет связи с сервером',
@@ -150,6 +150,7 @@
   function tx(store, mode, fn) { return db().then(function (d) { return new Promise(function (ok, no) { var t = d.transaction(store, mode), s = t.objectStore(store), res = fn(s); t.oncomplete = function () { ok(res && typeof res === 'object' && 'readyState' in res ? res.result : res); }; t.onerror = function () { no(t.error); }; t.onabort = function () { if (mode === 'readwrite') toast(T('saveErr')); no(t.error || new Error('abort')); }; }); }); }
   function kvGet(k, def) { return tx('kv', 'readonly', function (s) { return s.get(k); }).then(function (v) { return v === undefined ? def : v; }); }
   function kvSet(k, v) { return tx('kv', 'readwrite', function (s) { s.put(v, k); }); }
+  function kvDel(k) { return tx('kv', 'readwrite', function (s) { s.delete(k); }); }
   function fixP(p) { if (p) ['name', 'brand', 'quantity', 'ingredients'].forEach(function (k) { if (p[k] && p[k].indexOf('&') >= 0) p[k] = E.decodeEnt(p[k]); }); return p; }
   function pGet(code) { return tx('products', 'readonly', function (s) { return s.get(code); }).then(fixP); }
   function pPut(p) { return tx('products', 'readwrite', function (s) { s.put(p); }); }
@@ -505,17 +506,7 @@
     var prompt = 'A family in Ukraine has this product at home:\n' + info.join('\n') +
       '\n\nFamily health notes (no names): ' + (Object.keys(conds).join(', ') || 'none') +
       '\n\nWrite short practical recommendations in ' + lang + ', plain text without markdown, 5 short sections with a title line each: what it is; how to use it well; how to store it and shelf life after opening; who should be careful (mention the family notes if relevant); healthier or cheaper alternatives in Ukraine. Up to 120 words total. If the data is too thin, say what is unknown instead of guessing. This is general guidance, not medical advice.';
-    return fetchT('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {'content-type': 'application/json', 'x-api-key': S.apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true', 'anthropic-beta': 'server-side-fallback-2026-07-01'},
-      body: JSON.stringify({model: S.model || 'claude-opus-5-5', max_tokens: 1500, fallbacks: 'default', output_config: {effort: 'low'}, messages: [{role: 'user', content: prompt}]})
-    }, 90000).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error((j.error && j.error.message) || ('HTTP ' + r.status)); return j; }); })
-      .then(function (j) {
-        if (j.stop_reason === 'refusal') throw new Error('refusal');
-        if (j.stop_reason === 'max_tokens') throw new Error(T('aiCut'));
-        var t = (j.content || []).filter(function (b) { return b.type === 'text'; }).map(function (b) { return b.text; }).join('').trim();
-        if (!t) throw new Error('empty'); return t;
-      });
+    return askClaude(prompt, null, 1500);
   }
   function ateSheet(p) {
     if (!profiles.length) { toast(T('needPerson')); return; }
@@ -638,17 +629,8 @@
         sugars: {type: ['number', 'null']}, fiber: {type: ['number', 'null']}, salt: {type: ['number', 'null']}}};
       var content = imgs.map(function (d) { return {type: 'image', source: {type: 'base64', media_type: 'image/jpeg', data: d.split(',')[1]}}; });
       content.push({type: 'text', text: 'These are photos of one product package sold in Ukraine. Read them and fill the fields. name: product name as printed (keep the original language). ingredients: the full ingredient list exactly as printed, in its original language, including E-numbers, percentages and "may contain" notes; empty string if not visible. Nutrition values are per 100 g or 100 ml in grams (kcal for energy); use null for anything not visible. If only sodium is given, salt = sodium × 2.5. kind: food, beauty (cosmetics, hygiene) or home (household goods).'});
-      return fetchT('https://api.anthropic.com/v1/messages', {
-        method: 'POST',
-        headers: {'content-type': 'application/json', 'x-api-key': S.apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true', 'anthropic-beta': 'server-side-fallback-2026-07-01'},
-        body: JSON.stringify({model: S.model || 'claude-opus-5-5', max_tokens: 4000, fallbacks: 'default', output_config: {effort: 'low', format: {type: 'json_schema', schema: schema}}, messages: [{role: 'user', content: content}]})
-      }, 90000);
-    }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error((j.error && j.error.message) || ('HTTP ' + r.status)); return j; }); })
-      .then(function (j) {
-        if (j.stop_reason === 'refusal') throw new Error('refusal');
-        if (j.stop_reason === 'max_tokens') throw new Error(T('aiCut'));
-        var txt = (j.content || []).filter(function (b) { return b.type === 'text'; }).map(function (b) { return b.text; }).join('');
-        var d = JSON.parse(txt);
+      return askClaude(content, schema, 4000);
+    }).then(function (d) {
         if (d.name && !$('eName').value) $('eName').value = d.name;
         if (d.brand && !$('eBrand').value) $('eBrand').value = d.brand;
         if (d.quantity && !$('eQty').value) $('eQty').value = d.quantity;
@@ -1018,7 +1000,7 @@
     var openN = L.items.filter(function (x) { return !x.done; }).length;
     $('segList').textContent = T('segList') + ' (' + openN + ')'; $('segCat').textContent = T('segCat');
     $('shopListBox').hidden = shopTab !== 'list'; $('shopCatBox').hidden = shopTab !== 'cat';
-    $('shopSel').innerHTML = shop.lists.map(function (l) { return '<option value="' + l.id + '">' + esc(l.name) + ' (' + l.items.filter(function (x) { return !x.done; }).length + ')</option>'; }).join('');
+    $('shopSel').innerHTML = shop.lists.map(function (l) { return '<option value="' + esc(l.id) + '">' + esc(l.name) + ' (' + l.items.filter(function (x) { return !x.done; }).length + ')</option>'; }).join('');
     $('shopSel').value = L.id;
     $('srvSt').hidden = !L.srv; $('srvSt').textContent = srvState;
     if (shopTab === 'cat') { renderCatalog(); return; }
@@ -1118,7 +1100,7 @@
     $('siDel').onclick = function () { L.items = L.items.filter(function (i) { return i !== x; }); saveShop(); closeSheet(); renderShop(); };
   }
   // ---------- общий список на домашнем сервере ----------
-  var SRVF = ['t', 'cat', 'done', 'dt'], srvBusy = false, srvAgain = false, srvTimer = 0, srvState = '';
+  var SRVF = ['t', 'cat', 'done', 'dt'], srvBusy = false, srvAgain = false, srvTimer = 0, srvState = '', srvBad = false, srvOkAt = '';
   function srvList() { return shop && shop.lists.filter(function (l) { return l.srv; })[0]; }
   function srvSoon() { if (!srvList() || !S.srvUrl) return; clearTimeout(srvTimer); srvTimer = setTimeout(srvSync, 400); }
   function srvPick(x) { var o = {id: x.id}; SRVF.forEach(function (k) { if (x[k] !== undefined && x[k] !== null && x[k] !== false) o[k] = x[k]; }); return o; }
@@ -1142,7 +1124,8 @@
     return fetchT(S.srvUrl.replace(/\/+$/, '') + '/api/sync', {method: 'POST', cache: 'no-store', headers: {'Content-Type': 'application/json', 'X-Key': S.srvKey || ''}, body: JSON.stringify({ops: ops})})
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function (db) {
-        srvState = T('srvOk') + new Date().toLocaleTimeString(S.lang === 'uk' ? 'uk' : 'ru', {hour: '2-digit', minute: '2-digit'});
+        srvOkAt = new Date().toLocaleTimeString(S.lang === 'uk' ? 'uk' : 'ru', {hour: '2-digit', minute: '2-digit'});
+        srvBad = false; srvState = T('srvOk') + srvOkAt;
         if (srvAgain || JSON.stringify(L.items) !== before) {
           // ответ не применяем (список правили во время запроса), но запоминаем, что сервер уже получил отправленное
           var got = {}; (db.items || []).forEach(function (it) { got[it.id] = it; }); L.base = L.base || {};
@@ -1161,7 +1144,13 @@
         kvSet('shop', shop);
         if (cur === 'v-shop' && JSON.stringify(L.items) !== before) renderShop();
       })
-      .catch(function (e) { srvState = /HTTP 401/.test(e && e.message) ? T('srvKeyErr') : T('srvErr'); })
+      .catch(function (e) {
+        // что именно не так, сколько правок ждёт отправки и когда связь была в последний раз
+        var n = srvOps(L).length;
+        srvBad = true;
+        srvState = (/HTTP 401/.test(e && e.message) ? T('srvKeyErr') : navigator.onLine === false ? T('srvNoNet') : T('srvErr')) +
+          (n ? ' · ' + T('srvPend') + n : '') + (srvOkAt ? ' · ' + T('srvLast') + srvOkAt : '');
+      })
       .then(function () { srvBusy = false; if ($('srvSt')) { $('srvSt').textContent = srvState; } if (srvAgain) srvSoon(); });
   }
   // «молоко хлеб» без запятых (диктовка) -> отдельные пункты по словам справочника.
@@ -1231,7 +1220,7 @@
     var L = srvList();
     if (!L) { L = {id: 'srv', name: T('srvList'), srv: true, items: [], base: {}}; shop.lists.unshift(L); }
     shop.cur = L.id; kvSet('shop', shop);
-    return srvSync().then(function () { toast(srvState === T('srvErr') || srvState === T('srvKeyErr') ? srvState : T('srvDone')); });
+    return srvSync().then(function () { toast(srvBad ? srvState : T('srvDone')); });
   }
   setInterval(function () { if (cur === 'v-shop' && !document.hidden) srvSync(); }, 15000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden && cur === 'v-shop') srvSync(); });
@@ -1295,7 +1284,25 @@
     ['bake', '🥧', 'Выпечка', 'Випічка'], ['dessert', '🍰', 'Десерты', 'Десерти'], ['drink', '🍹', 'Напитки', 'Напої'], ['preserve', '🫙', 'Заготовки', 'Заготовки'], ['kids', '🍼', 'Детское', 'Дитяче'], ['other', '📝', 'Другое', 'Інше']];
   function secName(k) { var s = RSEC.filter(function (x) { return x[0] === k; })[0] || RSEC[RSEC.length - 1]; return s[1] + ' ' + (S.lang === 'uk' ? s[3] : s[2]); }
   var recipes = [], cookHave = [], recTab = 'cook', baseRec = null, cookResult = null, bookSec = '', bookSort = 'new', curR = null;
-  function saveRecipes() { return kvSet('recipes', recipes); }
+  // фото рецептов лежат отдельными записями (rph:<id>), чтобы правка книги не переписывала все фото
+  var rphSaved = {};
+  function saveRecipes() {
+    var jobs = [], alive = {};
+    var slim = recipes.map(function (r) {
+      if (!r.photo) return r;
+      alive[r.id] = 1;
+      if (rphSaved[r.id] !== r.photo) { rphSaved[r.id] = r.photo; jobs.push(kvSet('rph:' + r.id, r.photo)); }
+      var c = {}; Object.keys(r).forEach(function (k) { if (k !== 'photo') c[k] = r[k]; }); c.ph = 1; return c;
+    });
+    Object.keys(rphSaved).forEach(function (id) { if (!alive[id]) { delete rphSaved[id]; jobs.push(kvDel('rph:' + id)); } });
+    return Promise.all(jobs).then(function () { return kvSet('recipes', slim); });
+  }
+  function loadRecipePhotos() {
+    var old = recipes.some(function (r) { return r.photo; });   // прежний формат: фото внутри списка
+    return Promise.all(recipes.filter(function (r) { return r.ph && !r.photo; }).map(function (r) {
+      return kvGet('rph:' + r.id, null).then(function (p) { if (p) { r.photo = p; rphSaved[r.id] = p; } });
+    })).then(function () { if (old) return saveRecipes(); }).then(function () { if (cur === 'v-rec') refreshCurrent(); });
+  }
   function loadBase() {
     if (baseRec) return Promise.resolve(baseRec);
     return fetchT('recipes.json', {cache: 'no-store'}, 15000).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
@@ -1556,6 +1563,7 @@
     if (r[9] && r[9].items) shopCat = r[9]; else { seedCat(r[6]); saveCat(); }
     applyTexts();
     renderBkBar();
+    loadRecipePhotos();
     if (S.srvUrl && S.srvBk && (!S.srvBkAt || Date.now() - S.srvBkAt > 864e5)) setTimeout(function () { srvBackup(true); }, 5000);   // копия на домашний сервер раз в день
     if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(function (p) { if (!p) return navigator.storage.persist(); }).catch(function () {});
     var m = /[?&#]code=(\d{8,14})/.exec(location.href); if (m) openCode(m[1]);

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Общий список покупок для «Я ЕМ». Без зависимостей, хранит всё в одном JSON-файле."""
-import hmac, html, json, os, re, secrets, struct, threading, time, uuid, zlib
+import hmac, html, json, os, re, secrets, shutil, struct, threading, time, uuid, zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, quote
 
@@ -27,7 +27,23 @@ def load():
         return {'rev': 0, 'items': []}
 
 
+def daily_copy():
+    """Раз в сутки, перед первой правкой дня, кладём копию списка в shopcopy/; храним 14 последних."""
+    d = os.path.join(os.path.dirname(DATA), 'shopcopy')
+    p = os.path.join(d, 'shop-%s.json' % time.strftime('%Y-%m-%d'))
+    if os.path.exists(p) or not os.path.exists(DATA):
+        return
+    try:
+        os.makedirs(d, exist_ok=True)
+        shutil.copyfile(DATA, p)
+        for old in sorted(x for x in os.listdir(d) if re.fullmatch(r'shop-\d{4}-\d\d-\d\d\.json', x))[:-14]:
+            os.remove(os.path.join(d, old))
+    except OSError:
+        pass
+
+
 def save(db):
+    daily_copy()
     db['rev'] = db.get('rev', 0) + 1
     tmp = DATA + '.tmp'
     with open(tmp, 'w', encoding='utf-8') as f:

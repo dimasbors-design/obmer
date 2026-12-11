@@ -1,0 +1,25 @@
+const {chromium}=require('playwright'); const SHOTS=process.env.SHOTS||require('os').tmpdir();
+const B='http://127.0.0.1:8091', U='http://127.0.0.1:8765/eda/';
+const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m); if(!c) process.exitCode=1;};
+(async()=>{
+ const br=await chromium.launch();
+ const A=await (await br.newContext({viewport:{width:390,height:844}})).newPage();
+ A.on('pageerror',e=>console.log('ERR A',e.message));
+ await A.goto(U); await A.waitForTimeout(800);
+ await A.click('#tabs button[data-v="v-rec"]'); await A.waitForTimeout(800);
+ ok(!(await A.$('#rIpad')),'no server: no button (checked later)');
+ await A.click('#tabs button[data-v="v-shop"]'); await A.click('#btnGear');
+ await A.fill('#sSrvUrl',B); await A.fill('#sSrvKey','k1'); await A.click('#btnSrvOk'); await A.waitForTimeout(800);
+ await A.click('#v-set [data-back]'); await A.waitForTimeout(300);
+ await A.click('#tabs button[data-v="v-rec"]'); await A.waitForTimeout(800);
+ const links=await A.$$eval('#v-rec li.link',l=>l.length);
+ console.log(links);
+ await A.click('#segBook'); await A.click('#btnRecNew'); await A.waitForTimeout(300);
+ await A.fill('#rName','Борщ'); await A.fill('#rIngr','Свёкла — 2 шт\nКапуста — 300 г\nКартофель — 3 шт');
+ await A.fill('#rSteps','1. Сварить бульон, 1 час.\n2. Свёклу натереть и потушить 10–15 минут.\n3. Добавить картофель, варить 10 мин.\n4. Добавить капусту и зажарку, посолить.');
+ await A.click('#btnRSave'); await A.waitForTimeout(600);
+ await A.screenshot({path:SHOTS+'/phone.png'});
+ ok(await A.isVisible('#rIpad'),'button visible: '+await A.textContent('#rIpad'));
+ await A.click('#rIpad'); await A.waitForTimeout(800);
+ ok((await A.textContent('#toast')).length>0,'sent: '+await A.textContent('#toast'));
+ await br.close();})();

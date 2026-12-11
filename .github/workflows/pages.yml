@@ -17,6 +17,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # нужна история: дата последней правки часов
+      - name: Проверки перед публикацией (только при изменении кода, не по расписанию)
+        if: github.event_name == 'push'
+        run: |
+          cd tests
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          npm test
       - name: Кэш модели Vosk
         id: vosk
         uses: actions/cache@v4
@@ -55,6 +64,10 @@ jobs:
         run: python3 .github/scripts/news.py site/clock/news.json || rm -f site/clock/news.json
       - name: Версия офлайн-кэша часов (iPad сам скачает новые часы)
         run: |
+          # дата последней правки часов — мелкой строкой слева от времени
+          V=$(TZ=Europe/Kyiv git log -1 --format=%cd --date=format-local:'%d.%m %H:%M' -- site/clock/index.html)
+          sed -i "s|<span id=\"verV\">[^<]*<|<span id=\"verV\">$V<|" site/clock/index.html
+          grep -o '<span id="verV">[^<]*<' site/clock/index.html
           sed -i "s/^# версия:.*/# версия: $(cat site/clock/index.html | sha1sum | cut -c1-12)/" site/clock/offline.appcache
           cat site/clock/offline.appcache
       - uses: actions/configure-pages@v5
