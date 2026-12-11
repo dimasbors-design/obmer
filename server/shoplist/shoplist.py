@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Общий список покупок для «Я ЕМ». Без зависимостей, хранит всё в одном JSON-файле."""
-import json, os, re, threading, time, uuid
+import html, json, os, re, threading, time, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import urlparse, parse_qs, quote
 
 KEY = os.environ.get('SHOP_KEY', '')
 DATA = os.environ.get('SHOP_DATA', '/data/shop.json')
@@ -81,6 +81,33 @@ def apply_ops(db, ops):
             db['items'].remove(cur)
 
 
+PAGE = '''<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta http-equiv="refresh" content="60;url=/?key=%(key)s"><title>Покупки</title><style>
+body{font-family:-apple-system,Helvetica,sans-serif;margin:0;padding:16px;background:#f3f1ec;color:#222;font-size:24px}
+h1{font-size:34px;margin:4px 0 14px}form.add{display:-webkit-box;display:flex;margin-bottom:16px}
+input[type=text]{-webkit-box-flex:1;flex:1;font-size:26px;padding:14px;border:2px solid #3d6b35;border-radius:12px;margin-right:10px;min-width:0}
+button{font-size:26px;padding:12px 20px;border:0;border-radius:12px;background:#3d6b35;color:#fff}
+ul{list-style:none;margin:0;padding:0}li{background:#fff;border-radius:12px;margin-bottom:8px;display:-webkit-box;display:flex;-webkit-box-align:center;align-items:center;padding:6px 6px 6px 16px}
+li span{-webkit-box-flex:1;flex:1;padding:10px 0}li form{margin:0}li button{background:#e4ede0;color:#3d6b35;font-size:24px}
+.muted{color:#888;font-size:20px}.done span{color:#999;text-decoration:line-through}
+</style></head><body><h1>🛒 Общий список</h1>
+<form class="add" method="post" action="/page/add?key=%(key)s"><input type="text" name="text" placeholder="Что купить (можно голосом 🎤)" autocomplete="off"><button>+</button></form>
+<ul>%(items)s</ul>%(done)s<p class="muted">Обновляется само каждую минуту. Можно через запятую или «и».</p></body></html>'''
+
+
+def render_page(db, key):
+    k = quote(key)
+    def row(x, cls, label, act):
+        return ('<li class="%s"><span>%s</span><form method="post" action="/page/%s?key=%s"><input type="hidden" name="id" value="%s">'
+                '<button>%s</button></form></li>') % (cls, html.escape(x.get('t', '')), act, k, html.escape(x['id']), label)
+    opn = [x for x in db['items'] if not x.get('done')]
+    done = [x for x in db['items'] if x.get('done')]
+    items = ''.join(row(x, '', '✓', 'done') for x in opn) or '<li class="muted"><span>Список пуст</span></li>'
+    dn = ('<p class="muted">Куплено</p><ul>' + ''.join(row(x, 'done', '↩', 'undo') for x in done[-10:]) + '</ul>') if done else ''
+    return PAGE % {'key': k, 'items': items, 'done': dn}
+
+
 class H(BaseHTTPRequestHandler):
     def cors(self):
         self.send_header('Access-Control-Allow-Origin', '*')
@@ -114,6 +141,11 @@ class H(BaseHTTPRequestHandler):
 
     def do_GET(self):
         u = urlparse(self.path); q = parse_qs(u.query)
+        if u.path == '/':
+            if not self.authed(q):
+                return self.reply(401, 'Нужна ссылка с ключом: /?key=...', 'text/plain; charset=utf-8')
+            with LOCK:
+                return self.reply(200, render_page(load(), (q.get('key') or [''])[0]), 'text/html; charset=utf-8')
         if u.path == '/api/ping':
             return self.reply(200, {'ok': True})
         if not self.authed(q):
@@ -127,6 +159,29 @@ class H(BaseHTTPRequestHandler):
         u = urlparse(self.path); q = parse_qs(u.query)
         if not self.authed(q):
             return self.reply(401, {'error': 'bad key'})
+        if u.path.startswith('/page/'):
+            n = int(self.headers.get('Content-Length') or 0)
+            f = parse_qs(self.rfile.read(n).decode('utf-8', 'replace')) if n else {}
+            with LOCK:
+                db = load()
+                act = u.path[6:]
+                if act == 'add':
+                    if add_texts(db, split_text((f.get('text') or [''])[0]), 'ipad'):
+                        save(db)
+                elif act in ('done', 'undo'):
+                    x = find(db, (f.get('id') or [''])[0])
+                    if x:
+                        x['done'] = act == 'done'
+                        if x['done']:
+                            x['dt'] = int(time.time() * 1000)
+                        else:
+                            x.pop('dt', None)
+                        save(db)
+            self.send_response(303)
+            self.send_header('Location', '/?key=' + quote((q.get('key') or [''])[0]))
+            self.send_header('Content-Length', '0')
+            self.end_headers()
+            return
         b = self.body()
         with LOCK:
             db = load()
