@@ -110,9 +110,9 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
 .pb{white-space:nowrap;}
 .night .tm{color:#6a86aa;border-color:#2a3646;}
 @media (orientation:portrait){
-  #timers{top:81vh;left:1%;width:19%;}
+  #timers{top:85vh;left:1%;width:19%;}
   #timers .tm{font-size:3.7vw;margin:0 0 0.8vh 0;} #timers .tm.news{font-size:3.2vw;}
-  #line{top:79.5vh;} #vline{top:81vh;left:20.5%;}
+  #line{top:83.5vh;} #vline{top:85vh;left:20.5%;}
   #ovt{font-size:24vw;margin-top:8vh;}
   .pb{width:13.4vw;font-size:5.6vw;padding:2.6vw 0;margin:0.7vw;}
   .pb.sm{width:21vw;font-size:4.8vw;}
@@ -195,15 +195,17 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
 /* ---- вертикально: часы сверху, календарь посередине, события внизу ---- */
 @media (orientation:portrait){
   #left{top:0.5vh;width:100%;height:37vh;}
-  #right{top:38vh;left:0;right:0;width:100%;height:41vh;}
-  #bottom{top:79.5vh;left:21.5%;padding-top:1.4vh;}
-  #time{font-size:22vw;} #sec{font-size:6vw;} #dow{font-size:6vw;margin-top:0;}
+  #right{top:42vh;left:0;right:0;width:100%;height:41vh;}
+  #bottom{top:83.5vh;left:21.5%;padding-top:1.4vh;}
+  #time{font-size:22vw;} #sec{font-size:6vw;} #dow{font-size:4.8vw;margin-top:0;}
   #left>div:first-child{position:relative;left:-5vw;} /* время на ~1 см левее, чтобы секунды не упирались в кнопки справа */
   /* вертикально: две колонки под временем — слева день и погода, справа свет и аккумулятор */
   #lc,#rc{display:inline-block;vertical-align:top;width:48%;margin-top:0.5vh;}
   #rc{border-left:1px solid #333;}
   #date{font-size:6vw;} #weather{font-size:4.2vw;margin-top:0.6vw;} #weather small{margin-left:0;} #mon{font-size:6vw;}
-  #power{font-size:4.2vw !important;margin-top:0 !important;} #inv{font-size:4.2vw !important;margin-top:1vw;} #inv small{font-size:0.75em;} #inv .sep{display:none;} #inv .lf{display:block;}
+  /* слева: день, свет, погода; справа только инвертор, крупнее */
+  #power{font-size:4vw !important;margin-top:0.6vh !important;} #weather{margin-top:0.8vh;}
+  #inv{font-size:5.2vw !important;margin-top:1vh;} #inv small{font-size:0.75em;color:#ccc;margin-top:1vh;line-height:1.3;} #inv .sep{display:none;} #inv .lf{display:block;}
   td,th{width:12.5vw;height:7vw;font-size:5.2vw;} th{font-size:4vw;height:5.5vw;}
   td.today span{width:7.2vw;height:7.2vw;line-height:7.2vw;}
   #bottom{font-size:6.4vw;}
@@ -217,8 +219,8 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
     <div><span id="time">--:--</span><span id="sec">--</span></div>
     <div id="lc"><div id="dow"></div>
     <div id="date"></div>
-    <div id="weather"></div></div><div id="rc"><div id="power"></div>
-    <div id="inv"></div></div>
+    <div id="power"></div>
+    <div id="weather"></div></div><div id="rc"><div id="inv"></div></div>
   </div>
   <div id="right">
     <div id="mon"></div>
@@ -1142,7 +1144,8 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
     x.open('GET',url,true);
     x.onreadystatechange = function(){
       if(x.readyState!==4) return;
-      if(x.status!==200){ if(!$('weather').innerHTML) $('weather').innerHTML='<small>погода: нет связи ('+x.status+')</small>'; setTimeout(weather, 60000); return; }
+      // старый Safari в приложении с экрана «Домой» (appcache) иногда отдаёт статус 0 вместе с данными
+      if(x.status!==200 && !(x.status===0 && x.responseText)){ if(!$('weather').innerHTML) $('weather').innerHTML='<small>погода: нет связи ('+x.status+')</small>'; setTimeout(weather, 60000); return; }
       try{
         var j = JSON.parse(x.responseText), c = j.current_weather;
         // устаревшие данные (старше 4 часов) не показываем
