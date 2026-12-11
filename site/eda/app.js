@@ -124,6 +124,8 @@
   Object.assign(TX.uk, {srvT: 'Спільний список родини (домашній сервер)', srvHint: 'Список «🏠 Спільний» зберігається на вашому сервері. Його бачать усі, хто підключений, туди ж потрапляє те, що надиктовано Siri.',
     srvUrl: 'Адреса сервера', srvKey: 'Ключ списку', srvConnect: 'Підключити', srvInvite: 'Запросити родину', srvOff: 'Відключити', srvList: '🏠 Спільний', srvOk: 'Зв’язок із сервером: ', srvErr: 'Немає зв’язку з сервером',
     srvJoin: 'Підключити спільний список родини з цього сервера?', srvDone: 'Спільний список підключено', srvInviteTx: 'Відкрийте посилання, щоб підключити спільний список покупок у «Я ЇМ»:'});
+  Object.assign(TX.ru, {toIpad: '📺 На iPad', ipadSent: 'Рецепт на iPad: нажмите на часах «📖»', ipadErr: 'Не отправилось на iPad: нет связи с сервером', ingrHead: 'Продукты'});
+  Object.assign(TX.uk, {toIpad: '📺 На iPad', ipadSent: 'Рецепт на iPad: натисніть на годиннику «📖»', ipadErr: 'Не надіслалося на iPad: немає зв’язку з сервером', ingrHead: 'Продукти'});
   function T(k) { return (TX[S.lang] || TX.ru)[k] || TX.ru[k] || k; }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;'}[c]; }); }
   function fmt(v) { return v == null || isNaN(v) ? '—' : E.fmt(v); }
@@ -1335,6 +1337,7 @@
     if (own) h += '<button class="sm' + (r.star ? ' main' : '') + '" id="rStar">⭐</button><button class="sm" id="rEdit">' + esc(T('edit')) + '</button>';
     else h += '<button class="sm main" id="rSave">' + esc(T('toBook')) + '</button>';
     h += '<button class="sm" id="rShop">' + esc(m && m.miss.length ? T('missToList') : T('allToList')) + '</button>';
+    if (S.srvUrl) h += '<button class="sm" id="rIpad">' + esc(T('toIpad')) + '</button>';
     if (own) h += '<button class="sm bad" id="rDel">' + esc(T('del')) + '</button>';
     h += '</div>';
     $('recipeBox').innerHTML = h;
@@ -1349,7 +1352,22 @@
       var items = idx.map(function (i) { return E.ingrName(r.ingr[i]); });
       addToList(items).then(function () { toast(T('addedToList') + items.length); });
     };
+    if ($('rIpad')) $('rIpad').onclick = function () { sendIpad(r); };
     if ($('rDel')) $('rDel').onclick = function () { if (!confirm(T('confirmDel'))) return; recipes = recipes.filter(function (x) { return x !== r; }); saveRecipes().then(back); };
+  }
+  // Кухонный режим: рецепт по шагам уходит на домашний сервер, часы на iPad его показывают
+  function ipadSteps(r) {
+    var st = (r.ingr || []).length ? [{t: T('ingrHead') + ':\n' + r.ingr.join('\n'), min: null}] : [];
+    String(r.steps || '').split(/\n+/).forEach(function (x) {
+      x = x.replace(/^\s*\d+\s*[.)]\s*/, '').trim(); if (!x) return;
+      var m = x.match(/(\d+)(?:\s*[-–]\s*(\d+))?\s*(мин|хв)/i), hh = x.match(/(\d+)\s*(час|годин)/i);
+      st.push({t: x, min: m ? +(m[2] || m[1]) : hh ? +hh[1] * 60 : null});
+    });
+    return st;
+  }
+  function sendIpad(r) {
+    fetch(S.srvUrl.replace(/\/+$/, '') + '/api/kitchen', {method: 'POST', cache: 'no-store', headers: {'Content-Type': 'application/json', 'X-Key': S.srvKey || ''}, body: JSON.stringify({name: r.name, steps: ipadSteps(r)})})
+      .then(function (x) { if (!x.ok) throw new Error(x.status); toast(T('ipadSent')); }).catch(function () { toast(T('ipadErr')); });
   }
   function renderBook() {
     var q = E.norm($('bookSearch').value);
