@@ -1103,23 +1103,55 @@
       .catch(function () { srvState = T('srvErr'); })
       .then(function () { srvBusy = false; if ($('srvSt')) { $('srvSt').textContent = srvState; } if (srvAgain) srvSoon(); });
   }
-  // «молоко хлеб» без запятых (диктовка) -> два пункта, если все слова знакомы по справочнику
+  // «молоко хлеб» без запятых (диктовка) -> отдельные пункты по словам справочника.
+  // Незнакомые слова подряд остаются одним пунктом («стегно»), прилагательное прилипает к следующему слову («красный перец»).
+  var QTY = /^(\d+([.,]\d+)?|пол|один|одна|одно|два|две|три|четыре|пять|десят.*|дюжин.*|кг|кило.*|грам.*|г|л|литр.*|пач.*|шт.*|штук.*|бутыл.*|банк.*|упаков.*|пакет.*)$/;
   function splitByCat(t) {
     var w = E.norm(t).replace(/[.,!?]/g, ' ').split(' ').filter(Boolean); if (w.length < 2) return null;
-    var first = {}; shopCat.items.forEach(function (c) { [c.nm, c.ru, c.uk].forEach(function (n) { var f = E.norm(n || '').split(' ')[0]; if (f.length >= 3) first[f] = 1; }); });
-    var out = [], i = 0;
+    var first = {}, bag = {};
+    shopCat.items.forEach(function (c) { [c.nm, c.ru, c.uk].forEach(function (n) { n = E.norm(n || ''); if (!n) return; var p = n.split(' '); if (p[0].length >= 3) first[p[0]] = 1; if (p.length > 1) bag[p.slice().sort().join(' ')] = c; }); });
+    function cap(x) { return x.charAt(0).toUpperCase() + x.slice(1); }
+    function isAdj(x) { return /(ый|ий|ой|ая|яя|ое|ее|ые|ие|ні|на|не)$/.test(x) && x.length > 4; }
+    var out = [], run = [], known = 0, i = 0, lastSoft = false;
+    function flush() {
+      if (!run.length) return;
+      if (lastSoft && out.length && run.every(isAdj)) out[out.length - 1] += ' ' + run.join(' ');   // «сок апельсиновый»
+      else out.push(cap(run.join(' ')));
+      run = []; lastSoft = false;
+    }
     while (i < w.length) {
       var hit = null;
-      for (var n = Math.min(3, w.length - i); n >= 1 && !hit; n--) { var ph = w.slice(i, i + n).join(' '), c = findCat(ph); if (c) hit = [n, ciName(c)]; else if (n === 1 && first[ph]) hit = [1, ph.charAt(0).toUpperCase() + ph.slice(1)]; }
-      if (!hit) return null;
-      out.push(hit[1]); i += hit[0];
+      for (var n = Math.min(3, w.length - i); n >= 1 && !hit; n--) {
+        var ph = w.slice(i, i + n), c = findCat(ph.join(' ')) || (n > 1 && bag[ph.slice().sort().join(' ')]);
+        if (c) hit = [n, ciName(c), true]; else if (n === 1 && first[ph[0]]) hit = [1, cap(ph[0]), false];
+      }
+      if (QTY.test(w[i]) && (run.length || out.length)) { if (run.length) run.push(w[i]); else out[out.length - 1] += ' ' + w[i]; i++; continue; }   // «молоко 2», «яйца два десятка»
+      if (!hit) { run.push(w[i]); i++; continue; }
+      known++;
+      if (run.length && isAdj(run[run.length - 1]) && !hit[2]) { lastSoft = false; run.push(w[i]); flush(); }
+      else { flush(); out.push(hit[1]); lastSoft = hit[0] === 1; }
+      i += hit[0];
     }
-    return out.length > 1 ? out : null;
+    flush();
+    return known && out.length > 1 ? out : null;
+  }
+  // «хлеб раз торт два сметана три» / «хлеб 1 торт 2»: счёт по порядку 1, 2, 3… отделяет покупки
+  var NUMW = [['раз', 'один', 'одна', 'одно', '1'], ['два', 'две', '2'], ['три', '3'], ['четыре', 'чотири', '4'], ['пять', 'п\'ять', '5'], ['шесть', 'шість', '6'], ['семь', 'сім', '7'], ['восемь', 'вісім', '8'], ['девять', 'дев\'ять', '9'], ['десять', '10'],
+    ['одиннадцать', 'одинадцять', '11'], ['двенадцать', 'дванадцять', '12'], ['тринадцать', 'тринадцять', '13'], ['четырнадцать', 'чотирнадцять', '14'], ['пятнадцать', 'п\'ятнадцять', '15']];
+  function splitByCount(t) {
+    var w = E.norm(t).replace(/[.,!?]/g, ' ').split(' ').filter(Boolean), next = 0, out = [], cur = [];
+    w.forEach(function (x) {
+      if (next < NUMW.length && NUMW[next].indexOf(x) >= 0 && cur.length) { out.push(cur.join(' ')); cur = []; next++; }
+      else cur.push(x);
+    });
+    if (next < 2) return null;   // нужен счёт хотя бы до двух, иначе это может быть количество («молоко 1»)
+    if (cur.length) out.push(cur.join(' '));
+    return out.map(function (x) { var c = findCat(x); return c ? ciName(c) : x.charAt(0).toUpperCase() + x.slice(1); });
   }
   function srvSplitNew(L, old) {
     var did = false;
     L.items.slice().forEach(function (x) {
-      if (old[x.id] || x.done) return; var parts = splitByCat(x.t); if (!parts) return;
+      if (old[x.id] || x.done) return; var parts = splitByCount(x.t) || splitByCat(x.t); if (!parts) return;
       var at = L.items.indexOf(x); did = true;
       L.items.splice.apply(L.items, [at, 1].concat(parts.map(function (t, k) { var c = findCat(t); return {id: 'i' + Date.now() + k + Math.random().toString(36).slice(2, 6), t: t, cat: c ? c.dep : guessDep(t), ref: c && c.id}; })));
     });
