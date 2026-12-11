@@ -4,7 +4,7 @@ const {spawn, spawnSync} = require('child_process');
 const fs = require('fs'), os = require('os'), path = require('path');
 const ROOT = path.join(__dirname, '..');
 const ONLY = process.argv[2];
-const SUITES = [['features.js'], ['fixes.js'], ['kitchen1.js', 'kitchen2.js'], ['improve.js']].filter(s => !ONLY || s.indexOf(ONLY) >= 0);   // в одном наборе скрипты идут на общем сервере
+const SUITES = [['features.js'], ['fixes.js'], ['kitchen1.js', 'kitchen2.js'], ['improve.js'], ['veshi-core.js', 'veshi.js']].filter(s => !ONLY || s.indexOf(ONLY) >= 0);   // в одном наборе скрипты идут на общем сервере
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function runSuite(suite) {
   let good = true;
