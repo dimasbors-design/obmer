@@ -476,16 +476,17 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
     }catch(e){}
   }
   // ===== 🛒 Общий список покупок: продиктовать и отправить на домашний сервер (server/shoplist) =====
-  // Ключ задаётся один раз ссылкой ...clock/?shop=КЛЮЧ (запоминается), ?shop=off — убрать кнопку.
+  // Ключ: ссылкой ...clock/?shop=КЛЮЧ или при первом нажатии (спросит и запомнит); ?shop=off — убрать кнопку.
   // Отправка картинкой по http (как у тревог): старый Safari со страницы https разрешает только так.
-  var SHOPK=null, SHOPU='http://10.0.1.69:8091', sovT=null;
+  var SHOPK=null, SHOPU='http://10.0.1.69:8091', sovT=null, sovFails=0;
   try{
     var sm=location.search.match(/[?&]shop=([^&]+)/);
-    if(sm){ SHOPK=decodeURIComponent(sm[1]); if(SHOPK==='off'){ localStorage.removeItem('clockShop'); SHOPK=null; } else localStorage.setItem('clockShop',SHOPK); }
+    if(sm){ SHOPK=decodeURIComponent(sm[1]); localStorage.setItem('clockShop',SHOPK); }
     else SHOPK=localStorage.getItem('clockShop');
   }catch(e){}
   function closeShop(){ if(sovT){ clearTimeout(sovT); sovT=null; } $('sovIn').blur(); $('sov').className=''; }
   function openShop(){
+    if(!SHOPK){ var k=window.prompt('Ключ списка покупок (с домашнего сервера)'); if(!k) return; SHOPK=k.replace(/\s/g,''); try{ localStorage.setItem('clockShop',SHOPK); }catch(e){} }
     var inp=$('sovIn'); inp.value=''; $('sovMsg').className=''; $('sovMsg').innerHTML='Нажмите &#127908; на клавиатуре и назовите продукты. Потом «В список».';
     $('sov').className='on'; inp.focus();
     if(sovT) clearTimeout(sovT); sovT=setTimeout(closeShop, 3*60*1000);
@@ -495,8 +496,8 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
     var im=new Image(), done=false, msg=$('sovMsg');
     $('sovIn').blur(); msg.className=''; msg.innerHTML='Отправляю…';
     var to=setTimeout(function(){ fail(); }, 8000);
-    function fail(){ if(done) return; done=true; msg.className='err'; msg.innerHTML='Не отправилось: нет связи с домашним сервером (проверьте Wi-Fi) или неверный ключ. Нажмите «В список» ещё раз.'; }
-    im.onload=function(){ if(done) return; done=true; clearTimeout(to); msg.className='ok'; msg.innerHTML='&#10003; В списке: '+txt.replace(/</g,'&lt;'); $('sovIn').value=''; if(sovT) clearTimeout(sovT); sovT=setTimeout(closeShop, 2500); };
+    function fail(){ if(done) return; done=true; msg.className='err'; if(++sovFails>=2){ SHOPK=null; try{ localStorage.removeItem('clockShop'); }catch(e){} } msg.innerHTML='Не отправилось: нет связи с домашним сервером (проверьте Wi-Fi) или неверный ключ. Нажмите «В список» ещё раз.'; }
+    im.onload=function(){ if(done) return; done=true; clearTimeout(to); sovFails=0; msg.className='ok'; msg.innerHTML='&#10003; В списке: '+txt.replace(/</g,'&lt;'); $('sovIn').value=''; if(sovT) clearTimeout(sovT); sovT=setTimeout(closeShop, 2500); };
     im.onerror=function(){ clearTimeout(to); fail(); };
     im.src=SHOPU+'/api/add?key='+encodeURIComponent(SHOPK)+'&text='+encodeURIComponent(txt)+'&t='+new Date().getTime();
   }
@@ -517,7 +518,7 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
     }
     if(timers.length<3) h += '<span class="tm add" data-add="1">&#9201; '+(timers.length?'+':'Таймер')+'</span>';
     if(timers.length<2 || reading || radioOn>=0) h += '<span class="tm news" data-news="1">'+(reading||radioOn>=0?'&#9632; Выкл':'&#9654; Слушать')+'</span>';
-    if(SHOPK && h.split('class="tm').length-1 < 3) h += '<span class="tm shop" data-shop="1">&#128722; Купить</span>';
+    if(SHOPK!=='off' && h.split('class="tm').length-1 < 3) h += '<span class="tm shop" data-shop="1">&#128722; Купить</span>';
     $('timers').innerHTML = h;
     beepOn = anyDone;
   }
