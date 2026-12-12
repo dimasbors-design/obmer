@@ -411,9 +411,9 @@ body.pc #skcard details{display:contents}
   function parse(text) {
     var tk = tokens(text);
     if (!tk.length) return {cmd: 'none'};
-    // «второе окно …» = «окно 2 …», «третья стена …» = «стена номер 3 …»
+    // «второе окно …» = «окно номер 2 …», «третья стена …» = «стена номер 3 …»
     var on0 = ordNum(tk[0]);
-    if (on0 && OPEN.hasOwnProperty(tk[1])) tk = [tk[1], String(on0)].concat(tk.slice(2));
+    if (on0 && OPEN.hasOwnProperty(tk[1])) tk = [tk[1], 'номер', String(on0)].concat(tk.slice(2));
     else if (on0 && WALLW[tk[1]]) tk = ['стена', 'номер', String(on0)].concat(tk.slice(2));
     // «балконная дверь …», «левое окно …» — признак уходит в примечание проёма
     var adj = null;
