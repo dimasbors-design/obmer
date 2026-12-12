@@ -1,7 +1,7 @@
 // «Где лежит» — экраны, хранение в телефоне и голос. Разбор фраз и поиск — в core.js.
 (function () {
   'use strict';
-  var VERSION = '3.0';
+  var VERSION = '3.1';
   var $ = function (s) { return document.querySelector(s); };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]; }); }
   var DAY = 86400000;

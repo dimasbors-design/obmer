@@ -414,12 +414,25 @@
   }
   // «три банки краски» → {name: 'Банки краски', qty: 3}; «5 метров провода» и «ключ на 10» не трогаем
   var UNITS = /^(мм|см|м|метр\S*|кг|г|гр|грамм\S*|л|литр\S*|мл|в|вольт\S*|вт|ватт\S*|а|ампер\S*|дюйм\S*|шт|штук\S*|х|x|на|из|по|для|от)$/;
+  function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+  // число в начале: «3», «три», «двадцать пять», «сто двадцать» → [число, сколько слов оно заняло]
+  function leadNum(tok) {
+    var a = norm(tok[0] || ''), b, c, n, used = 1;
+    if (/^\d{1,3}$/.test(a)) return [+a, 1];
+    if (!has(NUM, a)) return null;
+    n = NUM[a]; b = norm(tok[1] || '');
+    if (has(NUM, b) && ((n === 100 && NUM[b] > 0 && NUM[b] < 100) || (n >= 20 && n < 100 && n % 10 === 0 && NUM[b] > 0 && NUM[b] < 10))) {
+      n += NUM[b]; used = 2; c = norm(tok[2] || '');
+      if (n > 100 && n % 10 === 0 && n % 100 >= 20 && has(NUM, c) && NUM[c] > 0 && NUM[c] < 10) { n += NUM[c]; used = 3; }
+    }
+    return [n, used];
+  }
   function parseQty(name) {
-    var m = String(name).trim().match(/^(\S+)\s+(\S+)(.*)$/);
-    if (!m) return {name: cap(name), qty: null};
-    var first = norm(m[1]), second = norm(m[2]), n = /^\d{1,3}$/.test(first) ? +first : (Object.prototype.hasOwnProperty.call(NUM, first) ? NUM[first] : null);
-    if (n === null || n < 2 || n > 999 || UNITS.test(second) || second.length < 3 || /^\d/.test(second)) return {name: cap(name), qty: null};
-    return {name: cap((m[2] + m[3]).trim()), qty: n};
+    var tok = String(name).trim().split(/\s+/), ln = leadNum(tok);
+    if (!ln || tok.length <= ln[1]) return {name: cap(name), qty: null};
+    var n = ln[0], second = norm(tok[ln[1]]);
+    if (n < 2 || n > 999 || UNITS.test(second) || second.length < 3 || /^\d/.test(second)) return {name: cap(name), qty: null};
+    return {name: cap(tok.slice(ln[1]).join(' ')), qty: n};
   }
 
   // «Гараж, стеллаж: молоток, клей. Полка верхняя: фонарик» и «Гараж, шкаф, синяя коробка: гвозди»
@@ -451,7 +464,7 @@
   // ---------- команды ----------
   var PREP = {'в': 1, 'во': 1, 'на': 1, 'под': 1, 'за': 1, 'у': 1, 'возле': 1, 'около': 1};
   var VERB = {
-    move: 'переложил[аи]?|переложи|переложить|перенес(?:ла|ли)?|перенеси|перевез(?:ла|ли)?|перевези|переставил[аи]?|переставь|перевесил[аи]?|убрал[аи]?|убери|отнес(?:ла|ли)?|отнеси|переклав|переклала|переклади|переніс|прибрав|прибрала|відніс|віднесла',
+    move: 'переложил[аи]?|переложи|переложить|перен[её]с(?:ла|ли)?|перенеси|перев[её]з(?:ла|ли)?|перевези|переставил[аи]?|переставь|перевесил[аи]?|убрал[аи]?|убери|отн[её]с(?:ла|ли)?|отнеси|переклав|переклала|переклади|переніс|прибрав|прибрала|відніс|віднесла',
     add: 'положил[аи]?|положи|добавь|добавить|запиши|записать|поставил[аи]?|поставь|повесил[аи]?|повесь|спрятал[аи]?|сложил[аи]?|закинул[аи]?|поклав|поклала|поклади|додай|поставив|повісив|повісила|сховав|сховала',
     remove: 'удали|удалить|выбросил[аи]?|выкинул[аи]?|выброси|выкинь|продал[аи]?|сломал[аи]?|больше нет|нет больше|видали|викинув|викинула|продав|продала',
     lost: 'потерял[аи]?|загубив|загубила',
@@ -466,6 +479,18 @@
   var RX_LENT = /^(?:что|кому|що)\s+(?:я\s+)?(?:отдал[аи]?|одолжил[аи]?|віддав|віддала|позичив)$|^(?:что\s+)?отдано$/i;
   var RX_UNDO = /^(?:отмена|отмени|отменить|верни как было|скасуй|скасувати)$/i;
 
+  // слова, которыми обычно называют помещение или место хранения
+  var LOCW = {};
+  ('прихожая ванная гостиная детская кладовая кладовка кухня спальня коридор балкон лоджия гараж подвал погреб сарай чердак кабинет зал туалет мастерская баня дача веранда терраса комната чулан ' +
+   'шкаф шкафчик полка полочка ящик комод стеллаж тумбочка тумба коробка антресоль стол стена угол углу пол сейф сундук вешалка крючок подоконник ' +
+   'передпокій вітальня комора горище шафа полиця стелаж підвал кімната').split(' ').forEach(function (x) { forms(norm(x)).all.forEach(function (f) { LOCW[f] = 1; }); });
+  // эти слова называют место? «прихожую» и «верхнюю полку» — да, «10» и «телефон» — нет
+  function locLike(seg, data) {
+    var ws = rawWords(seg), i, j, f;
+    if (!ws.length || /^\d/.test(ws[0])) return false;
+    for (i = 0; i < ws.length; i++) { f = forms(ws[i]).all; for (j = 0; j < f.length; j++) if (LOCW[f[j]]) return true; }
+    return placeScore(data, seg) >= 0.75;
+  }
   // делит «ключ на 10 в гараж» на вещь и место: место — то, что похоже на уже известное
   function splitWhatTo(rest, data) {
     var w = String(rest).trim().split(/\s+/), i, k, to;
@@ -476,6 +501,12 @@
     var cands = [];
     for (i = 1; i < w.length - 1; i++) if (PREP[norm(w[i])]) cands.push(i);
     if (!cands.length) return null;
+    // место начинается с первого предлога, за которым названо помещение или мебель, даже если их ещё нет в записях:
+    // «зонт в прихожую на полку» — это «зонт» и «прихожая, полка», а не «зонт в прихожую» на чью-то полку
+    for (k = 0; k < cands.length; k++) {
+      if (locLike(w.slice(cands[k] + 1, k + 1 < cands.length ? cands[k + 1] : w.length).join(' '), data))
+        return {what: clean(w.slice(0, cands[k]).join(' ')), to: clean(w.slice(cands[k] + 1).join(' '))};
+    }
     for (k = 0; k < cands.length; k++) { to = w.slice(cands[k] + 1).join(' '); if (placeScore(data, to) >= 0.75) return {what: clean(w.slice(0, cands[k]).join(' ')), to: clean(to)}; }
     return {what: clean(w.slice(0, cands[0]).join(' ')), to: clean(w.slice(cands[0] + 1).join(' '))};
   }
@@ -491,6 +522,19 @@
     for (k = w.length - 1; k >= 1; k--) if (coversItem(data, w.slice(-k).join(' '))) return {what: clean(w.slice(-k).join(' ')), to: clean(w.slice(0, -k).join(' '))};
     return {what: clean(rest), to: ''};
   }
+  // вещь, названная в команде «положил …», стоит в винительном падеже: «куртку», «синюю рубашку», «крышку на кастрюлю».
+  // Записываем её как «Куртка», «Синяя рубашка», «Крышка на кастрюлю»; слова после предлога не трогаем
+  var KEEP = {меню: 1, рагу: 1, тату: 1, табу: 1, гуру: 1, какаду: 1, кенгуру: 1, ревю: 1, интервью: 1, авеню: 1, барбекю: 1, фондю: 1, эму: 1};
+  var FUNC = {на: 1, от: 1, для: 1, с: 1, со: 1, в: 1, во: 1, под: 1, из: 1, к: 1, по: 1, за: 1, у: 1, без: 1, над: 1, при: 1, про: 1};
+  function itemNom(name) {
+    var stop = false;
+    return String(name).split(' ').map(function (w) {
+      var l = w.toLowerCase();
+      if (stop || FUNC[l]) { stop = true; return w; }
+      if (KEEP[l] || /\d/.test(w) || w.length < 3) return w;
+      return w.replace(/ую$/, 'ая').replace(/юю$/, 'яя').replace(/([ие])ю$/, '$1я').replace(/([^аеёиоуыэюя])ю$/, '$1я').replace(/([^аеёиоуыэюя])у$/, '$1а');
+    }).join(' ');
+  }
   // команда из строки поиска; data нужна, чтобы отличать вещь от места
   function parseCommand(text, data) {
     var t = String(text || '').trim().replace(/[.!?]+$/, ''), m, s;
@@ -500,7 +544,7 @@
     if ((m = t.match(RX_LIST))) return {type: 'list', where: clean(m[1])};
     if ((m = t.match(RX_SHOW)) && placeScore(data, m[1]) >= 0.9) return {type: 'list', where: clean(m[1])};
     if ((m = t.match(RX.move)) && (s = splitWhatTo(m[1], data))) return {type: 'move', what: s.what, to: s.to};
-    if ((m = t.match(RX.add)) && (s = splitWhatTo(m[1], data))) return {type: 'addTo', items: splitItems(s.what), to: s.to};
+    if ((m = t.match(RX.add)) && (s = splitWhatTo(m[1], data))) return {type: 'addTo', items: splitItems(s.what).map(itemNom), to: s.to};
     if ((m = t.match(RX.remove))) return {type: 'remove', what: clean(m[1])};
     if ((m = t.match(RX.lost))) return {type: 'lost', what: clean(m[1])};
     if ((m = t.match(RX.lend))) { s = splitLend(m[1], data); return {type: 'lend', what: s.what, to: s.to}; }
@@ -561,6 +605,6 @@
     uid: uid, emptyData: emptyData, index: index, childrenOf: childrenOf, normalizeData: normalizeData, mergeData: mergeData, toCSV: toCSV,
     search: search, findPlaces: findPlaces, findRooms: findRooms, placeScore: placeScore, learn: learn, fixLearn: fixLearn, fixApply: fixApply,
     splitItems: splitItems, parseQty: parseQty, parseAdd: parseAdd, parseCommand: parseCommand, answer: answer, where: where, lentText: lentText,
-    guessTarget: guessTarget, nom: nom, cap: cap, clean: clean};
+    guessTarget: guessTarget, nom: nom, itemNom: itemNom, cap: cap, clean: clean};
   if (typeof module !== 'undefined' && module.exports) module.exports = GL; else root.GL = GL;
 })(this);

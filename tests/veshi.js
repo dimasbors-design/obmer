@@ -45,7 +45,7 @@ const OLD = {
     'перенос: записи версии 2 открылись в версии 3 без потерь');
   ok(b && b.data && b.data.items.length === 10 && b.data.v === undefined, 'перенос: прежние записи сохранены как были');
   ok(/обновлена до версии 3/.test(await toast()), 'перенос: сообщение об обновлении');
-  await tab('more'); ok(/версия 3\.0/.test(await p.textContent('#stats')), 'версия 3.0 видна во вкладке «Ещё»');
+  await tab('more'); ok(/версия 3\.1/.test(await p.textContent('#stats')), 'версия 3.1 видна во вкладке «Ещё»');
 
   // ---- поиск
   let a = await find('отвертка крест');
@@ -72,6 +72,16 @@ const OLD = {
   ok(/Отменил/.test(a) && (await D()).items.find(i => i.id === 'i2').placeId === 'p1', 'команда «отмена» возвращает вещь');
   await find('положил ключ на 10 в гараж'); await p.click('#sheetBox [data-pick=p1]'); await wait(120);
   ok(/Уже записано: Ключ на 10/.test(await p.textContent('#answer')) && (await D()).items.filter(i => i.name === 'Ключ на 10').length === 1, 'команда «положил»: вещь с «на» в названии, дубль не создаётся');
+  // новое помещение в команде: программа спрашивает, а не пишет молча на чужую полку
+  { const n0 = (await D()).items.length;
+    await find('положил зонт в прихожую на полку'); await wait(150);
+    const asked = await p.isVisible('#npOk'), rn = asked ? await p.inputValue('#npRoom') : '', pn = asked ? await p.inputValue('#npPlace') : '';
+    ok(asked && rn === 'Прихожая' && pn === 'Полка' && (await D()).items.length === n0, 'команда «положил» с новым помещением: спрашивает «Прихожая, Полка», ничего не записав');
+    await p.click('#npOk'); await wait(200);
+    const d1 = await D(), z = d1.items.find(i => i.name === 'Зонт'), zp = z && d1.places.find(x => x.id === z.placeId), zr = zp && d1.rooms.find(x => x.id === zp.roomId);
+    ok(!!z && zp.name === 'Полка' && zr.name === 'Прихожая', 'после подтверждения «Зонт» записан в Прихожая → Полка');
+    await p.click('#toastUndo'); await wait(200);
+    ok(!(await D()).items.some(i => i.name === 'Зонт') && !(await D()).rooms.some(r => r.name === 'Прихожая'), '«Отменить» убирает и вещь, и новое помещение'); }
   await find('убрал в гараж лыжи'); await p.click('#sheetBox [data-pick=p2]'); await wait(120);
   ok((await D()).items.find(i => i.id === 'i5').placeId === 'p2', 'команда с обратным порядком слов: «убрал в гараж лыжи»');
   a = await find('отдал дрель соседу');
