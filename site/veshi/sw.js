@@ -1,7 +1,7 @@
 // «Где лежит»: работает без интернета (подвал, авиарежим).
 // Программа всегда открывается из памяти телефона и не ждёт сеть. Новая версия скачивается в фоне целиком
 // и включается после перезапуска. Метка BUILD меняется при любой правке файлов: её ставит node tests/veshi-core.js --stamp.
-var BUILD = '0a6607341b';
+var BUILD = '562f5a82da';
 var V = 'veshi-' + BUILD, BIG = 'obmer-big';
 var CORE = ['./', 'index.html', 'core.js', 'app.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', function (e) {
