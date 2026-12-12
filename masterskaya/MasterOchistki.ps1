@@ -4,7 +4,7 @@
 
 param([string]$Dock = '', [string]$Ready = '', [int]$HubPid = 0)  # -Dock: встроить окно во вкладку комплекса «Чистка PiCi»
 $ErrorActionPreference = 'Continue'
-$AppVersion = '2.2'
+$AppVersion = '2.3'
 
 # ---------- Права администратора ----------
 $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
@@ -129,24 +129,42 @@ function Invoke-Bg([scriptblock]$Script, $ArgList, [string]$Label) {
     return $out
 }
 
-function Wait-Proc($proc, [string]$Label, [int]$TimeoutMin = 0, [string]$KillName = '') {
+# Ждём внешнюю программу. Окно отвечает, раз в минуту в журнале отметка «ещё работает»,
+# кнопка «Остановить» внизу прерывает ожидание сразу (Windows сама откатит незаконченное).
+function Wait-Proc($proc, [string]$Label, [int]$TimeoutMin = 0, [string[]]$KillName = @()) {
     $t0 = Get-Date
     $limit = $TimeoutMin * 60
-    while (-not $proc.HasExited) {
-        Start-Sleep -Milliseconds 300
-        $sec = [int]((Get-Date) - $t0).TotalSeconds
-        Set-Status ("$Label  (идёт {0}:{1:D2})" -f [int][math]::Floor($sec / 60), ($sec % 60))
-        if ($limit -gt 0 -and $sec -ge $limit) {
-            if (Ask ("«$Label» идёт уже " + [int]($sec / 60) + " мин. и, похоже, зависла. Остановить её и продолжить дальше? Это безопасно: уже очищенное останется очищенным.")) {
-                try { $proc.Kill() } catch {}
-                if ($KillName) { Get-Process -Name $KillName -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue }
-                Write-Log ("$Label — остановлено по таймауту")
-                return $false
+    $lastMin = 0
+    $script:StopReq = $false
+    if ($script:BtnStop) { $script:BtnStop.Visible = $true; $script:BtnStop.Enabled = $true }
+    try {
+        while (-not $proc.HasExited) {
+            for ($k = 0; $k -lt 6 -and -not $proc.HasExited; $k++) { Start-Sleep -Milliseconds 50; Pump }
+            $sec = [int]((Get-Date) - $t0).TotalSeconds
+            Set-Status ("$Label  (идёт {0}:{1:D2})  — окно не зависло, можно подождать или нажать «Остановить»" -f [int][math]::Floor($sec / 60), ($sec % 60))
+            $min = [int][math]::Floor($sec / 60)
+            if ($min -gt $lastMin -and ($min % 2) -eq 0) { $lastMin = $min; Write-Log ("$Label — ещё работает, прошло $min мин.") }
+            $ask = $limit -gt 0 -and $sec -ge $limit
+            if ($script:StopReq -or $ask) {
+                $q = if ($script:StopReq) { "Остановить «$Label» и продолжить дальше? Это безопасно: уже очищенное останется очищенным." } else { "«$Label» идёт уже $min мин. и, похоже, зависла. Остановить её и продолжить дальше? Это безопасно: уже очищенное останется очищенным." }
+                $script:StopReq = $false
+                if (Ask $q) {
+                    if ($script:BtnStop) { $script:BtnStop.Enabled = $false }
+                    Set-Status ("Останавливаю «$Label»…")
+                    try { $proc.Kill() } catch {}
+                    foreach ($n in $KillName) { if ($n) { Get-Process -Name $n -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue } }
+                    # ждём, пока процесс действительно закроется, но окно при этом не замирает
+                    for ($k = 0; $k -lt 100 -and -not $proc.HasExited; $k++) { Start-Sleep -Milliseconds 100; Pump }
+                    Write-Log ("$Label — остановлено")
+                    return $false
+                }
+                if ($ask) { $limit += $TimeoutMin * 60 }
             }
-            $limit += $TimeoutMin * 60
         }
+        return $true
+    } finally {
+        if ($script:BtnStop) { $script:BtnStop.Visible = $false }
     }
-    return $true
 }
 
 $SizeSb = {
@@ -307,7 +325,7 @@ function Invoke-Cleanmgr([bool]$main, [bool]$winold) {
     if ($set.Count -eq 0) { return }
     foreach ($k in $set) { New-ItemProperty -LiteralPath $k -Name 'StateFlags4242' -PropertyType DWord -Value 2 -Force -ErrorAction SilentlyContinue | Out-Null }
     $p = Start-Process -FilePath "$env:windir\System32\cleanmgr.exe" -ArgumentList '/d', $SysDrive, '/sagerun:4242' -PassThru
-    [void](Wait-Proc $p 'Очистка диска Windows' 15 'cleanmgr')
+    [void](Wait-Proc $p 'Очистка диска Windows' 15 @('cleanmgr', 'DismHost'))
     foreach ($k in $set) { Remove-ItemProperty -LiteralPath $k -Name 'StateFlags4242' -ErrorAction SilentlyContinue }
 }
 
@@ -383,8 +401,9 @@ function Invoke-SafeClean {
         if ($ids -contains 'dism') {
             Write-Log 'DISM: очистка хранилища компонентов. Это долго (5–30 минут), компьютер можно не трогать…'
             $p = Start-Process -FilePath "$env:windir\System32\dism.exe" -ArgumentList '/Online', '/Cleanup-Image', '/StartComponentCleanup' -WindowStyle Hidden -PassThru
-            [void](Wait-Proc $p 'DISM чистит старые компоненты Windows')
-            Add-Done ('DISM StartComponentCleanup завершён (код ' + $p.ExitCode + ')')
+            if (Wait-Proc $p 'DISM чистит старые компоненты Windows' 40 @('dism', 'DismHost')) {
+                Add-Done ('DISM StartComponentCleanup завершён (код ' + $p.ExitCode + ')')
+            } else { Write-Log 'DISM остановлен — ничего страшного, в следующий раз он продолжит с того же места' }
         }
     } finally {
         $after = Get-FreeBytes
@@ -1549,11 +1568,14 @@ $script:StatusLabel = $status
 $btnBack = New-Btn '◄  НАЗАД' 0 8 130 40
 $btnNext = New-Btn 'ДАЛЕЕ  ►' 0 8 150 40
 Set-Primary $btnNext
-$btnBack.Anchor = 'Top, Right'; $btnNext.Anchor = 'Top, Right'
-$script:BtnBack = $btnBack; $script:BtnNext = $btnNext
+$btnStop = New-Btn '■  ОСТАНОВИТЬ' 0 8 150 40
+$btnStop.Visible = $false
+$btnBack.Anchor = 'Top, Right'; $btnNext.Anchor = 'Top, Right'; $btnStop.Anchor = 'Top, Right'
+$script:BtnBack = $btnBack; $script:BtnNext = $btnNext; $script:BtnStop = $btnStop
+$btnStop.Add_Click({ $script:StopReq = $true })
 $btnBack.Add_Click({ Go-Step ($script:Current - 1) })
 $btnNext.Add_Click({ if ($script:Current -ge $Steps.Count - 1) { $script:Form.Close() } else { Go-Step ($script:Current + 1) } })
-$bar.Controls.AddRange(@($status, $btnBack, $btnNext))
+$bar.Controls.AddRange(@($status, $btnStop, $btnBack, $btnNext))
 $logCap = New-Label 'ЖУРНАЛ РАБОТ (сохраняется в папку Logs)' 4 0 500 20 (New-Object Drawing.Font('Segoe UI', 8.5, [Drawing.FontStyle]::Bold)) ([Drawing.Color]::FromArgb(139, 145, 152))
 $logCap.Dock = 'Top'
 $bottom.Controls.Add($log); $bottom.Controls.Add($logCap); $bottom.Controls.Add($gap); $bottom.Controls.Add($mech); $bottom.Controls.Add($bar)
@@ -1570,13 +1592,15 @@ $form.Add_Resize({
     $w = $bar.ClientSize.Width
     $script:BtnNext.Left = $w - 160
     $script:BtnBack.Left = $w - 300
-    $script:StatusLabel.Width = [int][math]::Max(100, $w - 320)
+    $script:BtnStop.Left = $w - 460
+    $script:StatusLabel.Width = [int][math]::Max(100, $w - 480)
     } catch {}
 })
 $form.Add_Shown({
     $hVer.Left = $head.ClientSize.Width - 84
     $script:BtnNext.Left = $bar.ClientSize.Width - 160
     $script:BtnBack.Left = $bar.ClientSize.Width - 300
+    $script:BtnStop.Left = $bar.ClientSize.Width - 460
     Write-Log ("Мастер очистки v$AppVersion запущен. Журнал: $LogFile")
     # Ярлык на рабочем столе со значком (создаётся, если его ещё нет или папка мастера переехала)
     if (-not $Dock) { try {
