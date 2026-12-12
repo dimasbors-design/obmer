@@ -506,13 +506,17 @@ body.pc #skcard details{display:contents}
       return {cmd: 'error', msg: 'Скажите «прямоугольник три сорок на два восемьдесят»'};
     }
     if (head === 'стена') {
-      var j = tk[1] === 'номер' ? 2 : 1;
+      var j = tk[1] === 'номер' ? 2 : 1, conn = false;
+      // «стена 2 на 3,10», «стена 2 длина 4 метра» — номер стены и её длина
+      if (numInfo(tk[j]) && /^(на|длина|длину|длиной)$/.test(tk[j + 1] || '') && numStart(tk, j + 2)) { tk.splice(j + 1, 1); conn = true; }
       var rw = readNumber(tk, j); var lv = toMeters(rw.groups, rw.unit);
       // «стена 1 - 3:20», «стена один три двадцать» — номер стены и длина
       var wnum = null, G = rw.groups, isInt = function (g) { return !g.dec && g.v >= 1 && g.v <= 12 && g.v === Math.round(g.v); };
-      if (j === 2 && G.length >= 2 && isInt(G[0])) { wnum = G[0].v; lv = toMeters(G.slice(1), rw.unit); }
+      if ((j === 2 || conn) && G.length >= 2 && isInt(G[0])) { wnum = G[0].v; lv = toMeters(G.slice(1), rw.unit); }
       else if (G.length === 2 && isInt(G[0]) && G[1].dec) { wnum = G[0].v; lv = G[1].v; }
       else if (G.length === 3 && isInt(G[0]) && !G[1].dec && G[1].v < 10 && G[2].v >= 10 && G[2].v < 100) { wnum = G[0].v; lv = G[1].v + G[2].v / 100; }
+      // «стена 2 два метра», «стена один четыре метра» — номер стены и длина в целых метрах
+      else if (G.length === 2 && isInt(G[0]) && !G[1].dec && G[1].v >= 1 && G[1].v < 10 && rw.unit === 'm' && unitWord(tk[rw.next - 1]) === 'm') { wnum = G[0].v; lv = G[1].v; }
       // «стена 1 окно отступ …» — проём на стене с номером
       var nx = rw.next; while (nx < tk.length && /^(и|это|тут|здесь|там)$/.test(tk[nx])) nx++;
       // также «стена 2 балконная дверь …», «стена 1 второе окно …», «стена 3 розетки 2 штуки»
@@ -525,7 +529,7 @@ body.pc #skcard details{display:contents}
       if (/внутренн/.test(tail)) turn = -90; else if (/наружн|прям|обычн/.test(tail)) turn = 90;
       // непонятный хвост («три с чем-то», «два покрасить») — лучше переспросить, чем молча записать не то
       var junk = tail.replace(/внутренн\S*|наружн\S*|прям\S*|обычн\S*|угол\S*|ровно/g, '').trim();
-      if (junk) return {cmd: 'error', msg: 'Не разобрал конец фразы: «' + junk + '». Повторите стену целиком'};
+      if (junk) return {cmd: 'error', msg: 'Не разобрал конец фразы: «' + junk.replace(/#/g, ',') + '». Повторите стену целиком'};
       var whole = rw.groups.length === 1 && !rw.groups[0].dec && !rw.unit && rw.groups[0].v >= 1 && rw.groups[0].v <= 12 && rw.groups[0].v === Math.round(rw.groups[0].v) ? rw.groups[0].v : null;
       return lv ? {cmd: 'wall', length: round3(lv), turn: turn, sel: wnum ? null : whole, num: wnum, selOnly: j === 2 && whole != null && !wnum} : {cmd: 'error', msg: 'Не расслышал длину стены'};
     }
@@ -615,7 +619,7 @@ body.pc #skcard details{display:contents}
         var nm = TYPE_RU[o.type] + ' ' + opNo(w.openings, o) + ' на стене ' + (i + 1), e = opError(o, w.length, room.height), miss = [];
         if (e) out.push(nm + ': ' + e);
         if (o.reveal != null && o.reveal > 1) out.push(nm + ': откос ' + fmt(o.reveal) + ' м — проверьте');
-        for (var q = k + 1; q < w.openings.length; q++) { var o2 = w.openings[q]; if (o.offset != null && o.width != null && o2.offset != null && o2.width != null && o.offset < o2.offset + o2.width - 0.005 && o2.offset < o.offset + o.width - 0.005) out.push(nm + ': накладывается на ' + TYPE_RU[o2.type] + ' ' + opNo(w.openings, o2)); }
+        for (var q = k + 1; q < w.openings.length; q++) { var o2 = w.openings[q]; if (o.offset != null && o.width != null && o2.offset != null && o2.width != null && o.offset < o2.offset + o2.width - 0.005 && o2.offset < o.offset + o.width - 0.005) out.push(nm + ': накладывается на ' + (o2.type === 'niche' ? 'нишу' : TYPE_RU[o2.type]) + ' ' + opNo(w.openings, o2)); }
         if (o.offset == null) miss.push('отступа');
         if (o.width == null) miss.push('ширины');
         if (o.type !== 'box' && o.height == null) miss.push('высоты');
@@ -664,7 +668,7 @@ body.pc #skcard details{display:contents}
     for (var k = 0; k < list.length; k++) {
       var q = list[k]; if (q === it || q.offset == null || q.width == null) continue;
       if (it.offset < q.offset + q.width - 0.005 && q.offset < it.offset + it.width - 0.005)
-        return '. Внимание: накладывается на ' + (TYPE_RU[q.type] || 'проём').toLowerCase() + ' ' + opNo(list, q) + ' (' + fmt(q.offset) + '–' + fmt(q.offset + q.width) + '). Отступ считается от левого угла. Поправить: «исправить ' + (TYPE_RU[it.type] || 'проём').toLowerCase() + ' ' + opNo(list, it) + ' отступ от ' + (GENO[q.type] || 'проёма') + ' …» или «отмена»';
+        return '. Внимание: накладывается на ' + (q.type === 'niche' ? 'нишу' : TYPE_RU[q.type] || 'проём') + ' ' + opNo(list, q) + ' (' + fmt(q.offset) + '–' + fmt(q.offset + q.width) + '). Отступ считается от левого угла. Поправить: «исправить ' + (TYPE_RU[it.type] || 'проём').toLowerCase() + ' ' + opNo(list, it) + ' отступ от ' + (GENO[q.type] || 'проёма') + ' …» или «отмена»';
     }
     return '';
   }
@@ -857,7 +861,7 @@ body.pc #skcard details{display:contents}
         if (!fitm && it.reveal != null && it.reveal > 1) fitm = '. ОШИБКА В РАЗМЕРАХ: откос ' + fmt(it.reveal) + ' м — слишком много, скажите в сантиметрах или «ноль двадцать»';
         var ov = c.cmd === 'opening' ? overlap(w.openings, it) : '';
         var nlab = c.cmd === 'opening' ? ' ' + opNo(w.openings, it) : '';
-        return {ok: true, msg: TYPE_RU[it.type] + nlab + ' на стене ' + wn + ': ' + parts.join(', ') + (fitm || '') + relMsg + warn + ov, speak: TYPE_RU[it.type] + nlab + (fitm ? ', ошибка в размерах, проверьте' : ov ? ', накладывается на другой проём, проверьте' : warn ? ', говорите размеры' : ', записал')};
+        return {ok: true, msg: TYPE_RU[it.type] + nlab + ' на стене ' + wn + (parts.length || warn ? ': ' : '') + parts.join(', ') + (fitm || '') + relMsg + warn + ov, speak: TYPE_RU[it.type] + nlab + (fitm ? ', ошибка в размерах, проверьте' : ov ? ', накладывается на другой проём, проверьте' : warn ? ', говорите размеры' : ', записал')};
       case 'fix':
         if (!room || !room.walls.length) return {ok: false, msg: 'Пока нечего исправлять'};
         var fi = c.item, fwn = fi.wall != null ? fi.wall : (st.lastOp && st.lastOp.room === st.room ? st.lastOp.wall : (st.curWall || room.walls.length));
