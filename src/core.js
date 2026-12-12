@@ -10,7 +10,7 @@
   function norm(s) {
     return String(s || '').toLowerCase().replace(/ё/g, 'е')
       .replace(/(\d+):(\d\d)(?!\d)/g, '$1#$2')            // «03:20» (так Safari пишет «три двадцать») = 3,20
-      .replace(/(\d)\s*[,.]\s*(\d)/g, '$1#$2')       // десятичная запятая
+      .replace(/(\d)[,.](\d)/g, '$1#$2')       // десятичная запятая
       .replace(/(\d)\s*(мм|см|м)(?![а-я])/g, '$1 $2 ')            // «1м40», «1м 40»
       .replace(/(^|[^а-я])(мм|см|м)(?=\d)/g, '$1$2 ')
       .replace(/[^a-zа-я0-9#\s-]/g, ' ').replace(/-/g, ' ')
@@ -43,9 +43,20 @@
       if (u) {
         // «метр десять» = 1,10: «метр» без числа перед ним — это один метр
         if (u === 'm' && !cur && !groups.length && (w === 'м' || /^метр/.test(w)) && i + 1 < tk.length && numInfo(tk[i + 1])) { cur = {v: 1, last: 9}; unit = 'm'; continue; }
+        if (w === 'метр' && !cur && !groups.length) { cur = {v: 1, last: 9, dec: true}; unit = 'm'; continue; }   // «ширина метр» = 1,00
         unit = unit || u; continue;
       }
       if (w === 'полтора' || w === 'полторы') { if (cur) groups.push(cur); cur = {v: 1.5, last: 9, dec: true}; continue; }
+      if (w === 'полметра' || (w === 'пол' && /^метр/.test(tk[i + 1] || ''))) { if (cur) groups.push(cur); cur = {v: 0.5, last: 9, dec: true}; unit = 'm'; if (w === 'пол') i++; continue; }
+      // «три с половиной» = 3,5
+      if (w === 'с' && /^половин/.test(tk[i + 1] || '') && cur && !cur.dec) { cur.v += 0.5; cur.dec = true; cur.last = 9; i++; continue; }
+      // «пять и пять» = 5,5; «два и сорок» = 2,40; «три целых две десятых» = 3,2; «три запятая ноль пять» = 3,05
+      if (/^(и|запятая|точка|целых|целая)$/.test(w) && cur && !cur.dec && cur.v < 20 && i + 1 < tk.length && numInfo(tk[i + 1])) {
+        var sub = readNumber(tk, i + 1), f0 = sub.groups[0], fr = null;
+        if (sub.groups.length === 1 && !f0.dec && f0.v < 100) { var tw = tk[sub.next] || ''; fr = f0.v / (/^десят/.test(tw) ? 10 : /^сот/.test(tw) ? 100 : f0.v < 10 ? 10 : 100); if (/^(десят|сот)/.test(tw)) sub.next++; }
+        else if (sub.groups.length === 2 && f0.v === 0 && sub.groups[1].v < 10) fr = sub.groups[1].v / 100;
+        if (fr != null) { cur.v = round3(cur.v + fr); cur.dec = true; cur.last = 9; unit = unit || sub.unit; i = sub.next - 1; continue; }
+      }
       var n = numInfo(w);
       if (!n) break;
       if (n.r === 0) { if (cur) groups.push(cur); cur = {v: n.v, last: 9, dec: n.dec}; continue; }
@@ -58,6 +69,7 @@
     if (cur) groups.push(cur);
     return {groups: groups, unit: unit, next: i};
   }
+  function numStart(tk, i) { var w = tk[i]; return !!w && (!!numInfo(w) || w === 'полтора' || w === 'полторы' || w === 'полметра' || w === 'метр' || (w === 'пол' && /^метр/.test(tk[i + 1] || '')) || ((w === 'м' || /^метр/.test(w)) && i + 1 < tk.length && !!numInfo(tk[i + 1]))); }
   // Группы чисел -> метры
   function toMeters(groups, unit) {
     if (!groups.length) return null;
@@ -90,7 +102,7 @@
   var WALLW = {стена: 1, стене: 1, стену: 1, стенка: 1, стенке: 1, стены: 1};
 
   function parseFields(tk, start, posOrder) {
-    var out = {}, field = null, pos = 0, i = start, extra = [];
+    var out = {}, field = null, pos = 0, i = start, extra = [], lastNum = null, lastPos = false;
     while (i < tk.length) {
       var w = tk[i];
       if (w === 'от' && (tk[i + 1] === 'угла' || tk[i + 1] === 'края')) { field = 'offset'; i += 2; continue; }
@@ -100,6 +112,11 @@
       if ((w === 'без' || w === 'нет') && /^откос/.test(tk[i + 1] || '')) { out.reveal = 0; i += 2; continue; }
       if (/^откос/.test(w) && tk[i + 1] === 'нет') { out.reveal = 0; i += 2; continue; }
       if (w === 'на' && WALLW[tk[i + 1]]) { i++; continue; }
+      // «окно 120 на 140» — это ширина на высоту, а не отступ и ширина
+      if (w === 'на' && numStart(tk, i + 1) && (lastNum === 'width' || (lastPos && lastNum === 'offset' && out.width == null))) {
+        if (lastNum === 'offset') { out.width = out.offset; delete out.offset; }
+        field = 'height'; lastNum = null; i++; continue;
+      }
       if (WALLW[w]) {                       // «стена три» внутри фразы проёма — номер стены
         i++; if (tk[i] === 'номер') i++;
         if (i < tk.length && numInfo(tk[i])) {
@@ -116,12 +133,12 @@
         if (rest.length) out.to = rest.join(' ');
         continue;
       }
-      if (numInfo(w) || w === 'полтора' || w === 'полторы' || (/^метр/.test(w) && i + 1 < tk.length && numInfo(tk[i + 1]))) {
+      if (numStart(tk, i)) {
         var r = readNumber(tk, i);
-        if (field) { out[field] = round3(toMeters(r.groups, r.unit)); field = null; }
+        if (field) { out[field] = round3(toMeters(r.groups, r.unit)); lastNum = field; lastPos = false; field = null; }
         else {
           // без ключевых слов — каждая группа отдельное значение по порядку
-          r.groups.forEach(function (g) { while (pos < posOrder.length && out[posOrder[pos]] != null) pos++; if (pos < posOrder.length) out[posOrder[pos++]] = round3(toMeters([g], r.unit)); });
+          r.groups.forEach(function (g) { while (pos < posOrder.length && out[posOrder[pos]] != null) pos++; if (pos < posOrder.length) { lastNum = posOrder[pos]; lastPos = true; out[posOrder[pos++]] = round3(toMeters([g], r.unit)); } });
         }
         i = r.next; continue;
       }
@@ -160,8 +177,9 @@
     if (starts(['готово', 'следующая комната', 'следующее помещение', 'закончить комнату', 'комната готова'])) return {cmd: 'done'};
     if (starts(['сложная', 'непрямоугольная', 'не прямоугольная', 'произвольная', 'по стенам'])) return {cmd: 'free'};
     if (starts(['заметка', 'примечание', 'комментарий'])) return {cmd: 'note', text: s.replace(/^\S+\s*/, '')};
-    if (has(['внутренний угол', 'угол внутренний', 'внутренний'])) return {cmd: 'turn', turn: -90};
-    if (has(['наружный угол', 'угол наружный', 'обычный угол', 'прямой угол'])) return {cmd: 'turn', turn: 90};
+    var soloTurn = !/^(стена|стену|стены|стенка|стенку|работа|работы|работу|сделать|нужно|надо|добавь)$/.test(tk[0]);
+    if (soloTurn && has(['внутренний угол', 'угол внутренний', 'внутренний'])) return {cmd: 'turn', turn: -90};
+    if (soloTurn && has(['наружный угол', 'угол наружный', 'обычный угол', 'прямой угол'])) return {cmd: 'turn', turn: 90};
     var HEADSYN = {стену:'стена',стены:'стена',стенка:'стена',стенку:'стена',комнату:'комната',комнаты:'комната',высоту:'высота',диагональю:'диагональ',диагонали:'диагональ'};
     if (tk[0] in HEADSYN) tk[0] = HEADSYN[tk[0]];
     var head = tk[0];
@@ -196,9 +214,13 @@
       return {cmd: 'error', msg: 'Скажите «угол сто тридцать пять» или «внутренний угол»'};
     }
     if (head === 'высота' || head === 'потолок') {
-      var rh = readNumber(tk, 1); var hv = toMeters(rh.groups, rh.unit);
-      if (hv && rh.next < tk.length) { var cf2 = parseFields(tk, 0, []); delete cf2.note; return {cmd: 'field', fields: cf2, orHeight: round3(hv)}; }
-      return hv ? {cmd: 'height', value: round3(hv), maybeField: true} : {cmd: 'error', msg: 'Не расслышал высоту'};
+      var hj = 1, roomOnly = head === 'потолок', hType = null;
+      if (/^(потолка|потолков|помещения|комнаты)$/.test(tk[1] || '')) { hj = 2; roomOnly = true; }   // «высота потолка 2,70»
+      else if (tk[1] in OPEN) { hj = 2; hType = OPEN[tk[1]]; }                                          // «высота окна 1,40»
+      var rh = readNumber(tk, hj); var hv = toMeters(rh.groups, rh.unit);
+      if (hv && hType) return {cmd: 'field', fields: {height: round3(hv)}, type: hType};
+      if (hv && rh.next < tk.length && !roomOnly) { var cf2 = parseFields(tk, 0, []); delete cf2.note; return {cmd: 'field', fields: cf2, orHeight: round3(hv)}; }
+      return hv ? {cmd: 'height', value: round3(hv), maybeField: !roomOnly} : {cmd: 'error', msg: 'Не расслышал высоту'};
     }
     if (head === 'прямоугольник' || head === 'прямоугольная' || head === 'прямоугольный' || head === 'размер' || head === 'размеры') {
       var ia = 1; while (ia < tk.length && !numInfo(tk[ia])) ia++;
@@ -225,7 +247,10 @@
       }
       var turn = null;
       var tail = tk.slice(rw.next).join(' ');
-      if (/внутренн/.test(tail)) turn = -90;
+      if (/внутренн/.test(tail)) turn = -90; else if (/наружн|прям|обычн/.test(tail)) turn = 90;
+      // непонятный хвост («три с чем-то», «два покрасить») — лучше переспросить, чем молча записать не то
+      var junk = tail.replace(/внутренн\S*|наружн\S*|прям\S*|обычн\S*|угол\S*|ровно/g, '').trim();
+      if (junk) return {cmd: 'error', msg: 'Не разобрал конец фразы: «' + junk + '». Повторите стену целиком'};
       var whole = rw.groups.length === 1 && !rw.groups[0].dec && !rw.unit && rw.groups[0].v >= 1 && rw.groups[0].v <= 12 && rw.groups[0].v === Math.round(rw.groups[0].v) ? rw.groups[0].v : null;
       return lv ? {cmd: 'wall', length: round3(lv), turn: turn, sel: wnum ? null : whole, num: wnum} : {cmd: 'error', msg: 'Не расслышал длину стены'};
     }
@@ -255,7 +280,8 @@
     // «метр сорок», «полтора» — тоже число
     if (numInfo(head) || ((head === 'метр' || head === 'м') && tk[1] && numInfo(tk[1])) || head === 'полтора' || head === 'полторы') {
       var rr = readNumber(tk, 0); var v = toMeters(rr.groups, rr.unit);
-      if (v) return {cmd: 'wall', length: round3(v), turn: null, bare: true};
+      if (v && tk[rr.next] === 'на' && numStart(tk, rr.next + 1)) { var r2 = readNumber(tk, rr.next + 1), v2 = toMeters(r2.groups, r2.unit); if (v2 && r2.next >= tk.length) return {cmd: 'rect', a: round3(v), b: round3(v2)}; }
+      if (v && rr.next >= tk.length) return {cmd: 'wall', length: round3(v), turn: null, bare: true};
     }
     return {cmd: 'error', msg: 'Не понял: «' + text + '»'};
   }
@@ -263,6 +289,46 @@
   // ---------- Модель ----------
   function newProject(name) {
     return {format: 'domoplan-obmer', version: 1, units: 'm', name: name || 'Объект', created: new Date().toISOString(), rooms: []};
+  }
+  // Проверка и приведение объекта из файла или из памяти: числа — числа, тексты — тексты, все списки на месте
+  function checkProject(p) {
+    if (!p || p.format !== 'domoplan-obmer' || !Array.isArray(p.rooms)) throw new Error('нет списка помещений');
+    var num = function (x) { return typeof x === 'number' && isFinite(x) ? x : null; };
+    var KEYS = ['offset', 'width', 'height', 'sill', 'reveal', 'depth'];
+    function item(o) { var q = {type: TYPE_RU[o && o.type] ? o.type : 'opening'}; KEYS.forEach(function (k) { if (num(o[k]) != null) q[k] = o[k]; }); if (o.to) q.to = String(o.to); if (o.note) q.note = String(o.note); return q; }
+    p.name = String(p.name || 'Объект'); p.version = 1; p.units = 'm';
+    p.created = isNaN(Date.parse(p.created)) ? new Date().toISOString() : String(p.created);
+    p.rooms = p.rooms.map(function (r, i) {
+      var nr = parseInt(r.number, 10) || i + 1;
+      return {
+        id: String(r.id || 'r' + i), number: nr, name: String(r.name || 'Комната ' + nr), height: num(r.height),
+        walls: (Array.isArray(r.walls) ? r.walls : []).map(function (w) { return {length: num(w.length) || 0, turn: num(w.turn) == null ? 90 : w.turn, openings: (w.openings || []).map(item), items: (w.items || []).map(item)}; }),
+        diagonals: (r.diagonals || []).filter(function (d) { return num(d.length) != null; }).map(function (d) { return {from: parseInt(d.from, 10) || 1, to: parseInt(d.to, 10) || 3, length: d.length}; }),
+        notes: (r.notes || []).map(String),
+        works: (r.works || []).map(function (w) { var t = String(w.name || w.said || ''); return {said: String(w.said || t), name: t}; }),
+        autoRect: !!r.autoRect, shape: r.shape === 'free' ? 'free' : 'rect'
+      };
+    });
+    return p;
+  }
+  // Что в помещении не так или не домерено — для экрана, печати, файла и ответа на «готово»
+  function issues(room) {
+    var out = [], g = geometry(room);
+    if (!room.height) out.push('не указана высота помещения');
+    if (room.walls.length < 3) out.push('мало стен для контура');
+    else if (!g.closed) out.push('контур не сходится на ' + Math.round(g.gap * 100) + ' см');
+    room.walls.forEach(function (w, i) {
+      w.openings.forEach(function (o) {
+        var nm = TYPE_RU[o.type] + ' ' + opNo(w.openings, o) + ' на стене ' + (i + 1), e = opError(o, w.length, room.height), miss = [];
+        if (e) out.push(nm + ': ' + e);
+        if (o.offset == null) miss.push('отступа');
+        if (o.width == null) miss.push('ширины');
+        if (o.type !== 'box' && o.height == null) miss.push('высоты');
+        if ((o.type === 'window' || o.type === 'door' || o.type === 'opening') && o.reveal == null) miss.push('откоса');
+        if (miss.length) out.push(nm + ': нет ' + miss.join(', '));
+      });
+    });
+    return out;
   }
   function newRoom(p, number, name) {
     if (number && p.rooms.some(function (r) { return r.number === number; })) number = null;   // номер занят — берём следующий
@@ -345,9 +411,12 @@
     if (WM_STOP.test(t)) { st.workMode = false; return {cmd: 'workend'}; }
     var c0 = parse(t);
     if (c0.cmd === 'room') return c0;            // «кухня», «комната 2» — переходим, список работ продолжается
-    if (WM_EXIT.test(t)) { st.workMode = false; return c0; }
-    var c = parse(t);
-    if (c.cmd === 'work' || c.cmd === 'workmode' || c.cmd === 'undo') return c;
+    // «окно заменить», «стена мокрая» — это работы; команда обмера — только если в ней есть размер и нет лишних слов
+    var real = c0.cmd !== 'error' && c0.cmd !== 'none' && (!c0.item || (!c0.item.note && (c0.item.offset != null || c0.item.width != null || c0.item.height != null)));
+    if (WM_EXIT.test(t) && real) { st.workMode = false; return c0; }
+    var c = c0;
+    if (c.cmd === 'work' || c.cmd === 'workmode') return c;
+    if (c.cmd === 'undo' && /^(отмена|отменить|отмени|назад|удали|удалить)[\s.!]*$/i.test(t)) return c;
     var sp = splitWorks(t);
     return sp.list.length ? {cmd: 'work', texts: sp.list, end: sp.end} : (sp.end ? (st.workMode = false, {cmd: 'workend'}) : c);
   }
@@ -357,6 +426,9 @@
     var room = p.rooms[st.room];
     function needRoom() { if (!room) { room = newRoom(p); st.room = p.rooms.length - 1; } return room; }
     function lastWall() { return room && room.walls[room.walls.length - 1]; }
+    // проём могли удалить или заменить на экране — тогда «текущего проёма» больше нет
+    if (st.lastOp) { var lw0 = st.lastOp.room === st.room && room && room.walls[st.lastOp.wall - 1]; if (!lw0 || lw0[st.lastOp.list].indexOf(st.lastOp.obj) < 0) st.lastOp = null; }
+    if (st.curWall && (!room || st.curWall > room.walls.length)) st.curWall = null;
     switch (c.cmd) {
       case 'room':
         // такое помещение уже есть (по номеру или названию) — переходим в него, а не создаём новое
@@ -373,11 +445,13 @@
         st.room = p.rooms.length - 1; st.lastOp = null; st.curWall = null;
         return {ok: true, msg: 'Новое помещение №' + r.number + ': ' + r.name + (st.workMode ? ' — диктуйте работы' : ''), speak: 'Комната ' + r.number + (c.name ? ', ' + c.name : '')};
       case 'height':
-        if (c.maybeField && st.lastOp && st.lastOp.room === st.room && room && st.lastOp.obj.height == null && st.lastOp.obj.type !== 'niche') {
-          return apply(p, st, {cmd: 'field', fields: {height: c.value}});
+        if (c.maybeField && st.lastOp && st.lastOp.room === st.room && room && st.lastOp.obj.type !== 'niche') {
+          var lh = st.lastOp.obj.height;
+          // у проёма высоты ещё нет — это его высота; уже есть и число заметно меньше потолка — это правка проёма
+          if (lh == null || (room.height && c.value < room.height - 0.3)) return apply(p, st, {cmd: 'field', fields: {height: c.value}});
         }
         needRoom().height = c.value;
-        return {ok: true, msg: 'Высота ' + fmt(c.value) + ' м', speak: 'Высота ' + say(c.value)};
+        return {ok: true, msg: 'Высота помещения ' + fmt(c.value) + ' м', speak: 'Высота помещения ' + say(c.value)};
       case 'wall':
         needRoom();
         // просто число, пока диктуется окно/дверь, — это следующий размер проёма, а не новая стена
@@ -386,8 +460,9 @@
           for (var oi = 0; oi < ord.length; oi++) if (lo[ord[oi]] == null) { var ff = {}; ff[ord[oi]] = c.length; return apply(p, st, {cmd: 'field', fields: ff}); }
           return {ok: false, msg: 'Все размеры ' + (TYPE_RU[lo.type] || '').toLowerCase() + ' уже есть. Новая стена? Скажите «стена …»', speak: 'Размеры уже есть'};
         }
+        if (c.bare && geometry(room).closed) return {ok: false, msg: 'Число ' + fmt(c.length) + ' — к чему оно? Контур уже замкнут. Скажите «стена …» или размер с названием: «ширина …», «отступ …»', speak: 'К чему число? Скажите стена или размер'};
         // контур готов и сказано «стена 2» — это выбор стены для проёмов, а не новая стена
-        if (c.sel && c.sel <= room.walls.length && geometry(room).closed) {
+        if (c.sel && c.turn == null && c.sel <= room.walls.length && geometry(room).closed) {
           st.curWall = c.sel; st.lastOp = null;
           return {ok: true, msg: 'Стена ' + c.sel + ' — диктуйте окна и двери', speak: 'Стена ' + c.sel};
         }
@@ -400,6 +475,7 @@
           st.lastOp = null;
           return {ok: true, msg: 'Стена ' + c.num + ': ' + fmt(c.length) + ' м' + extra, speak: 'Стена ' + c.num + ', ' + say(c.length)};
         }
+        if (c.num && room.autoRect && room.walls.length === 4 && c.num > 4) return {ok: false, msg: 'В прямоугольной комнате 4 стены. Если стен больше, скажите «сложная комната» и продиктуйте стены с третьей', speak: 'Стены ' + c.num + ' нет'};
         if (c.num && c.num > room.walls.length + 1) return {ok: false, msg: 'Сначала продиктуйте стену ' + (room.walls.length + 1), speak: 'Сначала стена ' + (room.walls.length + 1)};
         // третья стена после автопрямоугольника — комната не прямоугольная
         if (room.autoRect && room.walls.length === 4) {
@@ -407,15 +483,14 @@
           if (w3.openings.length || w3.items.length || w4.openings.length || w4.items.length) return {ok: false, msg: 'На стенах 3–4 уже есть проёмы. Чтобы сделать комнату непрямоугольной, удалите их или скажите «отмена»', speak: 'Сначала удалите проёмы'};
           room.walls.splice(2, 2); room.autoRect = false; room.shape = 'free';
         }
-        if (c.turn != null && lastWall()) lastWall().turn = c.turn;
-        room.walls.push({length: c.length, turn: 90, openings: [], items: []});
+        room.walls.push({length: c.length, turn: c.turn != null ? c.turn : 90, openings: [], items: []});
         st.lastOp = null; st.curWall = null;
         var nW = room.walls.length;
         if (nW === 2 && room.shape !== 'free' && room.walls[0].turn === 90) {
           room.walls.push({length: room.walls[0].length, turn: 90, openings: [], items: []});
           room.walls.push({length: c.length, turn: 90, openings: [], items: []});
-          room.autoRect = true; room.shape = 'rect';
-          return {ok: true, msg: 'Стена 2: ' + fmt(c.length) + ' м. Прямоугольник ' + fmt(room.walls[0].length) + ' × ' + fmt(c.length) + ', контур сошёлся. Если стен больше — диктуйте третью', speak: 'Стена 2, ' + say(c.length) + '. Прямоугольник готов'};
+          room.autoRect = true; room.shape = 'rect'; st.curWall = 2;
+          return {ok: true, msg: 'Стена 2: ' + fmt(c.length) + ' м. Прямоугольник ' + fmt(room.walls[0].length) + ' × ' + fmt(c.length) + ', контур сошёлся. Проёмы пойдут на стену 2; другая стена — «стена 1». Если стен больше — скажите «сложная комната»', speak: 'Стена 2, ' + say(c.length) + '. Прямоугольник готов'};
         }
         return {ok: true, msg: 'Стена ' + nW + ': ' + fmt(c.length) + ' м', speak: 'Стена ' + nW + ', ' + say(c.length)};
       case 'free':
@@ -470,6 +545,7 @@
         if (c.cmd === 'opening' && (it.type === 'window' || it.type === 'door' || it.type === 'opening') && (it.width == null || it.height == null)) warn = (parts.length ? ' — ' : '') + 'говорите размеры: отступ, ширина, высота…';
         var fitm = c.cmd === 'opening' ? fitWall(it, w.length, room.height) : '';
         if (fitm) { parts = []; if (it.offset != null) parts.push('отступ ' + fmt(it.offset)); if (it.width != null) parts.push('ширина ' + fmt(it.width)); if (it.height != null) parts.push('высота ' + fmt(it.height)); if (it.sill != null) parts.push('подоконник ' + fmt(it.sill)); if (it.reveal != null) parts.push('откос ' + fmt(it.reveal)); }
+        if (!fitm && it.reveal != null && it.reveal > 1) fitm = '. ОШИБКА В РАЗМЕРАХ: откос ' + fmt(it.reveal) + ' м — слишком много, скажите в сантиметрах или «ноль двадцать»';
         var ov = c.cmd === 'opening' ? overlap(w.openings, it) : '';
         var nlab = c.cmd === 'opening' ? ' ' + opNo(w.openings, it) : '';
         return {ok: true, msg: TYPE_RU[it.type] + nlab + ' на стене ' + wn + ': ' + parts.join(', ') + (fitm || '') + relMsg + warn + ov, speak: TYPE_RU[it.type] + nlab + (fitm ? ', ошибка в размерах, проверьте' : ov ? ', накладывается на другой проём, проверьте' : warn ? ', говорите размеры' : ', записал')};
@@ -517,8 +593,12 @@
         var olab = st.lastOp.list === 'openings' ? ' ' + opNo(room.walls[st.lastOp.wall - 1].openings, o) : '';
         return {ok: true, msg: TYPE_RU[o.type] + olab + ' (стена ' + st.lastOp.wall + '): ' + done.join(', ') + (fitm2 || '') + (relMsg2 || '') + ov2, speak: done.join(', ') + (fitm2 ? '. Ошибка в размерах, проверьте' : '') + (ov2 ? '. Накладывается, проверьте' : '')};
       case 'diag':
-        needRoom().diagonals = [{from: c.from, to: c.to, length: c.length}];
-        return {ok: true, msg: 'Диагональ ' + c.from + '–' + c.to + ': ' + fmt(c.length) + ' м', speak: 'Диагональ ' + say(c.length)};
+        needRoom();
+        if (room.walls.length !== 4 || c.from !== 1 || c.to !== 3) return {ok: false, msg: 'Диагональ учитывается только в комнате из 4 стен и только из угла 1 в угол 3', speak: 'Диагональ только один три'};
+        var da = room.walls[0].length, db = room.walls[1].length, dexp = Math.sqrt(da * da + db * db);
+        if (Math.abs(c.length - dexp) > dexp * 0.1) return {ok: false, msg: 'Диагональ ' + fmt(c.length) + ' не подходит к стенам ' + fmt(da) + ' и ' + fmt(db) + ': для прямого угла было бы ' + fmt(dexp) + '. Перемерьте', speak: 'Диагональ не подходит, перемерьте'};
+        room.diagonals = [{from: 1, to: 3, length: c.length}];
+        return {ok: true, msg: 'Диагональ 1–3: ' + fmt(c.length) + ' м (для прямого угла ' + fmt(dexp) + ')', speak: 'Диагональ ' + say(c.length)};
       case 'work':
         needRoom(); room.works = room.works || [];
         var wl = c.texts || [c.text];
@@ -535,7 +615,8 @@
         return {ok: true, msg: 'Заметка: ' + c.text, speak: 'Заметка записана'};
       case 'done':
         var g = geometry(needRoom());
-        return {ok: true, msg: 'Помещение готово. ' + closureText(g), speak: g.closed ? 'Комната сошлась' : closureText(g)};
+        var iss = issues(room);
+        return {ok: true, msg: 'Помещение готово. ' + closureText(g) + (iss.length ? ' Проверьте: ' + iss.join('; ') + '.' : ''), speak: iss.length ? 'Есть замечания: ' + iss.length + '. Посмотрите на экран' : 'Комната сошлась, замечаний нет'};
       case 'error':
         return {ok: false, msg: c.msg, speak: c.msg};
     }
@@ -591,7 +672,8 @@
         if (o.type === 'window' || o.type === 'door' || o.type === 'opening') {
           open += ow * oh;
           var lin = 2 * oh + ow; // без низа
-          if (o.reveal) { revL += lin; revA += lin * o.reveal; }
+          if (o.reveal !== 0) revL += lin;            // откос считается, пока не сказано «без откосов»
+          if (o.reveal) revA += lin * o.reveal;
           if (o.type === 'window') { nWin++; sills++; sillL += ow; }
           else { doorW += ow; if (o.type === 'door') nDoor++; else nOpen++; }
         } else if (o.type === 'niche' || o.type === 'box') {
@@ -639,6 +721,6 @@
     return '﻿' + rows.map(function (r) { return r.map(function (x) { x = String(x); return /[;"\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; }).join(';'); }).join('\r\n');
   }
 
-  var api = {opError: opError, opNo: opNo, parseInMode: parseInMode, relOffset: relOffset, workQty: workQty, parse: parse, apply: apply, geometry: geometry, calc: calc, totals: totals, csv: csv, newProject: newProject, newRoom: newRoom, fmt: fmt, TYPE_RU: TYPE_RU, toMeters: toMeters, readNumber: readNumber, tokens: tokens, closureText: closureText};
+  var api = {checkProject: checkProject, issues: issues, opError: opError, opNo: opNo, parseInMode: parseInMode, relOffset: relOffset, workQty: workQty, parse: parse, apply: apply, geometry: geometry, calc: calc, totals: totals, csv: csv, newProject: newProject, newRoom: newRoom, fmt: fmt, TYPE_RU: TYPE_RU, toMeters: toMeters, readNumber: readNumber, tokens: tokens, closureText: closureText};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Obmer = api;
 })(this);

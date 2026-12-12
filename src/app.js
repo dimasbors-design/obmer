@@ -3,10 +3,24 @@
   var O = window.Obmer, KEY = 'domoplan-obmer-v1';
   var P, st = {room: -1}, undo = [], log = [];
   function load() {
-    try { var s = JSON.parse(localStorage.getItem(KEY)); if (s && s.p && s.p.format === 'domoplan-obmer') { P = s.p; st.room = Math.min(s.room, P.rooms.length - 1); return; } } catch (e) {}
+    var raw = null;
+    try { raw = localStorage.getItem(KEY); var s = JSON.parse(raw); if (s && s.p) { P = O.checkProject(s.p); st.room = Math.min(s.room, P.rooms.length - 1); return; } }
+    catch (e) { try { if (raw) localStorage.setItem(KEY + '-broken', raw); } catch (e2) {} }
     P = O.newProject('Объект ' + new Date().toLocaleDateString('ru-RU'));
   }
-  function save() { localStorage.setItem(KEY, JSON.stringify({p: P, room: st.room})); }
+  var saveFailed = false, AKEY = KEY + '-archive';
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify({p: P, room: st.room})); saveFailed = false; }
+    catch (e) { saveFailed = true; }
+  }
+  // прежний объект не стирается, а уходит в список «Мои объекты» (до 20 последних)
+  function archive(p) {
+    if (!p || !p.rooms.length) return;
+    var a = []; try { a = JSON.parse(localStorage.getItem(AKEY)) || []; } catch (e) {}
+    a = a.filter(function (x) { return x.created !== p.created; });
+    a.unshift(JSON.parse(JSON.stringify(p)));
+    try { localStorage.setItem(AKEY, JSON.stringify(a.slice(0, 20))); } catch (e) {}
+  }
   var $ = function (s) { return document.querySelector(s); };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]; }); }
   var f = O.fmt;
@@ -24,7 +38,7 @@
     var c = O.parseInMode(st, text), res;
     if (c.cmd === 'undo') {
       if (!undo.length) res = {ok: false, msg: 'Нечего отменять'};
-      else { var u = undo.pop(); P = u.p; st.room = u.room; st.lastOp = null; res = {ok: true, msg: 'Отменено: ' + u.what, speak: 'Отменил'}; }
+      else { var u = undo.pop(); P = u.p; st.room = u.room; st.lastOp = null; st.curWall = null; res = {ok: true, msg: 'Отменено: ' + u.what, speak: 'Отменил'}; }
     } else if (c.cmd === 'repeat') {
       var r = P.rooms[st.room], w = r && r.walls[r.walls.length - 1];
       res = {ok: true, msg: w ? 'Последняя стена ' + r.walls.length + ': ' + f(w.length) + ' м' : 'Пока ничего нет', speak: w ? 'Стена ' + r.walls.length + ', ' + f(w.length) : 'Пока ничего нет'};
@@ -162,7 +176,7 @@
       $('#tot').innerHTML = totalsTable(c);
     }
     var logFull = $('#log').classList.contains('full');
-    $('#log').innerHTML = (st.workMode ? '<div class="wmode">📝 Список работ — говорите работы по одной. «Готово» — закончить</div>' : '') + (logFull ? '<div class="more">▲ свернуть</div>' : '') + log.slice(0, logFull ? 30 : 6).map(function (e, ei) { return '<div class="' + (e.ok && !/ОШИБКА/.test(e.msg) ? 'ok' : 'bad') + (ei ? '' : ' cur') + '"><span class="heard">«' + esc(e.t) + '»</span> ' + esc(e.msg) + '</div>'; }).join('');
+    $('#log').innerHTML = (saveFailed ? '<div class="bad">⚠ Не удалось записать в память телефона. Сохраните файл сейчас: меню → «Сохранить файл»</div>' : '') + (st.workMode ? '<div class="wmode">📝 Список работ — говорите работы по одной. «Готово» — закончить</div>' : '') + (logFull ? '<div class="more">▲ свернуть</div>' : '') + log.slice(0, logFull ? 30 : 6).map(function (e, ei) { return '<div class="' + (e.ok && !/ОШИБКА/.test(e.msg) ? 'ok' : 'bad') + (ei ? '' : ' cur') + '"><span class="heard">«' + esc(e.t) + '»</span> ' + esc(e.msg) + '</div>'; }).join('');
     $('#tts').textContent = ttsOn ? '🔊' : '🔇';
     renderAll();
   }
@@ -182,7 +196,7 @@
   $('#log').addEventListener('click', function () { $('#log').classList.toggle('full'); render(); });
   document.addEventListener('click', function (e) {
     var b = e.target.closest('[data-act],[data-room],[data-say]'); if (!b) return;
-    if (b.dataset.room != null) { st.room = +b.dataset.room; save(); render(); return; }
+    if (b.dataset.room != null) { st.room = +b.dataset.room; st.lastOp = null; st.curWall = null; save(); render(); return; }
     if (b.dataset.say != null) { var inp = $('#cmd'); inp.value = b.dataset.say; inp.focus(); return; }
     var room = P.rooms[st.room], i = +b.dataset.i, k = +b.dataset.k, a = b.dataset.act;
     e.stopPropagation();
@@ -190,9 +204,9 @@
     else if (a === 'rename') { var v = prompt('Название', room.name); if (v) mutate('переименование', function () { room.name = v; }); }
     else if (a === 'delroom') { if (confirm('Удалить помещение «' + room.name + '»?')) mutate('удаление помещения', function () { P.rooms.splice(st.room, 1); st.room = Math.min(st.room, P.rooms.length - 1); }); }
     else if (a === 'height') { var hv = prompt('Высота, м', room.height ? n(room.height) : ''); if (hv != null) { var c = O.parse('высота ' + hv); if (c.cmd === 'height') mutate('высота', function () { room.height = c.value; }); } }
-    else if (a === 'wall') { var w = room.walls[i]; var lv = prompt('Стена ' + (i + 1) + ': длина в метрах. Угол после стены: «внутренний», «прямой» или «угол 135»', n(w.length)); if (lv != null) { var t = lv.trim().toLowerCase(), ct = O.parse(/^\d/.test(t) ? 'стена ' + t : t); if (ct.cmd === 'turn') mutate('угол', function () { w.turn = ct.turn; }); else { var cw = O.parse('стена ' + t); if (cw.cmd === 'wall') mutate('стена', function () { w.length = cw.length; }); else alert('Не понял'); } } }
+    else if (a === 'wall') { var w = room.walls[i]; var lv = prompt('Стена ' + (i + 1) + ': длина в метрах. Угол после стены: «внутренний», «прямой» или «угол 135»', n(w.length)); if (lv != null) { var t = lv.trim().toLowerCase(), ct = O.parse(/^\d/.test(t) ? 'стена ' + t : t); if (ct.cmd === 'turn') mutate('угол', function () { w.turn = ct.turn; }); else { var cw = O.parse('стена ' + t); if (cw.cmd === 'wall') mutate('стена', function () { w.length = cw.length; if (room.autoRect && room.walls.length === 4) room.walls[(i + 2) % 4].length = cw.length; }); else alert('Не понял'); } } }
     else if (a === 'op') { var arr = b.dataset.o === '1' ? room.walls[i].openings : room.walls[i].items, o = arr[k]; editBox(O.TYPE_RU[o.type] + (b.dataset.o === '1' ? ' ' + O.opNo(arr, o) : '') + ' на стене ' + (i + 1) + ' — исправьте фразу', phrase(o), 'Например: окно отступ 0,8 ширина 1,1 высота 1,5 подоконник 0,85 откос 0,45. Можно «отступ от окна 0,4».', function (ph) { var co = O.parse(ph); if (co.cmd === 'opening' || co.cmd === 'item') mutate('правка', function () { delete co.item.wall; if (co.item.rel) { O.relOffset(arr.filter(function (x) { return x !== o; }), co.item, co.item.rel); delete co.item.rel; } arr[k] = co.item; }); else { alert(co.msg || 'Не понял'); return false; } }); }
-    else if (a === 'delwall') { if (confirm('Удалить стену ' + (i + 1) + ' со всеми проёмами?')) mutate('удаление стены', function () { room.walls.splice(i, 1); }); }
+    else if (a === 'delwall') { if (confirm('Удалить стену ' + (i + 1) + ' со всеми проёмами?')) mutate('удаление стены', function () { room.walls.splice(i, 1); room.autoRect = false; room.shape = 'free'; st.lastOp = null; st.curWall = null; }); }
     else if (a === 'delop') { mutate('удаление', function () { (b.dataset.o === '1' ? room.walls[i].openings : room.walls[i].items).splice(k, 1); }); }
     else if (a === 'deldiag') mutate('диагональ', function () { room.diagonals = []; });
     else if (a === 'delwork') mutate('работа', function () { room.works.splice(i, 1); });
@@ -204,7 +218,7 @@
     else if (a === 'tts') { ttsOn = !ttsOn; localStorage.setItem(KEY + '-tts', ttsOn ? '1' : '0'); render(); }
     else if (a === 'view') { document.body.classList.toggle('pc'); render(); }
     else if (a === 'menu') $('#menu').classList.toggle('open');
-    else if (a === 'new') { if (confirm('Начать новый объект? Текущий сначала сохраните файлом.')) { undo.push({p: P, room: st.room, what: 'новый объект'}); P = O.newProject(prompt('Название объекта', 'Объект') || 'Объект'); st.room = -1; log = []; save(); render(); } }
+    else if (a === 'new') { if (confirm('Начать новый объект? Текущий сначала сохраните файлом.')) { archive(P); undo.push({p: P, room: st.room, what: 'новый объект'}); P = O.newProject(prompt('Название объекта', 'Объект') || 'Объект'); st.room = -1; log = []; save(); render(); } }
     else if (a === 'json') exportFile(JSON.stringify(P, null, 1), fname('json'), 'application/json');
     else if (a === 'csv') exportFile(O.csv(P), fname('csv'), 'text/csv');
     else if (a === 'print') { document.body.classList.add('printing'); buildPrint(); setTimeout(function () { window.print(); }, 100); }
@@ -225,7 +239,13 @@
   $('#file').addEventListener('change', function () {
     var fl = this.files[0]; if (!fl) return;
     var rd = new FileReader();
-    rd.onload = function () { try { var p = JSON.parse(rd.result); if (p.format !== 'domoplan-obmer') throw 0; undo.push({p: P, room: st.room, what: 'открытие файла'}); P = p; st.room = P.rooms.length ? 0 : -1; save(); render(); } catch (e) { alert('Это не файл обмера'); } };
+    rd.onload = function () {
+      var p;
+      try { p = O.checkProject(JSON.parse(rd.result)); } catch (e) { alert('Это не файл обмера' + (e && e.message ? ': ' + e.message : '')); return; }
+      if (P.rooms.length && !confirm('Открыть «' + p.name + '»? Текущий объект «' + P.name + '» останется в списке «Мои объекты».')) return;
+      archive(P); undo.push({p: P, room: st.room, what: 'открытие файла'});
+      P = p; st.room = P.rooms.length ? 0 : -1; st.lastOp = null; st.curWall = null; st.workMode = false; save(); render();
+    };
     rd.readAsText(fl); this.value = '';
   });
   $('#pname').addEventListener('change', function () { P.name = this.value || 'Объект'; save(); });
@@ -243,6 +263,7 @@
       });
       h += '</table>';
       if ((r.works || []).length) h += '<p><b>Что сделать:</b></p><ol>' + r.works.map(function (w) { return '<li>' + esc(w.name) + '</li>'; }).join('') + '</ol>';
+      var iss = O.issues(r); if (iss.length) h += '<p style="color:#c00"><b>Проверить:</b> ' + iss.map(esc).join('; ') + '</p>';
       h += (r.notes.length ? '<p>Заметки: ' + r.notes.map(esc).join('; ') + '</p>' : '') + '</div>';
     });
     $('#print').innerHTML = h;
@@ -258,7 +279,7 @@
   var MODEL_URL = new URL('model/vosk-model-small-ru.tar.gz', location.href).href;
   var wantMic = false, rec = null, vModel = null, vRec = null, vCtx = null, vStream = null, vNode = null;
   function busySpeaking() { return window.speechSynthesis && speechSynthesis.speaking; }
-  function micState(on) { if (!on && st.workMode) { st.workMode = false; status(''); }
+  function micState(on) { if (!on && st.workMode) { st.workMode = false; status(''); render(); }
     micState2(on); }
   function micState2(on) { $('#mic').classList.toggle('on', on); $('#mic').textContent = on ? '■ Стоп' : '🎤 Говорить'; }
   function status(t) { $('#interim').textContent = t || ''; }
@@ -322,7 +343,7 @@
         if (r.isFinal && busySpeaking()) continue; // не слушаем собственную озвучку
         if (r.isFinal) {
           var best = r[0].transcript;
-          for (var j = 0; j < r.length; j++) { if (O.parse(r[j].transcript).cmd !== 'error') { best = r[j].transcript; break; } }
+          for (var j = 0; !st.workMode && j < r.length; j++) { if (O.parse(r[j].transcript).cmd !== 'error') { best = r[j].transcript; break; } }
           status(''); run(best);
         } else status(r[0].transcript);
       }
