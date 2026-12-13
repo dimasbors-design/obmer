@@ -33,7 +33,7 @@ const TABS = [
     plan: ['Собрать всё нужное перед заменой ПК или переустановкой', 'Разложить программы, настройки и файлы на новом месте', 'Поставить или обновить нужные программы одной кнопкой'] },
   { id: 'sec', short: 'Безопасность', name: 'Безопасность', ico: '🛡️', ver: 'sec',
     desc: ['Осмотр: автозапуск, процессы, сеть, настройки', 'Проверка Защитником Windows по кнопке', 'Объяснения и исправление с отменой'] },
-  { id: 'help', short: 'Справка', name: 'Справка', ico: '📖',
+  { id: 'help', short: 'Справка', name: 'Справка', ico: '📖', aside: true, // не плитка и не номер: кнопка «?» справа в строке вкладок
     desc: ['Что умеет каждая вкладка', 'Советы и рекомендации', 'Частые вопросы'] },
 ];
 let INFO = {};
@@ -42,13 +42,16 @@ let current = 'home';
 function renderTabs() {
   const nav = $('#tabs');
   let h = `<button class="tab home ${current === 'home' ? 'active' : ''}" data-tab="home">⌂ Главная</button>`;
-  TABS.forEach((t, i) => {
+  TABS.filter(t => !t.aside).forEach((t, i) => {
     h += `<button class="tab ${t.soon ? 'soon' : ''} ${current === t.id ? 'active' : ''}" data-tab="${t.id}" title="${esc(t.name)}"><span class="num">${i + 1}</span><span class="tl">${esc(t.short || t.name)}</span></button>`;
   });
+  h += '<span class="tsp"></span>';
+  for (const t of TABS.filter(t => t.aside))
+    h += `<button class="tab helpq ${current === t.id ? 'active' : ''}" data-tab="${t.id}" title="${esc(t.name)}: что умеет каждая вкладка, советы, частые вопросы"><span class="num">?</span><span class="tl">${esc(t.short || t.name)}</span></button>`;
   nav.innerHTML = h;
 }
 function renderTiles() {
-  $('#tiles').innerHTML = TABS.map((t, i) =>
+  $('#tiles').innerHTML = TABS.filter(t => !t.aside).map((t, i) =>
     `<div class="tile ${t.soon ? 'soon' : ''}" data-tab="${t.id}"><div class="tnum">${i + 1}</div><div class="ico">${t.ico}</div>
       <div class="tname">${esc(t.name)}</div><div class="tver">${t.soon ? 'скоро' : (t.ver && INFO[t.ver] ? 'версия ' + esc(INFO[t.ver]) : '')}</div>
       <ul class="tdesc">${(t.desc || []).map(d => `<li>${esc(d)}</li>`).join('')}</ul></div>`).join('');

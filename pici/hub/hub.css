@@ -373,3 +373,9 @@ code { background: rgba(0,0,0,.18); color: var(--head); padding: 1px 6px; border
 .dot.bad { background: var(--bad); box-shadow: 0 0 6px var(--bad); }
 .sfind a, .sside a { color: var(--or); }
 .scat .tbl td.mono, .tbl td.mono { white-space: nowrap; }
+/* Справка — не плитка и не номер, а кнопка «?» справа в строке вкладок */
+.tsp { flex: 1; }
+.tab.helpq .num { border-radius: 50%; font-size: 14px; font-weight: 900; }
+.tab.helpq { flex: none; }
+@media (max-width: 1290px) { .tab.helpq .tl { display: none; } }
+@media (max-width: 1210px) { .tab { padding: 8px 7px 7px; font-size: 12.5px; gap: 4px; } .tab .num { width: 20px; height: 20px; } nav { gap: 2px; padding-left: 6px; padding-right: 6px; } }
