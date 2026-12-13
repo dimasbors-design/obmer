@@ -571,7 +571,22 @@ func secThreatFinds(ts []secThreat, add func(secFind)) {
 		for _, r := range t.Res {
 			f.Facts = append(f.Facts, strings.TrimPrefix(strings.TrimPrefix(r, "file:_"), "containerfile:_"))
 		}
-		if strings.HasPrefix(strings.ToLower(name), "virtool:") || strings.Contains(strings.ToLower(name), "hacktool") {
+		self := false
+		for _, r := range t.Res {
+			if strings.HasSuffix(strings.ToLower(r), `\чистка pici.exe`) {
+				self = true
+			}
+		}
+		if self {
+			f.Lvl = "green"
+			f.Why = "Это сама программа «Чистка PiCi». Окончание «!ml» значит, что Защитник не узнал файл по базе, а заподозрил по общим признакам («машинное обучение»): новая, никем не подписанная программа, которая запускает PowerShell и меняет настройки Windows. Для самодельных программ это частая ложная тревога."
+			f.Advice = "Ничего делать не нужно: эта копия уже в карантине, а работающая программа — другая копия. Чтобы такое не повторялось, добавьте папку программы в исключения Защитника (это исключение осмотр покажет зелёным)."
+			add(f)
+			continue
+		}
+		if strings.HasSuffix(strings.ToLower(name), "!ml") {
+			f.Why = "Окончание «!ml» значит, что Защитник не узнал файл по базе, а заподозрил по общим признакам (машинное обучение). Так бывают и ложные тревоги на новые неподписанные программы, и настоящие новые угрозы. "
+		} else if strings.HasPrefix(strings.ToLower(name), "virtool:") || strings.Contains(strings.ToLower(name), "hacktool") {
 			f.Why = "Это «инструмент для взлома» — часто так Защитник называет активаторы Windows и кряки игр. Сами они могут быть безвредны, но в такие сборки нередко вшивают вредоносные программы."
 		} else if strings.HasPrefix(strings.ToLower(name), "pua:") || strings.HasPrefix(strings.ToLower(name), "program:") {
 			f.Why = "Нежелательная программа: реклама, навязанные тулбары, «оптимизаторы». Не вирус, но мешает и следит."

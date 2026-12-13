@@ -178,3 +178,12 @@ func TestSecSelfExclusion(t *testing.T) {
 		t.Error("папка программы показана как подозрительное исключение")
 	}
 }
+
+func TestSecSelfThreat(t *testing.T) {
+	var got []secFind
+	secThreatFinds([]secThreat{{ID: "1", Name: "Trojan:Win32/Bearfoos.A!ml", Sev: 5, Status: 3, OK: true, Time: "2026-12-06 10:00",
+		Res: []string{`file:_C:\Users\Maks\AppData\Local\Temp\Rar$DRa11580.13262\Чистка PiCi\Чистка PiCi.exe`}}}, func(f secFind) { got = append(got, f) })
+	if len(got) != 1 || got[0].Lvl != "green" || !strings.Contains(got[0].Why, "ложная тревога") {
+		t.Errorf("находка на саму программу: %+v", got)
+	}
+}
