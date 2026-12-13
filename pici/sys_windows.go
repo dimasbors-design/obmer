@@ -39,3 +39,11 @@ func openConsole(cmdline string, admin bool) error {
 }
 
 func isWindows() bool { return true }
+
+// runHiddenCtx — как runHidden, но останавливается по отмене контекста (долгие проверки Защитника).
+func runHiddenCtx(ctx context.Context, name string, args ...string) (string, error) {
+	c := exec.CommandContext(ctx, name, args...)
+	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
+	out, err := c.Output()
+	return oemText(out), err
+}

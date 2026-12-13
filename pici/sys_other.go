@@ -22,3 +22,8 @@ func runHidden(timeout time.Duration, name string, args ...string) (string, erro
 
 func openConsole(cmdline string, admin bool) error { return errors.New("работает только в Windows") }
 func isWindows() bool                               { return false }
+
+func runHiddenCtx(ctx context.Context, name string, args ...string) (string, error) {
+	out, err := exec.CommandContext(ctx, name, args...).Output()
+	return string(out), err
+}

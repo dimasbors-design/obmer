@@ -37,6 +37,7 @@ type Hub struct {
 	files    *MyFiles
 	netScan  *NetScan
 	health   healthState
+	sec      secState
 	move     moveJob
 	master   masterState
 
@@ -274,6 +275,7 @@ func (h *Hub) routes() http.Handler {
 			"net":    netVersion,
 			"health": healthVersion,
 			"move":   moveVersion,
+			"sec":    secVersion,
 		})
 	})
 	api("/api/foto/start", func(w http.ResponseWriter, r *http.Request) {
@@ -318,6 +320,7 @@ func (h *Hub) routes() http.Handler {
 	h.netRoutes(api)
 	h.healthRoutes(api)
 	h.moveRoutes(api)
+	h.secRoutes(api)
 	return mux
 }
 
