@@ -253,7 +253,7 @@ html,body{margin:0;padding:0;height:100%;background:#000;color:#f2f2f2;overflow:
   // (http://10.0.1.69:8123/local/panel/): со страницы github.io (https) браузер такие данные не пускает.
   var haHome = location.protocol==='http:';
   var RELAY = 'http://'+location.hostname+':8088';
-  var IV=null;
+  var IV=null, ivAt=0;
   // сколько ещё продержится батарея: считает программа на ноутбуке (поле mins), как и для часов iPad
   function left(){
     var m=IV.mins; if(typeof m!=='number' || m<0) return '';
@@ -280,7 +280,11 @@ html,body{margin:0;padding:0;height:100%;background:#000;color:#f2f2f2;overflow:
     if(!haHome){ drawInv(); return; }
     var x=new XMLHttpRequest(); x.open('GET',RELAY+'/inv.json?t='+new Date().getTime(),true); x.timeout=8000;
     x.onreadystatechange=function(){ if(x.readyState!==4) return;
-      if(x.status===200){ try{ IV=JSON.parse(x.responseText); }catch(e){ IV=null; } } else IV=null;
+      var d=null; if(x.status===200){ try{ d=JSON.parse(x.responseText); }catch(e){} }
+      // короткий сбой: держим последние показания до 2 минут (приглушённо)
+      if(d && d.pct!==null && d.pct!==undefined){ IV=d; ivAt=new Date().getTime(); }
+      else if(IV && IV.pct!==null && IV.pct!==undefined && new Date().getTime()-ivAt < 120000) IV.fresh=false;
+      else IV=d;
       drawInv(); };
     x.send();
   }
