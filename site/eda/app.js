@@ -144,6 +144,12 @@
     mNameL: 'Назва товару (можна надиктувати: мікрофон на клавіатурі)', mNamePh: 'Наприклад: гірчиця', mSave: '💾 Зберегти у свою базу', mPhotoHint: 'Склад і таблицю можна додати з фото:',
     mFront: '📸 Фото упаковки', mIngr: '🔎 Склад з фото', mNutr: '🔎 Таблиця з фото', mAi: '🤖 Фото для ШІ', mFull: '✏️ Заповнити докладно',
     nutrBad: 'Перевірте виділені числа: на 100 г так бути не може.', nutrChk: 'Частина чисел прочиталася невпевнено: жовті звірте з етикеткою, порожні впишіть самі.', nutrTip: 'Знімайте тільки таблицю: крупно, рівно, без відблисків.'});
+  Object.assign(TX.ru, {mFind: '🔎 Найти по названию в магазинах', mFindOff: 'Поиск по названию в Сільпо, АТБ, Авроре и zakaz.ua работает, когда в настройках подключён домашний сервер.',
+    mFinding: 'Ищу в Сільпо, АТБ, Авроре и zakaz.ua…', mFindPick: 'Выберите свой товар. Если его нет, назовите товар сами ниже.', mFindNone: 'В магазинах ничего не нашлось. Уточните название или заполните карточку сами.',
+    mFindFail: 'Не ответили: ', mFindErr: 'Нет связи с домашним сервером, попробуйте ещё раз', mFindCheck: 'Данные из магазина: сверьте с упаковкой и сохраните'});
+  Object.assign(TX.uk, {mFind: '🔎 Знайти за назвою в магазинах', mFindOff: 'Пошук за назвою в Сільпо, АТБ, Аврорі та zakaz.ua працює, коли в налаштуваннях підключено домашній сервер.',
+    mFinding: 'Шукаю в Сільпо, АТБ, Аврорі та zakaz.ua…', mFindPick: 'Виберіть свій товар. Якщо його немає, назвіть товар самі нижче.', mFindNone: 'У магазинах нічого не знайшлося. Уточніть назву або заповніть картку самі.',
+    mFindFail: 'Не відповіли: ', mFindErr: 'Немає зв’язку з домашнім сервером, спробуйте ще раз', mFindCheck: 'Дані з магазину: звірте з упаковкою і збережіть'});
   function T(k) { return (TX[S.lang] || TX.ru)[k] || TX.ru[k] || k; }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;'}[c]; }); }
   function fmt(v) { return v == null || isNaN(v) ? '—' : E.fmt(v); }
@@ -283,18 +289,41 @@
   function fetchJSON(url, ms) { return fetchT(url, {headers: {'Accept': 'application/json'}}, ms).then(function (r) { if (!r.ok && r.status !== 404) throw new Error('HTTP ' + r.status); return r.json(); }); }
   // Возвращает {p: товар или null, failed: база не ответила}. На весь поиск одна повторная попытка с запасом времени:
   // база могла не ответить случайно, а без повтора товар выглядел бы как «не найден».
+  // Каталоги магазинов ходят через домашний сервер: сайты магазинов не отвечают телефону напрямую
+  function srvOn() { return !!(S.srvUrl && S.srvKey); }
+  function shopProduct(it, code) {
+    var p = {code: code, name: it.name || '', brand: it.brand || '', quantity: it.quantity || '', ingredients: it.ingredients || '', image: it.image || '', nutr: Object.assign({}, it.nutr || {}),
+      src: it.src, nutriscore: null, nova: null, allergens: [], traces: [], additives: [], fetched: Date.now()};
+    p.kind = E.CATMAP[E.categoryOf(p)].kind;
+    return p;
+  }
+  // zakaz.ua (Metro, Auchan, Novus, Таврия В и др.) по точному штрихкоду; внутренние коды магазинов туда не отправляем
+  function lookupZakaz(code) {
+    if (!srvOn() || E.storeCode(code)) return Promise.resolve({p: null});
+    return srvFetch('/api/shop/code?ean=' + encodeURIComponent(code)).then(function (d) { return {p: d && d.item ? shopProduct(d.item, code) : null}; }, function () { return {p: null, failed: true}; });
+  }
   function lookupOnline(code) {
-    var i = 0, retry = 1, failed = false;
+    var i = 0, retry = 1, failed = false, nameless = null;
     function ask(b, ms) { return fetchJSON(b[1] + '/api/v2/product/' + code + '.json?fields=' + FIELDS, ms); }
     function next() {
-      if (i >= BASES.length) return {p: null, failed: failed};
+      if (i >= BASES.length) return lookupZakaz(code).then(function (z) {
+        if (z.p && nameless) {   // у открытой базы был товар без названия: название из zakaz.ua, пустое добираем из базы
+          ['ingredients', 'image', 'brand', 'quantity'].forEach(function (k) { z.p[k] = z.p[k] || nameless[k]; });
+          if (!Object.keys(z.p.nutr).length) z.p.nutr = nameless.nutr;
+        }
+        return {p: z.p || nameless, failed: !z.p && !nameless && (failed || z.failed)};
+      });
       var b = BASES[i++];
       return ask(b).catch(function (e) {
         if (!navigator.onLine || retry-- <= 0) throw e;
         $('scanStatus').textContent = T('baseRetry');
         return ask(b, 15000);
       }).then(function (j) {
-        if (j && j.status === 1 && j.product) { var p = E.fromOFF(j.product, b[0], S.lang); p.code = code; return {p: p}; }
+        if (j && j.status === 1 && j.product) {
+          var p = E.fromOFF(j.product, b[0], S.lang); p.code = code;
+          if (p.name) return {p: p};
+          nameless = nameless || p;
+        }
         return next();
       }, function (e) {
         if (!navigator.onLine) throw e;
@@ -324,6 +353,35 @@
       show('v-product');
     });
   }
+  // Поиск по названию в Сільпо, АТБ, Авроре и zakaz.ua. Выбирает человек; выбранное открывается в форме для проверки.
+  function shopFind(code, q) {
+    if (q.length < 2) { toast(T('needName')); return; }
+    var box = $('mFound'), my = {}; box.dataset.q = q; box.innerHTML = '<div class="hint">' + esc(T('mFinding')) + '</div>';
+    var mine = function () { return $('mFound') === box && box.dataset.q === q; };   // пока шёл ответ, могли начать новый поиск
+    srvFetch('/api/shop/find?q=' + encodeURIComponent(q)).then(function (d) {
+      if (!mine()) return;
+      var items = d.items || [], h = '';
+      if (!items.length) h += '<div class="card">' + esc(T('mFindNone')) + '</div>';
+      else h += '<div class="hint">' + esc(T('mFindPick')) + '</div><ul class="list">' + items.map(function (it, i) {
+        return '<li class="link" data-i="' + i + '">' + (it.image ? '<img class="thumb" src="' + esc(it.image) + '" loading="lazy" onerror="this.style.visibility=\'hidden\'">' : '<div class="thumb">🛒</div>') +
+          '<div class="grow"><div>' + esc(it.name) + '</div><div class="muted small">' + esc([SHOPS[it.src] || it.src, it.quantity].filter(Boolean).join(' · ')) + '</div></div></li>';
+      }).join('') + '</ul>';
+      if ((d.failed || []).length) h += '<div class="hint">' + esc(T('mFindFail') + d.failed.map(function (f) { return SHOPS[f] || f; }).join(', ')) + '</div>';
+      box.innerHTML = h;
+      box.querySelectorAll('li[data-i]').forEach(function (li) {
+        li.onclick = function () {
+          var it = items[+li.dataset.i];
+          if (my.busy) return; my.busy = true; li.style.opacity = '.5';
+          srvFetch('/api/shop/item?src=' + encodeURIComponent(it.src) + '&id=' + encodeURIComponent(it.id)).then(function (r) {
+            my.busy = false; li.style.opacity = '';
+            if (!r.item) { toast(T('mFindErr')); return; }
+            var np = shopProduct(r.item, code); np.own = true;
+            openEdit(np); toast(T('mFindCheck'));
+          }, function () { my.busy = false; li.style.opacity = ''; toast(T('mFindErr')); });
+        };
+      });
+    }, function () { if (mine()) box.innerHTML = '<div class="card">' + esc(T('mFindErr')) + '</div>'; });
+  }
   function addHistory(code) {
     history = history.filter(function (h) { return h.code !== code; });
     history.unshift({code: code, t: Date.now()});
@@ -340,7 +398,8 @@
     var brand = E.decodeEnt((p.brand || '').split(',')[0]).trim();
     return (brand ? [brand] : []).concat(words.filter(function (w) { return w.toLowerCase() !== brand.toLowerCase(); }).slice(0, brand ? 2 : 3)).join(' ');
   }
-  function srcName(p) { return p.own ? T('srcOwn') : p.src === 'obf' ? T('srcObf') : p.src === 'opf' ? T('srcOpf') : T('srcOff'); }
+  var SHOPS = {zakaz: 'zakaz.ua', silpo: 'Сільпо', atb: 'АТБ', avrora: 'Аврора'};
+  function srcName(p) { return p.own ? T('srcOwn') : SHOPS[p.src] || (p.src === 'obf' ? T('srcObf') : p.src === 'opf' ? T('srcOpf') : T('srcOff')); }
   function dotCls(l) { return l === 0 ? 'd0' : l === 1 ? 'd1' : l === 2 ? 'd2' : 'dn'; }
   function renderProduct(p) {
     curP = p;
@@ -353,6 +412,7 @@
       if (p.offline || p.failed) h += '<button class="wide" id="pRetry">' + esc(T('retry')) + '</button>';
       // сразу можно назвать товар и сохранить: для бумаги, корма и подобного больше ничего и не нужно
       h += '<label>' + esc(T('mNameL')) + '</label><input id="mName" autocomplete="off" placeholder="' + esc(T('mNamePh')) + '">';
+      h += srvOn() ? '<button class="wide" id="mFind">' + esc(T('mFind')) + '</button><div id="mFound"></div>' : '<div class="hint">' + esc(T('mFindOff')) + '</div>';
       h += '<div class="chips" id="mKind">' + [['food', 'kFood'], ['beauty', 'kBeauty'], ['home', 'kHome']].map(function (k) { return '<button class="chip" data-k="' + k[0] + '">' + esc(T(k[1])) + '</button>'; }).join('') + '</div>';
       h += '<button class="main wide" id="mSave">' + esc(T('mSave')) + '</button>';
       h += '<div class="hint" style="margin-top:14px">' + esc(T('mPhotoHint')) + '</div><div class="row wrap">';
@@ -372,6 +432,7 @@
         pPut(q).then(function () { toast(T('saved')); renderProduct(q); window.scrollTo(0, 0); });
       };
       $('mName').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('mSave').click(); });
+      if ($('mFind')) $('mFind').onclick = function () { shopFind(p.code, $('mName').value.trim()); };
       $('mFront').onclick = function () { form('fFront'); };
       $('mIngr').onclick = function () { form('fIngr'); };
       $('mNutr').onclick = function () { form('fNutr'); };
