@@ -81,6 +81,43 @@ ok(E.storeCode('2999300060150') && E.storeCode('0412345678903') && !E.storeCode(
  ok(/внутренний код магазина/.test(await F.textContent('#product')) && !/нет ни в одной/.test(await F.textContent('#product')),'store code not found: explains why');
  await scan(D,'4820244500113'); ok(!(await D.$('#pNotMine')),'ordinary code has no warning');
 
+ // ---- домашний сервер: zakaz.ua по штрихкоду и поиск по названию в магазинах
+ const SRV=/^http:\/\/srv\.test\//; let srvLog=[];
+ const srvPage=async(handler)=>{const p=await mk(); await p.evaluate(()=>new Promise(r=>{const o=indexedDB.open('ya-em');o.onsuccess=()=>{const t=o.result.transaction('kv','readwrite');t.objectStore('kv').put({lang:'ru',srvUrl:'http://srv.test',srvKey:'k'},'settings');t.oncomplete=r;};}));
+   await p.route(SRV,rt=>{const u=new URL(rt.request().url()); srvLog.push(u.pathname+u.search); return handler(u,rt);}); await p.reload(); await p.waitForTimeout(800); return p;};
+ const ZK={src:'zakaz',id:'4820187080055',name:'Оцет Гостинна Оселя 9% 1л',brand:'',quantity:'',ingredients:'',nutr:{},image:''};
+ let Z=await srvPage((u,rt)=>rt.fulfill(json(u.pathname==='/api/shop/code'?{item:u.searchParams.get('ean')==='4820187080055'?ZK:null}:{})));
+ await Z.route(BASE,rt=>rt.fulfill(json({status:0})));
+ await scan(Z,'4820187080055');
+ ok(/Оцет Гостинна Оселя/.test(await Z.textContent('#product h2')) && /zakaz\.ua/.test(await Z.textContent('#product')) && srvLog.some(x=>/\/api\/shop\/code\?ean=4820187080055/.test(x)),'zakaz.ua finds the product by exact code after the open bases');
+ srvLog=[]; await scan(Z,'2999300073761');
+ ok(!srvLog.some(x=>/shop\/code/.test(x)) && await Z.$('#mFind'),'store codes are not sent to zakaz.ua; name search is offered');
+ // открытая база вернула товар без названия: название из zakaz.ua, КБЖУ из базы
+ let Z2=await srvPage((u,rt)=>rt.fulfill(json({item:{...ZK,id:'4820244500113',name:'Сироп Monik Ірландський лікер 200мл'}})));
+ await Z2.route(BASE,rt=>rt.fulfill(json(/openfoodfacts/.test(rt.request().url())?{status:1,product:{code:'4820244500113',nutriments:{'energy-kcal_100g':262,carbohydrates_100g:65.4}}}:{status:0})));
+ await scan(Z2,'4820244500113'); q=await prod(Z2,'4820244500113');
+ ok(q && /Monik/.test(q.name) && q.nutr.kcal===262 && q.nutr.carbs===65.4,'nameless open-base product gets its name from zakaz.ua and keeps its numbers');
+ // поиск по названию: список, выбор, форма заполнена
+ const FOUND={items:[{src:'atb',id:'/product/hustinki',name:'Хустинки паперові 10*6 шт Розумний вибір',quantity:'',image:''},{src:'silpo',id:'oliia-1',name:'Олія Своя лінія',quantity:'0,9л',image:''}],failed:['avrora']};
+ const ITEM={src:'atb',id:'/product/hustinki',name:'Хустинки паперові 10*6 шт Розумний вибір',brand:'Розумний вибір',quantity:'60 шт',ingredients:'',nutr:{},image:''};
+ let N=await srvPage((u,rt)=>rt.fulfill(json(u.pathname==='/api/shop/find'?FOUND:u.pathname==='/api/shop/item'?{item:ITEM}:{item:null})));
+ await N.route(BASE,rt=>rt.fulfill(json({status:0})));
+ await scan(N,'4820204910105');
+ await N.fill('#mName','хустинки розумний вибір'); await N.click('#mFind'); await N.waitForSelector('#mFound li',{timeout:10000});
+ const txt=await N.textContent('#mFound');
+ ok((await N.$$('#mFound li')).length===2 && /АТБ/.test(txt) && /Сільпо/.test(txt) && /Не ответили: Аврора/.test(txt) && srvLog.some(x=>/shop\/find\?q=/.test(x)),'name search shows the list with store names and who did not answer');
+ await N.screenshot({path:path.join(SHOTS,'scan-name-search.png')});
+ ok(!(await prod(N,'4820204910105')),'nothing is saved before the person picks');
+ await N.click('#mFound li[data-i="0"]'); await N.waitForSelector('#v-edit.on',{timeout:10000});
+ ok(await N.inputValue('#eName')===ITEM.name && await N.inputValue('#eBrand')==='Розумний вибір' && await N.inputValue('#eQty')==='60 шт' && await N.inputValue('#eCode')==='4820204910105','picked product fills the form under the scanned code');
+ await N.click('#btnSave'); await N.waitForSelector('#v-product.on',{timeout:5000}); q=await prod(N,'4820204910105');
+ ok(q && q.own===true && q.name===ITEM.name,'saved to own base after the check');
+ let NE=await srvPage((u,rt)=>rt.fulfill(json({items:[],failed:[]}))); await NE.route(BASE,rt=>rt.fulfill(json({status:0})));
+ await scan(NE,'4820204910105'); await NE.fill('#mName','щось'); await NE.click('#mFind'); await NE.waitForTimeout(800);
+ ok(/ничего не нашлось/.test(await NE.textContent('#mFound')),'empty search says so');
+ let NS=await mk(); await NS.route(BASE,rt=>rt.fulfill(json({status:0}))); await scan(NS,'4820204910105');
+ ok(!(await NS.$('#mFind')) && /домашний сервер/.test(await NS.textContent('#product')),'without the home server the card explains where the search comes from');
+
  // ---- невозможные числа не сохраняются
  let G=await mk(); await G.click('#btnNoCode'); await G.fill('#eName','Майонез'); await G.fill('#n_fat','612917'); await G.fill('#n_sat','7297'); await G.click('#btnSave'); await G.waitForTimeout(400);
  ok(await view(G)==='v-edit' && await G.$eval('#n_fat',e=>e.classList.contains('bad')) && /так быть не может/.test(await G.textContent('#toast')),'612917 g of fat is not saved, the field is marked');

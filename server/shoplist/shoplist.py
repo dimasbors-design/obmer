@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Общий список покупок для «Я ЕМ». Без зависимостей, хранит всё в одном JSON-файле."""
 import hmac, html, json, os, re, secrets, shutil, struct, threading, time, uuid, zlib
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, quote
 
@@ -207,6 +209,204 @@ def render_page(db, key):
     return PAGE % {'key': k, 'items': items, 'done': dn}
 
 
+# ---------- каталоги магазинов для сканера «Я ЕМ» ----------
+# zakaz.ua (Metro, Auchan, Novus, Таврия В и др.) по штрихкоду и названию; Сільпо, АТБ, Аврора по названию.
+# Ответы кэшируются в памяти, к каждому сайту не чаще одного запроса в полсекунды.
+SHOP_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36'
+ZAKAZ = 'https://stores-api.zakaz.ua/stores/'
+ZAKAZ_CODE = (('auchan', '48246401'), ('novus', '482010105'), ('metro', '48215610'), ('tavriav', '48221130'))   # по одному магазину сети
+ZAKAZ_FIND = (('auchan', '48246401'), ('novus', '482010105'), ('tavriav', '48221130'))
+SILPO = 'https://sf-ecom-api.silpo.ua/v1/uk/branches/00000000-0000-0000-0000-000000000000/products'
+ATB = 'https://www.atbmarket.com'
+AVRORA = 'https://avrora.ua'
+SHOP_CACHE = {}
+SHOP_GAP = {}
+SHOP_LOCK = threading.Lock()
+SHOP_POOL = ThreadPoolExecutor(8)
+
+
+def shop_get(url, js=True, ttl=86400):
+    now = time.time()
+    with SHOP_LOCK:
+        c = SHOP_CACHE.get(url)
+        if c and c[0] > now:
+            return c[1]
+        host = urlparse(url).netloc
+        wait = SHOP_GAP.get(host, 0) - now
+        SHOP_GAP[host] = max(now, SHOP_GAP.get(host, 0)) + 0.5
+    if wait > 0:
+        time.sleep(min(wait, 3))
+    req = urllib.request.Request(url, headers={'User-Agent': SHOP_UA, 'Accept-Language': 'uk', 'Accept': 'application/json' if js else 'text/html'})
+    try:
+        with urllib.request.urlopen(req, timeout=8) as r:
+            raw = r.read(3 * 1024 * 1024)
+        val = json.loads(raw) if js else raw.decode('utf-8', 'replace')
+    except urllib.error.HTTPError as e:
+        if e.code != 404:
+            raise
+        val = None
+    with SHOP_LOCK:
+        if len(SHOP_CACHE) > 3000:
+            SHOP_CACHE.clear()
+        SHOP_CACHE[url] = (now + (ttl if val is not None else 3600), val)
+    return val
+
+
+def shop_num(v):
+    m = re.search(r'\d+(?:[.,]\d+)?', str(v if v is not None else ''))
+    return float(m.group(0).replace(',', '.')) if m else None
+
+
+def shop_txt(h):
+    return re.sub(r'\s+', ' ', html.unescape(re.sub(r'<[^>]+>', ' ', h or ''))).strip()
+
+
+def shop_qty(p):
+    if p.get('weight'):
+        return '%g г' % p['weight']
+    if p.get('volume'):
+        return '%g мл' % p['volume']
+    return ''
+
+
+def zakaz_item(p, src='zakaz'):
+    if not p or not p.get('title') or re.fullmatch(r'[\d\s]+', p['title']):
+        return None   # в базе бывает только сам код без названия
+    nf = p.get('nutrition_facts') or {}
+    nutr = {k: shop_num(nf.get(f)) for k, f in (('kcal', 'ingredient_energy'), ('protein', 'ingredient_protein'), ('fat', 'ingredient_fat'), ('carbs', 'ingredient_carbohydrates'))}
+    return {'src': src, 'id': p.get('ean', ''), 'name': p['title'], 'brand': (p.get('producer') or {}).get('trademark') or '', 'quantity': shop_qty(p),
+            'ingredients': shop_txt(' '.join(p.get('ingredients') or [])), 'nutr': {k: v for k, v in nutr.items() if v is not None},
+            'image': (p.get('img') or {}).get('s350x350') or ''}
+
+
+def zakaz_code(ean):
+    """Товар по штрихкоду. У zakaz.ua общая карточка, но состав и КБЖУ заполнены не во всех сетях, берём самую полную.
+    Некоторые сети склеивают несколько кодов в один товар (иногда другой марки), поэтому сначала берём сети,
+    где наш код главный, и только если таких нет, ту, где он среди дополнительных."""
+    code = re.sub(r'\D', '', ean or '')
+    if not 8 <= len(code) <= 14:
+        return None
+    code = code.lstrip('0').zfill(14)
+    raw = list(SHOP_POOL.map(lambda s: (shop_get(ZAKAZ + s[1] + '/products/' + code + '/', ttl=7 * 86400) or {}).get('product'), ZAKAZ_CODE))
+    raw = [r for r in raw if r and code in (r.get('eans') or [])]
+    main = [r for r in raw if r.get('ean') == code] or raw
+    got = [g for g in map(zakaz_item, main) if g]
+    if not got:
+        return None
+    best = max(got, key=lambda g: (len(g['nutr']), bool(g['ingredients']), bool(g['brand'])))
+    for g in got:   # пустые поля добираем из других сетей
+        for k in ('brand', 'quantity', 'ingredients', 'image'):
+            best[k] = best[k] or g[k]
+    best['id'] = code[1:]
+    return best
+
+
+def silpo_find(q):
+    d = shop_get(SILPO + '?limit=8&search=' + quote(q)) or {}
+    return [{'src': 'silpo', 'id': i.get('slug', ''), 'name': i.get('title', ''), 'brand': i.get('brandTitle') or '', 'quantity': i.get('displayRatio') or '',
+             'image': ('https://images.silpo.ua/products/300x300/webp/' + i['icon']) if i.get('icon') else ''} for i in d.get('items', []) if i.get('slug')]
+
+
+def silpo_item(slug):
+    d = shop_get(SILPO + '/' + quote(slug), ttl=7 * 86400)
+    if not d:
+        return None
+    attrs = {}
+    for g in d.get('attributeGroups') or []:
+        for a in g.get('attributes') or []:
+            attrs[a['attribute']['key']] = (a.get('value') or {}).get('title')
+    nutr = {k: shop_num(attrs.get(f)) for k, f in (('kcal', 'calorie'), ('protein', 'proteins'), ('fat', 'fats'), ('carbs', 'carbohydrates'))}
+    ingr = next((str(attrs[k]) for k in ('ingredients', 'composition') if attrs.get(k)), '')
+    return {'src': 'silpo', 'id': slug, 'name': d.get('title', ''), 'brand': d.get('brandTitle') or attrs.get('brand') or '', 'quantity': d.get('displayRatio') or '',
+            'ingredients': shop_txt(ingr), 'nutr': {k: v for k, v in nutr.items() if v is not None},
+            'image': ('https://images.silpo.ua/products/300x300/webp/' + d['icon']) if d.get('icon') else ''}
+
+
+def atb_find(q):
+    h = shop_get(ATB + '/sch?query=' + quote(q), js=False) or ''
+    res = []
+    for m in re.finditer(r'href="(/product/[^"]+)" class="catalog-item__photo-link".*?<img src="([^"]*)"[^>]*alt="Купити (.*?) у АТБ Market"', h, re.S):
+        if not any(r['id'] == m.group(1) for r in res):
+            res.append({'src': 'atb', 'id': m.group(1), 'name': html.unescape(m.group(3)), 'brand': '', 'quantity': '', 'image': m.group(2)})
+    return res[:8]
+
+
+def atb_item(path):
+    if not re.fullmatch(r'/product/[\w-]+', path or ''):
+        return None
+    h = shop_get(ATB + path, js=False, ttl=7 * 86400)
+    if not h:
+        return None
+    h = re.sub(r'<!--.*?-->', '', h, flags=re.S)   # КБЖУ АТБ прячет в комментарий: там часто ошибки, не берём
+    name = shop_txt((re.search(r'<h1[^>]*>(.*?)</h1>', h, re.S) or [None, ''])[1])
+    ingr = shop_txt((re.search(r'product-characteristics__composition">(.*?)</div>', h, re.S) or [None, ''])[1])
+    feats = {shop_txt(a): shop_txt(b) for a, b in re.findall(r'product-characteristics__name">(.*?)</div>\s*<div class="product-characteristics__value">(.*?)</div>', h, re.S)}
+    img = (re.search(r'<meta property="og:image" content="([^"]+)"', h) or [None, ''])[1]
+    qty = next((feats[k] for k in feats if k.startswith(('Вага', 'Об', 'Кількість'))), '')
+    return {'src': 'atb', 'id': path, 'name': name, 'brand': feats.get('Торгова марка', ''), 'quantity': qty, 'ingredients': ingr, 'nutr': {}, 'image': img} if name else None
+
+
+def avrora_find(q):
+    h = shop_get(AVRORA + '/index.php?dispatch=products.search&subcats=Y&pname=Y&search_performed=Y&q=' + quote(q), js=False) or ''
+    res = []
+    for m in re.finditer(r'<a href="https://avrora\.ua(/[^"]+)">\s*<img[^>]*data-src="([^"]*)"[^>]*alt="([^"]*)"', h):
+        if not any(r['id'] == m.group(1) for r in res):
+            res.append({'src': 'avrora', 'id': m.group(1), 'name': html.unescape(m.group(3)), 'brand': '', 'quantity': '', 'image': m.group(2)})
+    return res[:8]
+
+
+def avrora_item(path):
+    if not re.fullmatch(r'/[\w-]+/', path or ''):
+        return None
+    h = shop_get(AVRORA + path, js=False, ttl=7 * 86400)
+    if not h:
+        return None
+    name = shop_txt((re.search(r'<h1[^>]*>(.*?)</h1>', h, re.S) or [None, ''])[1])
+    feats = {}
+    for a, b in re.findall(r'ty-product-feature__label"><span>(.*?):?</span></div>\s*<div class="ty-product-feature__value">(.*?)</div>', h, re.S):
+        feats.setdefault(shop_txt(a).rstrip(':'), shop_txt(b))
+    img = (re.search(r'<meta property="og:image" content="([^"]+)"', h) or [None, ''])[1]
+    qty = next((feats[k] for k in feats if k.startswith(('Вага', 'Об', 'Кількість'))), '')
+    ingr = next((feats[k] for k in feats if k.startswith('Склад')), '')
+    return {'src': 'avrora', 'id': path, 'name': name, 'brand': feats.get('Бренд', ''), 'quantity': qty, 'ingredients': ingr, 'nutr': {}, 'image': img} if name else None
+
+
+def zakaz_find(q):
+    res, seen = [], set()
+    for lst in SHOP_POOL.map(lambda s: (shop_get(ZAKAZ + s[1] + '/products/search/?per_page=6&q=' + quote(q)) or {}).get('results') or [], ZAKAZ_FIND):
+        for p in lst:
+            it = zakaz_item(p)
+            if it and it['id'] not in seen:
+                seen.add(it['id'])
+                res.append(it)
+    return res[:8]
+
+
+SHOP_FIND = {'silpo': silpo_find, 'atb': atb_find, 'avrora': avrora_find, 'zakaz': zakaz_find}
+
+
+def shop_find(q):
+    """Поиск по названию во всех каталогах сразу. Каталог, который не ответил, попадает в failed, остальные работают."""
+    q = (q or '').strip()[:80]
+    if len(q) < 2:
+        return {'items': [], 'failed': []}
+    names = list(SHOP_FIND)
+    futs = [SHOP_POOL.submit(SHOP_FIND[n], q) for n in names]
+    items, failed = [], []
+    for n, f in zip(names, futs):
+        try:
+            items += f.result(timeout=12)
+        except Exception:
+            failed.append(n)
+    return {'items': items, 'failed': failed}
+
+
+def shop_item(src, iid):
+    if src == 'zakaz':
+        return zakaz_code(iid)
+    return {'silpo': silpo_item, 'atb': atb_item, 'avrora': avrora_item}.get(src, lambda x: None)(iid)
+
+
 class H(BaseHTTPRequestHandler):
     timeout = 15   # зависшее соединение не держит поток
 
@@ -277,6 +477,16 @@ class H(BaseHTTPRequestHandler):
             # рецепт для часов на iPad (кухонный режим)
             k = kitchen_get()
             return self.reply(200, data_png(json.dumps(k, ensure_ascii=False).encode('utf-8') if k else b''), 'image/png')
+        if u.path in ('/api/shop/code', '/api/shop/find', '/api/shop/item'):
+            arg = lambda k: (q.get(k) or [''])[0]
+            try:
+                if u.path == '/api/shop/code':
+                    return self.reply(200, {'item': zakaz_code(arg('ean'))})
+                if u.path == '/api/shop/find':
+                    return self.reply(200, shop_find(arg('q')))
+                return self.reply(200, {'item': shop_item(arg('src'), arg('id'))})
+            except Exception as e:
+                return self.reply(502, {'error': str(e)[:200]})
         if u.path == '/api/list':
             with LOCK:
                 return self.reply(200, load())
