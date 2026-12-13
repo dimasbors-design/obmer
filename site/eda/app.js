@@ -132,6 +132,18 @@
     srvBk: 'Копія даних на домашній сервер раз на день', srvBkNow: 'Зберегти зараз', srvBkGet: 'Відновити з сервера', srvBkOk: 'Копія на сервері: ', srvBkNever: 'Копії на сервері ще немає', srvBkErr: 'Копія не збереглася: немає зв’язку з сервером', srvBkList: 'Копії на сервері', srvBkEmpty: 'На сервері копій немає', srvBkThis: 'цей пристрій', srvBkOther: 'інший пристрій', srvBkAsk: 'Завантажити цю копію? Дані додадуться до тих, що вже є на телефоні.', devName: 'Телефон'});
   Object.assign(TX.ru, {toIpad: '📺 На iPad', ipadSent: 'Рецепт на iPad: нажмите на часах «📖»', ipadErr: 'Не отправилось на iPad: нет связи с сервером', ingrHead: 'Продукты'});
   Object.assign(TX.uk, {toIpad: '📺 На iPad', ipadSent: 'Рецепт на iPad: натисніть на годиннику «📖»', ipadErr: 'Не надіслалося на iPad: немає зв’язку з сервером', ingrHead: 'Продукти'});
+  Object.assign(TX.ru, {baseRetry: 'База не отвечает, пробую ещё раз…', baseFail: 'Одна из баз товаров не ответила, поэтому товар мог не найтись. Попробуйте ещё раз.', retry: '🔄 Повторить поиск',
+    storeMiss: 'Это внутренний код магазина (начинается на 2 или 04). В общих базах таких товаров обычно нет. Назовите товар сами.',
+    storeWarn: '⚠ Это внутренний код магазина. У разных магазинов такие коды совпадают, поэтому в базе под ним может быть чужой товар.', notMine: 'Это не мой товар',
+    mNameL: 'Название товара (можно надиктовать: микрофон на клавиатуре)', mNamePh: 'Например: горчица', mSave: '💾 Сохранить в свою базу', mPhotoHint: 'Состав и таблицу можно добавить по фото:',
+    mFront: '📸 Фото упаковки', mIngr: '🔎 Состав с фото', mNutr: '🔎 Таблица с фото', mAi: '🤖 Фото для ИИ', mFull: '✏️ Заполнить подробно',
+    nutrBad: 'Проверьте выделенные числа: на 100 г так быть не может.', nutrChk: 'Часть чисел прочиталась неуверенно: жёлтые сверьте с этикеткой, пустые впишите сами.', nutrTip: 'Снимайте только таблицу: крупно, ровно, без бликов.'});
+  Object.assign(TX.uk, {baseRetry: 'База не відповідає, пробую ще раз…', baseFail: 'Одна з баз товарів не відповіла, тому товар міг не знайтися. Спробуйте ще раз.', retry: '🔄 Повторити пошук',
+    storeMiss: 'Це внутрішній код магазину (починається на 2 або 04). У загальних базах таких товарів зазвичай немає. Назвіть товар самі.',
+    storeWarn: '⚠ Це внутрішній код магазину. У різних магазинів такі коди збігаються, тому в базі під ним може бути чужий товар.', notMine: 'Це не мій товар',
+    mNameL: 'Назва товару (можна надиктувати: мікрофон на клавіатурі)', mNamePh: 'Наприклад: гірчиця', mSave: '💾 Зберегти у свою базу', mPhotoHint: 'Склад і таблицю можна додати з фото:',
+    mFront: '📸 Фото упаковки', mIngr: '🔎 Склад з фото', mNutr: '🔎 Таблиця з фото', mAi: '🤖 Фото для ШІ', mFull: '✏️ Заповнити докладно',
+    nutrBad: 'Перевірте виділені числа: на 100 г так бути не може.', nutrChk: 'Частина чисел прочиталася невпевнено: жовті звірте з етикеткою, порожні впишіть самі.', nutrTip: 'Знімайте тільки таблицю: крупно, рівно, без відблисків.'});
   function T(k) { return (TX[S.lang] || TX.ru)[k] || TX.ru[k] || k; }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;'}[c]; }); }
   function fmt(v) { return v == null || isNaN(v) ? '—' : E.fmt(v); }
@@ -268,15 +280,25 @@
     var c = new AbortController(), tm = setTimeout(function () { c.abort(); }, ms || 8000);
     return fetch(url, Object.assign({}, opt || {}, {signal: c.signal})).then(function (r) { clearTimeout(tm); return r; }, function (e) { clearTimeout(tm); throw (e && e.name === 'AbortError') ? new Error(T('netSlow')) : e; });
   }
-  function fetchJSON(url) { return fetchT(url, {headers: {'Accept': 'application/json'}}).then(function (r) { if (!r.ok && r.status !== 404) throw new Error('HTTP ' + r.status); return r.json(); }); }
+  function fetchJSON(url, ms) { return fetchT(url, {headers: {'Accept': 'application/json'}}, ms).then(function (r) { if (!r.ok && r.status !== 404) throw new Error('HTTP ' + r.status); return r.json(); }); }
+  // Возвращает {p: товар или null, failed: база не ответила}. На весь поиск одна повторная попытка с запасом времени:
+  // база могла не ответить случайно, а без повтора товар выглядел бы как «не найден».
   function lookupOnline(code) {
-    var i = 0;
+    var i = 0, retry = 1, failed = false;
+    function ask(b, ms) { return fetchJSON(b[1] + '/api/v2/product/' + code + '.json?fields=' + FIELDS, ms); }
     function next() {
-      if (i >= BASES.length) return null;
+      if (i >= BASES.length) return {p: null, failed: failed};
       var b = BASES[i++];
-      return fetchJSON(b[1] + '/api/v2/product/' + code + '.json?fields=' + FIELDS).then(function (j) {
-        if (j && j.status === 1 && j.product) { var p = E.fromOFF(j.product, b[0], S.lang); p.code = code; return p; }
+      return ask(b).catch(function (e) {
+        if (!navigator.onLine || retry-- <= 0) throw e;
+        $('scanStatus').textContent = T('baseRetry');
+        return ask(b, 15000);
+      }).then(function (j) {
+        if (j && j.status === 1 && j.product) { var p = E.fromOFF(j.product, b[0], S.lang); p.code = code; return {p: p}; }
         return next();
+      }, function (e) {
+        if (!navigator.onLine) throw e;
+        failed = true; return next();
       });
     }
     return next();
@@ -287,9 +309,9 @@
     pGet(code).then(function (local) {
       if (local && (local.own || local.edited)) return local;
       if (!navigator.onLine && local) return local;
-      return lookupOnline(code).then(function (p) {
-        if (p) { p.cached = true; return pPut(p).then(function () { return p; }); }
-        return local || null;
+      return lookupOnline(code).then(function (r) {
+        if (r.p) { r.p.cached = true; return pPut(r.p).then(function () { return r.p; }); }
+        return local || (r.failed ? {code: code, missing: true, failed: true} : null);
       }).catch(function () {
         if (local) return local;
         $('scanStatus').textContent = T('offline');
@@ -324,13 +346,38 @@
     curP = p;
     var own = /^own-/.test(p.code), h = '', c = own ? null : E.gs1Country(p.code, S.lang);
     if (p.missing) {
+      var store = E.storeCode(p.code), mKind = '';
       h += '<h1>' + esc(p.code) + '</h1>';
       if (c) h += '<div class="muted">' + esc(T('codeReg') + c.name) + ' ' + esc(T('codeRegNote')) + '</div>';
-      h += '<div class="card">' + esc(p.offline ? T('offline') : T('notFound')) + '</div>';
-      h += '<button class="main wide" id="pAdd">' + esc(T('addIt')) + '</button>';
+      h += '<div class="card">' + esc(p.offline ? T('offline') : p.failed ? T('baseFail') : store ? T('storeMiss') : T('notFound')) + '</div>';
+      if (p.offline || p.failed) h += '<button class="wide" id="pRetry">' + esc(T('retry')) + '</button>';
+      // сразу можно назвать товар и сохранить: для бумаги, корма и подобного больше ничего и не нужно
+      h += '<label>' + esc(T('mNameL')) + '</label><input id="mName" autocomplete="off" placeholder="' + esc(T('mNamePh')) + '">';
+      h += '<div class="chips" id="mKind">' + [['food', 'kFood'], ['beauty', 'kBeauty'], ['home', 'kHome']].map(function (k) { return '<button class="chip" data-k="' + k[0] + '">' + esc(T(k[1])) + '</button>'; }).join('') + '</div>';
+      h += '<button class="main wide" id="mSave">' + esc(T('mSave')) + '</button>';
+      h += '<div class="hint" style="margin-top:14px">' + esc(T('mPhotoHint')) + '</div><div class="row wrap">';
+      h += '<button class="sm" id="mFront">' + esc(T('mFront')) + '</button><button class="sm" id="mIngr">' + esc(T('mIngr')) + '</button><button class="sm" id="mNutr">' + esc(T('mNutr')) + '</button>';
+      if (S.apiKey) h += '<button class="sm" id="mAi">' + esc(T('mAi')) + '</button>';
+      h += '</div>';
+      h += '<button class="wide" style="margin-top:14px" id="pAdd">' + esc(T('mFull')) + '</button>';
       h += '<button class="wide" style="margin-top:10px" id="pUnHist">' + esc(T('unHist')) + '</button>';
       $('product').innerHTML = h;
-      $('pAdd').onclick = function () { openEdit({code: p.code, kind: 'food', own: true}); };
+      var kindNow = function () { return mKind || E.CATMAP[E.categoryOf({name: $('mName').value})].kind; };   // если раздел не выбран, он определяется по названию
+      var form = function (file) { var nm = $('mName').value.trim(); openEdit({code: p.code, kind: mKind || 'food', own: true}); $('eName').value = nm; if (file) $(file).click(); };
+      document.querySelectorAll('#mKind .chip').forEach(function (b) { b.onclick = function () { mKind = mKind === b.dataset.k ? '' : b.dataset.k; document.querySelectorAll('#mKind .chip').forEach(function (x) { x.classList.toggle('sel', x.dataset.k === mKind); }); }; });
+      $('mSave').onclick = function () {
+        var nm = $('mName').value.trim();
+        if (!nm) { toast(T('needName')); return; }
+        var q = {code: p.code, name: nm, brand: '', quantity: '', ingredients: '', kind: kindNow(), nutr: {}, own: true, src: 'own', nutriscore: null, nova: null, updated: Date.now()};
+        pPut(q).then(function () { toast(T('saved')); renderProduct(q); window.scrollTo(0, 0); });
+      };
+      $('mName').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('mSave').click(); });
+      $('mFront').onclick = function () { form('fFront'); };
+      $('mIngr').onclick = function () { form('fIngr'); };
+      $('mNutr').onclick = function () { form('fNutr'); };
+      if ($('mAi')) $('mAi').onclick = function () { form('fAi'); };
+      $('pAdd').onclick = function () { form(); };
+      if ($('pRetry')) $('pRetry').onclick = function () { openCode(p.code); };
       $('pUnHist').onclick = function () { history = history.filter(function (x) { return x.code !== p.code; }); saveHistory().then(function () { toast(T('unHistOk')); back(); }); };
       return;
     }
@@ -343,6 +390,9 @@
     h += '<div class="muted small">' + esc(own ? T('noCode') : p.code) + ' · ' + esc(srcName(p)) + '</div></div></div>';
     if (c) h += '<div class="muted small" style="margin-top:6px">' + esc(T('codeReg') + c.name) + ' ' + esc(T('codeRegNote')) + '</div>';
     h += '<div class="small" style="margin-top:6px">' + esc(T('catL')) + ': <b>' + esc(catName(E.categoryOf(p))) + '</b> <a href="#" id="pCat">' + esc(T('catChange')) + '</a></div>';
+    // внутренний код магазина: в открытой базе под ним мог оказаться товар другого магазина
+    var alien = !p.own && !p.edited && E.storeCode(p.code);
+    if (alien) h += '<div class="warn n">' + esc(T('storeWarn')) + '<div style="margin-top:8px"><button class="sm" id="pNotMine">' + esc(T('notMine')) + '</button></div></div>';
 
     if (food) {
       var vk = an.verdict || 'none';
@@ -435,6 +485,7 @@
     $('pMore').onclick = function () { moreSheet(p); };
     $('pList').onclick = function () { var t = shortName(p) || p.name; addToList([t], null, CAT2DEP[E.categoryOf(p)]).then(function () { toast(T('addedToList') + t); }); };
     $('pCat').onclick = function (e) { e.preventDefault(); catSheet(p); };
+    if ($('pNotMine')) $('pNotMine').onclick = function () { delete marks[p.code]; Promise.all([saveMarks(), pDel(p.code)]).then(function () { renderProduct({code: p.code, missing: true}); window.scrollTo(0, 0); }); };
     if ($('pAiDel')) $('pAiDel').onclick = function (e) { e.preventDefault(); delete p.aiNote; pPut(p).then(function () { renderProduct(p); }); };
     $('pUnHist').onclick = function () {
       history = history.filter(function (x) { return x.code !== p.code; }); delete marks[p.code];
@@ -567,12 +618,17 @@
   $('btnSave').onclick = function () {
     var code = $('eCode').value.replace(/\D/g, ''), name = $('eName').value.trim();
     if (!name) { toast(T('needName')); return; }
+    // невозможные числа (например 612917 г жира на 100 г) не сохраняем, а подсвечиваем
+    var nutr = {}; NF.forEach(function (k) { nutr[k] = num($('n_' + k).value); });
+    var bad = $('nutrBlock').hidden ? [] : E.nutrBad(nutr);
+    NF.forEach(function (k) { $('n_' + k).classList.remove('chk'); $('n_' + k).classList.toggle('bad', bad.indexOf(k) >= 0); });
+    if (bad.length) { toast(T('nutrBad')); $('n_' + bad[0]).scrollIntoView({block: 'center'}); return; }
     if (!code) code = 'own-' + Date.now();
     var p = editP;
     p.code = code; p.name = name; p.brand = $('eBrand').value.trim(); p.quantity = $('eQty').value.trim(); p.ingredients = $('eIngr').value.trim();
     p.kind = p.kind || 'food';
     if ($('eCat').value) { p.cat = $('eCat').value; p.kind = E.CATMAP[p.cat].kind; } else delete p.cat;
-    p.nutr = {}; NF.forEach(function (k) { p.nutr[k] = num($('n_' + k).value); });
+    p.nutr = nutr;
     if (p.own !== true) p.edited = true;
     if (p.own) { p.src = 'own'; p.nutriscore = null; p.nova = null; }
     p.updated = Date.now();
@@ -596,8 +652,71 @@
     ocrWorker.catch(function () { ocrWorker = null; });
     return ocrWorker;
   }
-  function ocr(file, st) {
-    return shrink(file, 2000).then(function (d) { return getOcr(st).then(function (w) { st.textContent = T('ocrRun'); return w.recognize(d); }); }).then(function (r) { return r.data.text || ''; });
+  // Подготовка фото таблицы: серая картинка, а с bin чёрно-белая с порогом по соседним точкам (для цветной упаковки с бликами).
+  // box (необязательно): вырезать эту часть и увеличить.
+  function prep(dataUrl, bin, box) {
+    return new Promise(function (ok, no) {
+      var img = new Image();
+      img.onload = function () {
+        var b = box || {x: 0, y: 0, w: img.width, h: img.height}, k = box ? Math.min(2.5, 1600 / Math.max(b.w, b.h)) : 1;
+        var W = Math.round(b.w * k), H = Math.round(b.h * k), c = document.createElement('canvas'); c.width = W; c.height = H;
+        var g = c.getContext('2d'); g.drawImage(img, b.x, b.y, b.w, b.h, 0, 0, W, H);
+        var d = g.getImageData(0, 0, W, H), a = d.data, n = W * H, gr = new Uint8Array(n), x, y, i, j;
+        for (i = 0; i < n; i++) gr[i] = Math.min(a[i * 4], a[i * 4 + 1], a[i * 4 + 2]);   // минимум по цветам: и чёрный, и синий текст выходят тёмными
+        if (bin) {
+          var I = new Float64Array((W + 1) * (H + 1)), r = Math.round(Math.max(W, H) / 40);
+          for (y = 0; y < H; y++) { var row = 0; for (x = 0; x < W; x++) { row += gr[y * W + x]; I[(y + 1) * (W + 1) + x + 1] = I[y * (W + 1) + x + 1] + row; } }
+          var bw = new Uint8Array(n);
+          for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
+            var x0 = Math.max(0, x - r), y0 = Math.max(0, y - r), x1 = Math.min(W, x + r + 1), y1 = Math.min(H, y + r + 1);
+            var mean = (I[y1 * (W + 1) + x1] - I[y0 * (W + 1) + x1] - I[y1 * (W + 1) + x0] + I[y0 * (W + 1) + x0]) / ((x1 - x0) * (y1 - y0));
+            bw[y * W + x] = gr[y * W + x] < mean * 0.82 ? 0 : 255;
+          }
+          gr = bw;
+        }
+        for (i = 0; i < n; i++) { j = i * 4; a[j] = a[j + 1] = a[j + 2] = gr[i]; }
+        g.putImageData(d, 0, 0); ok({url: c.toDataURL('image/png'), W: W, H: H});
+      };
+      img.onerror = no; img.src = dataUrl;
+    });
+  }
+  // psm: режим чтения распознавателя (3 обычный текст, 4 столбец строк, 6 один блок строк). boxes: вернуть ещё и места слов на картинке.
+  function ocrImg(dataUrl, st, psm, boxes) {
+    return getOcr(st).then(function (w) {
+      st.textContent = T('ocrRun');
+      return w.setParameters({tessedit_pageseg_mode: psm || '3'}).then(function () { return w.recognize(dataUrl, {}, boxes ? {text: true, blocks: true} : {text: true}); });
+    }).then(function (r) { return boxes ? r.data : (r.data.text || ''); });
+  }
+  function ocr(file, st) { return shrink(file, 2000).then(function (d) { return ocrImg(d, st); }); }
+  // Где на фото таблица: ищем строку заголовка («Поживна цінність…») в первом чтении. Таблица лежит под ней.
+  function tableBox(data, W, H) {
+    var box = null;
+    (data.blocks || []).forEach(function (bl) { (bl.paragraphs || []).forEach(function (pa) { (pa.lines || []).forEach(function (l) {
+      var ws = l.words || [], i = -1;
+      ws.forEach(function (w, j) { if (i < 0 && /поживн|харчов|пищев|nutrition/i.test(w.text)) i = j; });
+      if (box || i < 0) return;
+      var x0 = ws[i].bbox.x0, w = ws[ws.length - 1].bbox.x1 - x0;
+      if (w < W * 0.15) return;
+      var x = Math.max(0, x0 - w * 0.06), y = Math.max(0, ws[i].bbox.y0 - w * 0.05);
+      box = {x: x, y: y, w: Math.min(w * 1.16, W - x), h: Math.min(w * 1.5, H - y)};
+    }); }); });
+    return box;
+  }
+  // Таблицу БЖУ читаем двумя способами: ровную таблицу берёт первый; для фото банки с бликами второй вырезает таблицу и делает её чёрно-белой.
+  function ocrTable(file, st) {
+    var none = {check: [], dropped: []};
+    return shrink(file, 2000).then(function (d) {
+      return prep(d, false).then(function (g) {
+        return ocrImg(g.url, st, '4', true).then(function (data) {
+          var i1 = {}, n1 = E.parseNutritionText(data.text || '', i1), r1 = E.mergeNutr(n1, i1, {}, none);
+          if (NF.filter(function (k) { return n1[k] != null; }).length >= 6 && !r1.check.length && !r1.dropped.length) return r1;
+          return prep(d, true, tableBox(data, g.W, g.H)).then(function (b) { return ocrImg(b.url, st, '6'); }).then(function (t2) {
+            var i2 = {}, n2 = E.parseNutritionText(t2, i2);
+            return E.mergeNutr(n1, i1, n2, i2);
+          });
+        });
+      });
+    });
   }
   $('btnOcrIngr').onclick = function () { $('fIngr').click(); };
   $('fIngr').onchange = function () {
@@ -610,10 +729,13 @@
   $('btnOcrNutr').onclick = function () { $('fNutr').click(); };
   $('fNutr').onchange = function () {
     var f = this.files[0], st = $('ocrNutrSt'); this.value = ''; if (!f) return;
-    ocr(f, st).then(function (t) {
-      var n = E.parseNutritionText(t), cnt = 0;
-      NF.forEach(function (k) { if (n[k] != null) { $('n_' + k).value = String(n[k]).replace('.', ','); cnt++; } });
-      st.textContent = T('nutrFound') + cnt + '. ' + T('ocrDone');
+    ocrTable(f, st).then(function (r) {
+      var cnt = 0;
+      NF.forEach(function (k) {
+        var el = $('n_' + k); el.classList.remove('bad'); el.classList.toggle('chk', r.check.indexOf(k) >= 0);   // жёлтые числа надо сверить с этикеткой
+        if (r.n[k] != null) { el.value = String(r.n[k]).replace('.', ','); cnt++; }
+      });
+      st.textContent = T('nutrFound') + cnt + '. ' + (r.check.length || r.dropped.length ? T('nutrChk') : T('ocrDone'));
     }).catch(function (e) { st.textContent = T('ocrFail') + (e.message || e); });
   };
 
@@ -1537,7 +1659,7 @@
   function applyTexts() {
     document.documentElement.lang = S.lang === 'uk' ? 'uk' : 'ru';
     var map = {'t-title': 'title', 't-recent': 'recent', 'btnPhotoCode': 'photoCode', 'l-code': 'codeOpt', 'btnNoCode': 'noBarcode', 'l-kind': 'kind', 'l-ecat': 'catL', 'l-name': 'name', 'l-brand': 'brand', 'l-qty': 'qty', 'l-front': 'front', 'btnFront': 'takePhoto',
-      'l-ingr': 'ingr', 'btnOcrIngr': 'ocrIngr', 'ocrHint': 'ocrHint', 'l-nutr': 'nutrL', 'btnOcrNutr': 'ocrNutr', 't-ai': 'ai', 't-aihint': 'aiHint', 'btnAi': 'aiBtn', 'btnSave': 'save', 'editHint': 'addHint',
+      'l-ingr': 'ingr', 'btnOcrIngr': 'ocrIngr', 'ocrHint': 'ocrHint', 'l-nutr': 'nutrL', 'btnOcrNutr': 'ocrNutr', 'nutrTip': 'nutrTip', 't-ai': 'ai', 't-aihint': 'aiHint', 'btnAi': 'aiBtn', 'btnSave': 'save', 'editHint': 'addHint',
       't-hist': 'hist', 't-cmp': 'cmpT', 't-cal': 'cal', 't-addmanual': 'addManual', 'l-mname': 'mName', 'l-mgr': 'mGr', 'l-mkcal': 'mKcal', 'btnManual': 'add', 'calHint': 'calHint',
       't-fam': 'fam', 'famHint': 'famHint', 'btnAddPerson': 'addPerson', 'l-pname': 'pName', 'l-pbirth': 'pBirth', 'l-psex': 'pSex', 'l-pw': 'pW', 'l-ph': 'pH', 'l-pact': 'pAct', 'l-pkcal': 'pKcal',
       'l-pcond': 'pCond', 'l-pall': 'pAll', 'pHint': 'pHint', 'btnPSave': 'save', 'btnPDel': 'del', 't-set': 'set', 'l-lang': 'lang', 't-aiset': 'aiSet', 't-aisethint': 'aiSetHint', 'l-key': 'key', 'l-model': 'model',
