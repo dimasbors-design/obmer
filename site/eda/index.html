@@ -28,6 +28,7 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--acc);border-colo
 button{font:inherit;font-size:16px;border:0;border-radius:12px;padding:11px 15px;background:var(--acc2);color:var(--acc);font-weight:600;cursor:pointer}
 button.main{background:var(--acc);color:#fff}@media (prefers-color-scheme:dark){button.main{color:#10200c}}
 button.sm{padding:7px 11px;font-size:14px}button.bad{background:var(--rbg);color:var(--r)}button.wide{width:100%}
+input.bad{border-color:var(--r);background:var(--rbg)}input.chk{border-color:var(--y);background:var(--ybg)}
 button:disabled{opacity:.5}
 label{display:block;font-size:14px;color:var(--muted);margin:12px 0 4px}
 .chips{display:flex;flex-wrap:wrap;gap:7px;margin:8px 0}
@@ -151,6 +152,7 @@ a{color:var(--acc)}
   <div id="nutrBlock">
     <label id="l-nutr"></label>
     <div class="row wrap"><button class="sm" id="btnOcrNutr"></button><input type="file" id="fNutr" accept="image/*" hidden></div>
+    <div class="hint" id="nutrTip"></div>
     <div class="prog" id="ocrNutrSt"></div>
     <div class="grid2" id="eNutr"></div>
   </div>

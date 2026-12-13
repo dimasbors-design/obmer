@@ -342,22 +342,146 @@
   }
 
   // ---------- распознанный текст таблицы → БЖУ ----------
-  function parseNutritionText(t) {
-    t = norm(t).replace(/,/g, '.');
-    var out = {};
-    function grab(re, key) { var m = re.exec(t); if (m) out[key] = parseFloat(m[1]); }
-    grab(/(?:насыщенн|насичен|saturat)[^\d]{0,40}?(\d+(?:\.\d+)?)/, 'sat');
-    grab(/(?:белк|білк|белок|білок|protein)[^\d]{0,25}?(\d+(?:\.\d+)?)/, 'protein');
-    grab(/(?:в т\.?\s?ч\.?\s*)?(?:сахар|цукр|sugars)[^\d]{0,25}?(\d+(?:\.\d+)?)/, 'sugars');
-    grab(/(?:углевод|вуглевод|carbohydrate)[^\d]{0,25}?(\d+(?:\.\d+)?)/, 'carbs');
-    grab(/(?:клетчат|клітковин|волокн|fibre|fiber)[^\d]{0,25}?(\d+(?:\.\d+)?)/, 'fiber');
-    grab(/(?:соль|сіль|salt)[^\d]{0,25}?(\d+(?:\.\d+)?)/, 'salt');
-    var mf = /(?:^|[^а-яіїєa-z])(?:жиры|жир|жири|fat)(?![а-я]*\s*насыщ)[^\d]{0,20}?(\d+(?:\.\d+)?)/.exec(t); if (mf) out.fat = parseFloat(mf[1]);
-    var mk = /(\d+(?:\.\d+)?)\s*(?:ккал|kcal)/.exec(t) || /(?:ккал|kcal)[^\d]{0,10}(\d+(?:\.\d+)?)/.exec(t);
-    if (mk) out.kcal = parseFloat(mk[1]);
-    else { var mj = /(\d+(?:\.\d+)?)\s*(?:кдж|kj)/.exec(t); if (mj) out.kcal = Math.round(parseFloat(mj[1]) / 4.184); }
+  var GRAMS = ['protein', 'fat', 'sat', 'carbs', 'sugars', 'fiber', 'salt'];
+  // какие числа невозможны для 100 г продукта: больше 100 г, насыщенных больше, чем жиров, и так далее
+  function nutrBad(n) {
+    var bad = {};
+    function v(k) { return n && n[k] != null && n[k] !== '' && !isNaN(n[k]) ? +n[k] : null; }
+    GRAMS.forEach(function (k) { var x = v(k); if (x != null && (x < 0 || x > 100)) bad[k] = 1; });
+    var kc = v('kcal'); if (kc != null && (kc < 0 || kc > 905)) bad.kcal = 1;
+    if (v('sat') != null && v('fat') != null && v('sat') > v('fat') + 0.1) bad.sat = bad.fat = 1;
+    if (v('sugars') != null && v('carbs') != null && v('sugars') > v('carbs') + 0.1) bad.sugars = bad.carbs = 1;
+    if ((v('protein') || 0) + (v('fat') || 0) + (v('carbs') || 0) > 100.5) ['protein', 'fat', 'carbs'].forEach(function (k) { if (v(k)) bad[k] = 1; });
+    return Object.keys(bad);
+  }
+  // сходятся ли числа с калориями: жир даёт 9 ккал/г, белки и углеводы по 4; чего не знаем, то может занять остаток от 100 г
+  // (жиров не меньше, чем насыщенных, углеводов не меньше, чем сахаров)
+  function kcalFits(n) {
+    if (n.kcal == null) return true;
+    var f = n.fat, c = n.carbs, p = n.protein || 0;
+    var fmin = f != null ? f : (n.sat || 0), cmin = c != null ? c : (n.sugars || 0);
+    var known = 9 * fmin + 4 * cmin + 4 * p, rest = Math.max(0, 100 - fmin - cmin - p);
+    var add = f == null ? 9 * rest : (c == null || n.protein == null) ? 4 * rest : 0;
+    return known <= n.kcal * 1.08 + 4 && known + add >= n.kcal * 0.9 - 4;
+  }
+  // слова отличаются не больше чем одной буквой (неверной, лишней или пропущенной), первая буква та же
+  function near(w, s) {
+    if (w === s) return true;
+    if (w.length < 3 || w[0] !== s[0] || Math.abs(w.length - s.length) > 1) return false;
+    var i = 0, a = w.length, b = s.length;
+    while (i < a && i < b && w[i] === s[i]) i++;
+    while (a > i && b > i && w[a - 1] === s[b - 1]) { a--; b--; }
+    return a - i <= 1 && b - i <= 1;
+  }
+  var NEAR = {fat: ['жири', 'жиры'], protein: ['білки', 'белки'], carbs: ['вуглеводи', 'углеводы'], sugars: ['цукри', 'сахара'], salt: ['сіль', 'соль']};
+  // info (необязательно): в info.check попадут поля, которые стоит сверить с этикеткой (восстановленные или редкие),
+  // в info.dropped отброшенные как невозможные, info.sure = true, если калории подтверждены килоджоулями из той же таблицы
+  function parseNutritionText(t, info) {
+    var lines = String(t || '').split('\n').map(function (l) {
+      return norm(l).replace(/,/g, '.')
+        .replace(/(\d)\s?[9даg]\s*\(\s*г\s*\)/g, '$1 г')        // единицу «g (г)» распознаватель читает как «9 (г)» и приклеивает к числу
+        .replace(/(^|[^\d.])3\s?них/g, '$1з них');              // «з них» читается как «3них»
+    });
+    t = lines.join(' ').replace(/\s+/g, ' ').trim();
+    var out = {}, raw = {}, check = [], dropped = [];
+    var W = '[a-zа-яіїєґ]', WS = W + '*';
+    var GAP = '(?:(?!' + W + '{3})[^\\d]){0,25}?';         // между названием и числом не должно быть других слов
+    var NUM = '(\\d+(?:\\.\\d+)?)(?![\\d.]*\\s*%)';        // число, но не процент из состава
+    var LAB = [
+      ['sat', '(?:насыщенн|насичен|saturat)' + WS + '(?:\\s+жирн' + WS + ')?(?:\\s+кислот' + WS + ')?(?:\\s+fat' + WS + ')?'],
+      ['protein', '(?:белк|білк|белок|білок|protein)' + WS],
+      ['sugars', '(?:сахар|цукр|sugars?)' + WS],
+      ['carbs', '(?:углевод|в[уи]г?левод|carbohydrate)' + WS],
+      ['fiber', '(?:клетчат|клітковин|волокн|fibre|fiber)' + WS],
+      ['salt', '(?:соль|сіль|salt)(?!\\s*(?:кухон|харч|йод|морськ|морск|камен|кам.ян|повар|пищев|екстра|экстра))'],   // «сіль кухонна» это строка состава
+      ['fat', '(?:^|[^a-zа-яіїєґ])(?:жир(?!н)' + WS + '|fats?)(?!\\s*(?:насыщ|насич|saturat))']                         // «жирних кислот» тоже из состава
+    ];
+    LAB.forEach(function (l) { var m = new RegExp(l[1] + GAP + NUM).exec(t); if (m) { raw[l[0]] = m[1]; out[l[0]] = parseFloat(m[1]); } });
+    // Запасной путь по строкам таблицы, для названий, прочитанных с ошибкой: «Жии» вместо «Жири» (одна буква)
+    // и строка «з них …» без понятного названия: после жиров это насыщенные, после углеводов сахара.
+    var prev = null;
+    lines.forEach(function (ln) {
+      var own = null, key = null;
+      LAB.some(function (l) { if (new RegExp(l[1]).test(ln)) { own = l[0]; return true; } });
+      if (own) { prev = own === 'fat' || own === 'carbs' ? own : null; return; }
+      var m = /^([^\d]*?)(\d+(?:\.\d+)?)(?![\d.]*\s*%)/.exec(ln), lab = m ? m[1] : ln;
+      if (/(?:^|[^a-zа-яіїєґ])(?:з|из|із)\s?них/.test(lab)) { key = prev === 'fat' ? 'sat' : prev === 'carbs' ? 'sugars' : null; prev = null; }
+      else {
+        var words = lab.match(/[a-zа-яіїєґ]+/g) || [];
+        for (var k in NEAR) if (words.some(function (w) { return NEAR[k].some(function (s) { return near(w, s); }); })) { key = k; break; }
+        if (key) prev = key === 'fat' || key === 'carbs' ? key : null;
+      }
+      if (key && m && out[key] == null) { raw[key] = m[2]; out[key] = parseFloat(m[2]); check.push(key); }
+    });
+    // «kcal» распознаватель часто читает как «кса!»
+    var reK = /(\d+(?:\.\d+)?)\s*(?:ккал|kcal|кса[їіl!1|]?(?![а-яіїєґ]))/g, mk;
+    while ((mk = reK.exec(t)) && +mk[1] > 905) {}                       // больше 905 ккал на 100 г не бывает: это склеенное число, ищем дальше
+    if (!mk) { mk = new RegExp('(?:ккал|kcal)' + GAP + NUM).exec(t); if (mk && +mk[1] > 905) mk = null; }
+    var mj = /(\d+(?:\.\d+)?)\s*(?:[a-fh-zа-вд-яіїє!|)]{1,2}\s*)?\(?\s*(?:кдж|kj)/.exec(t), kj = mj ? Math.round(parseFloat(mj[1]) / 4.184) : null;
+    var sure = false;
+    if (mk) { out.kcal = parseFloat(mk[1]); sure = kj != null && Math.abs(kj - out.kcal) <= out.kcal * 0.05 + 2; }
+    else if (kj != null && kj <= 905) out.kcal = kj;
     if (out.salt == null) { var ms = /(?:натри|натрі|sodium)[^\d]{0,20}(\d+(?:\.\d+)?)/.exec(t); if (ms) out.salt = Math.round(parseFloat(ms[1]) * 2.5 * 100) / 100; }
+    // «2,9 g (г)» читается и как «2.990»: три знака после запятой на этикетках не пишут, оставляем один
+    GRAMS.forEach(function (k) { if (raw[k] && /\.\d{3,}$/.test(raw[k])) { out[k] = +raw[k].slice(0, raw[k].indexOf('.') + 2); check.push(k); } });
+    // «61,0 g» читается как «6109» или «61090»: запятая теряется, буква g становится девяткой.
+    // Если набор чисел невозможен, пробуем вернуть запятую: «Ц,Ц» или «ЦЦ,Ц». Сначала только в числах больше 100,
+    // потом, если известны калории для сверки, и в двузначных («70» вместо «7,0»). Берём, только если по остальным числам подходит один вариант.
+    function cands(k, wide) {
+      var s = raw[k] || '';
+      if (out[k] == null || !/^\d{2,}$/.test(s)) return null;
+      var c = +s <= 100 ? [+s] : [];
+      if (c.length && !wide) return null;
+      c.push(+(s[0] + '.' + s[1])); if (s.length > 2) c.push(+(s.slice(0, 2) + '.' + s[2]));
+      return c;
+    }
+    if (nutrBad(out).length) [false, true].some(function (wide) {
+      if (wide && out.kcal == null) return false;
+      var ks = GRAMS.filter(function (k) { return cands(k, wide); }), fits = [];
+      (function walk(i, c) {
+        if (i === ks.length) { if (!nutrBad(c).length && kcalFits(c)) fits.push(c); return; }
+        cands(ks[i], wide).forEach(function (v) { var d = {}; for (var x in c) d[x] = c[x]; d[ks[i]] = v; walk(i + 1, d); });
+      })(0, out);
+      if (!fits.length) return false;
+      ks.forEach(function (k) {
+        if (!fits.every(function (c) { return c[k] === fits[0][k]; })) { delete out[k]; dropped.push(k); }
+        else if (out[k] !== fits[0][k]) { out[k] = fits[0][k]; check.push(k); }
+      });
+      return true;
+    });
+    nutrBad(out).forEach(function (k) { delete out[k]; dropped.push(k); });
+    if (out.salt > 5) check.push('salt');   // столько соли бывает редко: чаще это потерянная запятая
+    if (info) { info.check = check.filter(function (k, i) { return out[k] != null && check.indexOf(k) === i; }); info.dropped = dropped; info.sure = sure && out.kcal != null; }
     return out;
+  }
+  // Два прочтения одной таблицы (разными способами) в одно. Основным считаем то, где нашлось больше чисел;
+  // второе только заполняет пропуски, если его число не спорит с остальными. Калории, подтверждённые килоджоулями, важнее неподтверждённых.
+  // В check попадает всё, что стоит сверить с этикеткой: восстановленные числа и всё прочее, пока калории не сошлись с БЖУ.
+  function mergeNutr(a, ia, b, ib) {
+    var keys = ['kcal'].concat(GRAMS), n = {}, both = {}, t;
+    function cnt(x) { return keys.filter(function (k) { return x[k] != null; }).length; }
+    if (cnt(b) > cnt(a) || (cnt(b) === cnt(a) && ib.sure && !ia.sure)) { t = a; a = b; b = t; t = ia; ia = ib; ib = t; }
+    keys.forEach(function (k) { if (a[k] != null) { n[k] = a[k]; if (b[k] === a[k]) both[k] = 1; } });
+    if (b.kcal != null && ib.sure && !ia.sure) n.kcal = b.kcal;
+    if (n.kcal != null && (n.kcal === a.kcal ? ia.sure : ib.sure)) both.kcal = 1;
+    keys.forEach(function (k) {
+      if (n[k] != null || b[k] == null) return;
+      var c = {}; for (var x in n) c[x] = n[x]; c[k] = b[k];
+      if (!nutrBad(c).length && (kcalFits(c) || !kcalFits(n))) n[k] = b[k];
+    });
+    var full = n.kcal != null && n.fat != null && n.carbs != null && n.protein != null && kcalFits(n);
+    var flagged = (ia.check || []).concat(ib.check || []);
+    return {n: n, check: keys.filter(function (k) { return n[k] != null && (k === 'salt' && n[k] > 5 || !both[k] && (!full || flagged.indexOf(k) >= 0)); }),
+      dropped: keys.filter(function (k) { return n[k] == null && ((ia.dropped || []).indexOf(k) >= 0 || (ib.dropped || []).indexOf(k) >= 0); })};
+  }
+
+  // внутренние коды магазинов (префиксы GS1 020–029, 040–049, 200–299): у разных магазинов они совпадают
+  function storeCode(code) {
+    code = String(code || '').replace(/\D/g, '');
+    if (code.length === 12) code = '0' + code;
+    if (code.length !== 13) return false;
+    var p = +code.slice(0, 3);
+    return (p >= 20 && p <= 29) || (p >= 40 && p <= 49) || (p >= 200 && p <= 299);
   }
 
 
@@ -450,6 +574,6 @@
 
   var api = {norm: norm, eanValid: eanValid, gs1Country: gs1Country, findE: findE, splitIngredients: splitIngredients, matchIngredient: matchIngredient,
     analyze: analyze, nutrLevels: nutrLevels, nutriScore: nutriScore, novaEstimate: novaEstimate, warningsFor: warningsFor, ageYears: ageYears,
-    ALLERGENS: ALLERGENS, kcalNorm: kcalNorm, portion: portion, parseNutritionText: parseNutritionText, fromOFF: fromOFF, decodeEnt: decodeEnt, CATS: CATS, CATMAP: CATMAP, guessCategory: guessCategory, categoryOf: categoryOf, stems: stems, matchRecipe: matchRecipe, isStaple: isStaple, ingrName: ingrName, fmt: fmt};
+    ALLERGENS: ALLERGENS, kcalNorm: kcalNorm, portion: portion, parseNutritionText: parseNutritionText, nutrBad: nutrBad, mergeNutr: mergeNutr, storeCode: storeCode, fromOFF: fromOFF, decodeEnt: decodeEnt, CATS: CATS, CATMAP: CATMAP, guessCategory: guessCategory, categoryOf: categoryOf, stems: stems, matchRecipe: matchRecipe, isStaple: isStaple, ingrName: ingrName, fmt: fmt};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.EDA = api;
 })(this);
