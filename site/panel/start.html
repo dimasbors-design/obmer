@@ -59,7 +59,7 @@ html,body{margin:0;padding:0;height:100%;background:#000;color:#f2f2f2;overflow:
       if(x.status===200){ going=true; $('srv').innerHTML='сервер есть, открываю панель…'; location.replace(PANEL); } };
     try{ x.send(); }catch(e){}
   }
-  probe(); setInterval(probe, 20*1000);
+  probe(); setInterval(probe, 5*60*1000);   // раз в 5 минут
 })();
 </script>
 </body>
