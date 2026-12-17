@@ -127,7 +127,7 @@ html,body{margin:0;padding:0;height:100%;background:#000;color:#f2f2f2;overflow:
     var night = NIGHT_FROM>NIGHT_TO ? (hr>=NIGHT_FROM||hr<NIGHT_TO) : (hr>=NIGHT_FROM&&hr<NIGHT_TO);
     document.body.className = night ? 'night' : '';
     // раз в 12 часов днём перезагрузка, чтобы старый браузер не копил память
-    if(now.getTime()-startedAt > 12*3600*1000 && now.getMinutes()===0 && !night && radioOn<0) location.reload();
+    if(now.getTime()-startedAt > 12*3600*1000 && now.getMinutes()===0 && !night && radioOn<0) safeReload();
     setTimeout(tick, 1000 - now.getMilliseconds() + 5);
   }
 
@@ -252,6 +252,15 @@ html,body{margin:0;padding:0;height:100%;background:#000;color:#f2f2f2;overflow:
   // она сама читает Home Assistant. Работает, когда панель открыта с домашнего сервера по http
   // (http://10.0.1.69:8123/local/panel/): со страницы github.io (https) браузер такие данные не пускает.
   var haHome = location.protocol==='http:';
+  // перезагружаем, только если сервер отвечает: иначе вместо часов будет страница ошибки
+  var reloading=false;
+  function safeReload(){
+    if(reloading) return; reloading=true;
+    var x=new XMLHttpRequest(); x.open('GET',location.pathname+'?t='+new Date().getTime(),true); x.timeout=8000;
+    x.onreadystatechange=function(){ if(x.readyState!==4) return;
+      if(x.status===200) location.reload(); else setTimeout(function(){reloading=false;},60000); };
+    x.send();
+  }
   var RELAY = 'http://'+location.hostname+':8088';
   var IV=null, ivAt=0;
   // сколько ещё продержится батарея: считает программа на ноутбуке (поле mins), как и для часов iPad
