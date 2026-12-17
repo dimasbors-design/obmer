@@ -126,7 +126,7 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
   .pb.go,.pb.no{width:42vw;}
 }
 /* ---- свет (график отключений) и второй экран ---- */
-#inv{font-size:3.2vw;margin-top:0.6vw;color:#9fd49f;font-weight:300;cursor:pointer;} #inv.mid{color:#f2c200;} #inv.low{color:#ff6a5a;} #inv .lf{white-space:nowrap;} #inv small{display:block;font-size:0.72em;color:#aaa;margin-top:0.2vw;}
+#inv.na{color:#888;} .night #inv.na{color:#4a5262;} #inv{font-size:3.2vw;margin-top:0.6vw;color:#9fd49f;font-weight:300;cursor:pointer;} #inv.mid{color:#f2c200;} #inv.low{color:#ff6a5a;} #inv .lf{white-space:nowrap;} #inv small{display:block;font-size:0.72em;color:#aaa;margin-top:0.2vw;}
 .night #inv{color:#4a6282;} .night #inv.low{color:#8a3a30;}
 #power{font-size:4.2vw;margin-top:1vw;color:#f0b060;font-weight:300;line-height:1.15;cursor:pointer;}
 #power.off{color:#ff6a5a;font-weight:400;}
@@ -1144,7 +1144,7 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
   if(!RELAY) RELAY=RDEF;
   if(RELAY==='off') RELAY=null;
   function noRelay(){ if(!RL){ RL={w:4,start:0,t:new Date().getTime()}; drawAlerts(); } }
-  function relayFail(){ if(RELAY===RDEF) rlAlt=!rlAlt; noRelay(); }   // по умолчанию пробуем по очереди имя и адрес
+  function relayFail(){ if(RELAY===RDEF) rlAlt=!rlAlt; noRelay(); rlTried=true; drawInv(); }   // по умолчанию пробуем по очереди имя и адрес
   function pollRelay(){
     var im=new Image(), done=false, base=(RELAY===RDEF && rlAlt) ? RALT : RELAY;
     var to=setTimeout(function(){ done=true; im.onload=im.onerror=null; relayFail(); }, 8000);
@@ -1152,16 +1152,22 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
       if(done) return; done=true; clearTimeout(to);
       var w=im.naturalWidth||im.width, h=im.naturalHeight||im.height, t=new Date().getTime();
       RL={w:w, start:t-(h-1)*60000, t:t}; drawAlerts();
-      pollInv(base);
+      rlTried=true; rlOkAt=t; pollInv(base);
     };
     im.onerror=function(){ if(done) return; done=true; clearTimeout(to); relayFail(); };
     im.src=base.replace(/\/+$/,'')+'/s.bmp?t='+new Date().getTime();
   }
   // инвертор: ноутбук читает Home Assistant и отдаёт /p.bmp (ширина 10+заряд%, +200 если есть сеть; высота 1+расход/10 Вт)
-  var INV=null;
+  var INV=null, rlOkAt=0, rlTried=false;
   function drawInv(){
-    var el=$('inv'), ok=INV && new Date().getTime()-INV.t<90*1000;
-    if(!ok){ el.innerHTML=''; el.className=''; return; }
+    var el=$('inv'), now=new Date().getTime(), ok=INV && now-INV.t<90*1000;
+    if(!ok){
+      // сервер (ноутбук) не отвечает дольше 40 с — так и пишем; отвечает, но инвертора нет — «нет данных»
+      if(!RELAY || !rlTried){ el.innerHTML=''; el.className=''; return; }
+      var down = now-rlOkAt>40*1000;
+      el.innerHTML='\ud83d\udd0b '+(down?'сервер не работает':'нет данных инвертора')+'<small>'+(down?'заряд и время работы неизвестны':'сервер работает, инвертор не отвечает')+'</small>';
+      el.className='na'; return;
+    }
     var left='';
     if(INV.mins!=null){ var hh=Math.floor(INV.mins/60), mm=INV.mins%60; left='<span class="sep"> \u00b7 </span><span class="lf">хватит на '+(hh?hh+' ч ':'')+(hh>=10?'':mm+' мин')+'</span>'; }
     el.innerHTML='\ud83d\udd0b '+INV.pct+'% \u00b7 '+INV.load+' Вт<small>'+(INV.grid?'от сети':'от аккумулятора')+left+'</small>';
