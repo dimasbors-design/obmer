@@ -71,6 +71,8 @@ jobs:
           echo "$V" > site/clock/version.txt   # часы сверяют с ним свою версию и обновляются сами
           sed -i "s/^# версия:.*/# версия: $(cat site/clock/index.html | sha1sum | cut -c1-12)/" site/clock/offline.appcache
           cat site/clock/offline.appcache
+      - name: Запасные часы для телефона как обычный файл (Chrome на Android качает .html как «страницу»)
+        run: cp site/panel/start.html site/panel/start.txt
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
