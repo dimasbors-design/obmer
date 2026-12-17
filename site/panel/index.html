@@ -274,7 +274,7 @@ html,body{margin:0;padding:0;height:100%;background:#000;color:#f2f2f2;overflow:
     var el=$('inv');
     function na(t){ el.className='na'; $('ibat').innerHTML='--'; $('iload').innerHTML='Инвертор'; $('igrid').innerHTML=t; $('igrid').className=''; }
     if(!haHome) return na('только с домашнего сервера');
-    if(!IV) return na('ноутбук не отвечает');
+    if(!IV) return na('сервер не работает');
     if(IV.pct===null || IV.pct===undefined) return na(IV.err || 'нет данных');
     var b=IV.pct, w=IV.load, bp=IV.bat;
     el.className=(b<=20?'crit':b<=40?'low':'')+(IV.fresh?'':' old');

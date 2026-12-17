@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Часы</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<!-- Запасные часы для телефона. Этот файл лежит в памяти телефона и открывается в Fully Kiosk первым.
+     Пока домашний сервер не отвечает — показывает часы и «сервер не работает».
+     Как только сервер ответил — сам открывает полную панель с сервера. -->
+<style>
+html,body{margin:0;padding:0;height:100%;background:#000;color:#f2f2f2;overflow:hidden;
+  font-family:Roboto,"Helvetica Neue",Arial,sans-serif;-webkit-user-select:none;user-select:none;}
+#left{position:absolute;left:0;right:0;top:6vh;text-align:center;}
+#time{font-size:24vw;font-weight:300;line-height:1;letter-spacing:-0.02em;display:inline-block;transform:scaleY(1.2);transform-origin:50% 0;}
+#sec{font-size:5vw;color:#777;font-weight:300;vertical-align:top;margin-left:0.5vw;}
+#dow{font-size:5.6vw;color:#ffb84d;font-weight:300;margin-top:9vh;}
+#dow small{color:#aaa;font-size:0.8em;margin-left:1.5vw;}
+#srv{position:absolute;left:0;right:0;bottom:6vh;text-align:center;font-size:4.4vw;color:#ff6a5a;font-weight:300;}
+.night #time{color:#7090b4;} .night #sec{color:#2e3c50;} .night #dow,.night #dow small{color:#4a6282;} .night #srv{color:#7a3a36;}
+</style>
+</head>
+<body>
+<div id="left">
+  <div><span id="time">--:--</span><span id="sec">--</span></div>
+  <div id="dow"></div>
+</div>
+<div id="srv">сервер не работает</div>
+<script>
+(function(){
+  // ===== НАСТРОЙКИ =====
+  var SERVER = 'http://10.0.1.69';
+  var PANEL  = SERVER + ':8123/local/panel/index.html';  // полная панель
+  var PROBE  = SERVER + ':8088/inv.json';                 // ноутбук отвечает?
+  var NIGHT_FROM = 23, NIGHT_TO = 7;
+  // =====================
+  var DOW = ['Воскресенье','Понедельник','Вторник','Среда','Четверг','Пятница','Суббота'];
+  var MON_G = ['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+  function $(id){ return document.getElementById(id); }
+  function p2(n){ return (n<10?'0':'')+n; }
+  var lastDay=-1;
+  function tick(){
+    var now=new Date(), hr=now.getHours();
+    $('time').innerHTML=p2(hr)+':'+p2(now.getMinutes());
+    $('sec').innerHTML=p2(now.getSeconds());
+    if(now.getDate()!==lastDay){ lastDay=now.getDate();
+      $('dow').innerHTML=DOW[now.getDay()]+'<small>'+now.getDate()+' '+MON_G[now.getMonth()]+'</small>'; }
+    var night = NIGHT_FROM>NIGHT_TO ? (hr>=NIGHT_FROM||hr<NIGHT_TO) : (hr>=NIGHT_FROM&&hr<NIGHT_TO);
+    document.body.className = night ? 'night' : '';
+    setTimeout(tick, 1000-now.getMilliseconds()+5);
+  }
+  tick();
+  var going=false;
+  function probe(){
+    if(going) return;
+    var x=new XMLHttpRequest();
+    try{ x.open('GET',PROBE+'?t='+new Date().getTime(),true); }catch(e){ return; }
+    x.timeout=5000;
+    x.onreadystatechange=function(){ if(x.readyState!==4) return;
+      if(x.status===200){ going=true; $('srv').innerHTML='сервер есть, открываю панель…'; location.replace(PANEL); } };
+    try{ x.send(); }catch(e){}
+  }
+  probe(); setInterval(probe, 20*1000);
+})();
+</script>
+</body>
+</html>
