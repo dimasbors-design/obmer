@@ -1163,7 +1163,7 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
     var el=$('inv'), now=new Date().getTime(), ok=INV && now-INV.t<90*1000;
     if(!ok){
       // сервер (ноутбук) не отвечает дольше 40 с — так и пишем; отвечает, но инвертора нет — «нет данных»
-      if(!RELAY || !rlTried){ el.innerHTML=''; el.className=''; return; }
+      if(!RELAY || !rlTried){ el.innerHTML=''; el.className=''; return; }   // (модуль инвертора, если отвечает, сюда не попадает)
       var down = now-rlOkAt>40*1000;
       el.innerHTML='\ud83d\udd0b '+(down?'сервер не работает':'нет данных инвертора')+'<small>'+(down?'заряд и время работы неизвестны':'сервер работает, инвертор не отвечает')+'</small>';
       el.className='na'; return;
@@ -1173,23 +1173,34 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
     el.innerHTML='\ud83d\udd0b '+INV.pct+'% \u00b7 '+INV.load+' Вт<small>'+(INV.grid?'от сети':'от аккумулятора')+left+'</small>';
     el.className = INV.pct<20 ? 'low' : INV.pct<50 ? 'mid' : '';
   }
-  function pollInv(base){
+  // src: 'esp' — сам модуль инвертора (работает и без сервера), 'rl' — ноутбук. Модуль главнее.
+  function espFresh(){ return INV && INV.src==='esp' && new Date().getTime()-INV.t<30*1000; }
+  function pollInv(base, src){
+    src=src||'rl';
+    if(src==='rl' && espFresh()) return;
     var im=new Image(), done=false;
-    var to=setTimeout(function(){ done=true; im.onload=im.onerror=null; }, 8000);
+    var to=setTimeout(function(){ done=true; im.onload=im.onerror=null; if(src==='esp') espFail(); }, 8000);
     im.onload=function(){
       if(done) return; done=true; clearTimeout(to);
       var w=im.naturalWidth||im.width, h=im.naturalHeight||im.height;
-      if(w<10){ INV=null; drawInv(); return; }
+      if(w<10){ if(src==='esp') return; if(!espFresh()){ INV=null; drawInv(); } return; }
+      if(src==='rl' && espFresh()) return;
       var g=w>=200; if(g) w-=200;
-      var mins=INV&&INV.mins!=null?INV.mins:null;
-      INV={pct:w-10, load:(h-1)*10, grid:g, mins:mins, t:new Date().getTime()}; drawInv();
+      var mins=INV&&INV.mins!=null&&INV.src===src?INV.mins:null;
+      INV={pct:w-10, load:(h-1)*10, grid:g, mins:mins, src:src, t:new Date().getTime()}; drawInv();
       var ri=new Image();   // сколько хватит: ширина 2+минуты, 1 — неизвестно
-      ri.onload=function(){ var rw=ri.naturalWidth||ri.width; if(INV){ INV.mins = rw>=2 ? rw-2 : null; drawInv(); } };
+      ri.onload=function(){ var rw=ri.naturalWidth||ri.width; if(INV && INV.src===src){ INV.mins = rw>=2 ? rw-2 : null; drawInv(); } };
       ri.src=base.replace(/\/+$/,'')+'/r.bmp?t='+new Date().getTime();
     };
-    im.onerror=function(){ done=true; clearTimeout(to); };
+    im.onerror=function(){ if(done) return; done=true; clearTimeout(to); if(src==='esp') espFail(); };
     im.src=base.replace(/\/+$/,'')+'/p.bmp?t='+new Date().getTime();
   }
+  // модуль инвертора: по имени, запасной — по адресу; опрос каждые 10 с, начиная после загрузки страницы
+  var ESP=['http://esp-inverter2.local','http://10.0.1.9'], espI=0;
+  function espFail(){ espI=(espI+1)%ESP.length; }
+  function startEsp(){ pollInv(ESP[espI],'esp'); setInterval(function(){ pollInv(ESP[espI],'esp'); }, 10*1000); }
+  if(document.readyState==='complete') setTimeout(startEsp, 3000);
+  else window.addEventListener('load', function(){ setTimeout(startEsp, 3000); }, false);
   var rlStarted=false;
   function startRelay(){ if(rlStarted||!RELAY) return; rlStarted=true; pollRelay(); setInterval(function(){ if(RELAY) pollRelay(); }, 10*1000); setInterval(drawAlerts, 30*1000); setInterval(drawInv, 30*1000); }
   // запускаем после полной загрузки страницы: если ноутбук выключен, Safari не «висит» в загрузке
