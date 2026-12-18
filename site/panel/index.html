@@ -149,7 +149,8 @@ html,body{margin:0;padding:0;height:100%;background:#000;color:#f2f2f2;overflow:
   function drawPower(){
     var now=new Date(), nm=now.getHours()*60+now.getMinutes(), tdy=pwDay(now), tmr=pwDay(dayAt(1));
     var bar=$('bar'), t=$('pwt');
-    if(!tdy){ bar.className='bar na'; bar.innerHTML=''; t.className=''; t.innerHTML='💡 Графика нет'; drawPg(); return; }
+    if(!tdy){ var g0=gridNow(); bar.className='bar na'; bar.innerHTML=''; t.className=(g0===false?'off':'');
+      t.innerHTML='💡 '+(g0===null?'':(g0?'Свет есть · ':'Света нет · '))+'графика нет'; drawPg(); return; }
     var r=runs(tdy), h='';
     for(var i=0;i<r.length;i++) if(r[i][2]) h+='<i style="left:'+(r[i][0]/14.4)+'%;width:'+((r[i][1]-r[i][0])/14.4)+'%"></i>';
     bar.className='bar'; bar.innerHTML = h+'<b style="left:'+(nm/14.4)+'%"></b>';
@@ -165,8 +166,17 @@ html,body{margin:0;padding:0;height:100%;background:#000;color:#f2f2f2;overflow:
       else s = known ? 'Свет есть · выключат '+when+' · через '+dur(cur[1]-nm) : 'Свет есть · отключений больше нет'+(tmr?'':' сегодня');
       break;
     }
+    // есть ли свет на самом деле — по инвертору (если данные свежие); график даёт только время
+    var real = gridNow();
+    if(real!==null && real===off){ off=!real; s=(off?'Света нет':'Свет есть')+' · не по графику'; }
     t.className = off?'off':''; t.innerHTML = '💡 '+s;
     drawPg();
+  }
+  // true — сеть есть, false — нет, null — неизвестно (нет свежих данных инвертора)
+  function gridNow(){
+    if(typeof IV==='undefined' || !IV || typeof IV.grid!=='boolean') return null;
+    if(new Date().getTime()-ivAt > 120*1000) return null;
+    return IV.grid;
   }
   function drawPg(){
     $('pq').innerHTML = (PW&&PW.group)||'';
@@ -284,6 +294,7 @@ html,body{margin:0;padding:0;height:100%;background:#000;color:#f2f2f2;overflow:
     if(IV.grid===true) s='сеть есть'+(has&&bp<-20?'<br>заряд '+Math.round(-bp)+' Вт':'');
     else if(IV.grid===false){ var lf=left(); s='нет сети'+(lf?'<br>'+lf:(has&&bp>20?'<br>батарея '+Math.round(bp)+' Вт':'')); }
     $('igrid').innerHTML=s; $('igrid').className = IV.grid===false?'off':'';
+    if(PW) drawPower();
   }
   // модуль инвертора (ESP) отдаёт данные сам, без сервера: размеры картинок /p.bmp и /r.bmp, как для часов iPad.
   // p.bmp: ширина 10+заряд% (+200, если есть сеть), высота 1+расход/10 Вт; r.bmp: ширина 2+минут «хватит», 1 — неизвестно.
