@@ -17,9 +17,7 @@ jobs:
         run: pip install -r foto/requirements.txt pyinstaller
       - name: Проверка форматов и правок из исходников
         run: python foto/foto.py --selftest
-      - name: Проверка окна (без экрана)
-        env:
-          QT_QPA_PLATFORM: offscreen
+      - name: Проверка окна
         run: python foto/tests/ui_check.py - shots
       - name: Сборка
         run: pyinstaller --noconfirm --windowed --name ProsmotrFoto --collect-all pillow_heif --collect-all rawpy --exclude-module PySide6.QtTest foto/foto.py
@@ -29,6 +27,12 @@ jobs:
           $p = Start-Process -FilePath dist\ProsmotrFoto\ProsmotrFoto.exe -ArgumentList '--selftest','selftest.txt' -Wait -PassThru
           Get-Content selftest.txt -Encoding utf8
           if ($p.ExitCode -ne 0) { exit 1 }
+      - name: Собранная программа открывает окно и папку со снимками
+        shell: pwsh
+        run: |
+          python -c "import sys, os; sys.path.insert(0, 'foto'); import selftest; os.makedirs('samples'); selftest.make_samples('samples'); selftest.picture(1600, 1200).save('samples/b_photo.jpg')"
+          $p = Start-Process -FilePath dist\ProsmotrFoto\ProsmotrFoto.exe -ArgumentList '--shot','samples','shots\20_exe_okno.png' -Wait -PassThru
+          if ($p.ExitCode -ne 0 -or -not (Test-Path shots\20_exe_okno.png)) { exit 1 }
       - uses: actions/upload-artifact@v4
         with:
           name: ProsmotrFoto-windows
@@ -51,4 +55,3 @@ jobs:
             gh release create foto-latest --prerelease --target $env:GITHUB_SHA --title "Просмотр фото для Windows" --notes "Свежая сборка программы «Просмотр фото». Скачайте ProsmotrFoto-windows.zip, распакуйте и запустите ProsmotrFoto.exe."
           }
           gh release upload foto-latest ProsmotrFoto-windows.zip proverka-okna.zip --clobber
-          exit 0

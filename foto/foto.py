@@ -1078,6 +1078,11 @@ def main():
     app.setApplicationName(APP)
     w = Window()
     w.show()
+    if args and args[0] == '--shot':        # проверка сборки: открыть папку, сохранить снимок окна, выйти
+        w.open_path(args[1])
+        w.act['effects'].trigger()
+        QTimer.singleShot(3000, lambda: (w.grab().save(args[2]), app.exit(0 if w.base is not None else 1)))
+        sys.exit(app.exec())
     start = args[0] if args else w.settings.value('folder', '')
     if start and os.path.exists(start):
         w.open_path(start)
