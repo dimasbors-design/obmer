@@ -1,0 +1,160 @@
+"""Проверка окна без экрана: открывает папку, листает, пробует правки и сохраняет снимки окна.
+Запуск: python tests/ui_check.py ПАПКА_СО_СНИМКАМИ ПАПКА_ДЛЯ_СНИМКОВ_ОКНА
+Вместо папки со снимками можно поставить «-»: тогда проверка нарисует два снимка сама."""
+import os
+import shutil
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+
+from PySide6.QtCore import QPoint, QPointF, QRectF, Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QMessageBox
+
+import foto
+import selftest
+from dialogs import CombineDialog, ConvertDialog, PuzzleDialog
+
+src, out = sys.argv[1], sys.argv[2]
+os.makedirs(out, exist_ok=True)
+work = tempfile.mkdtemp()
+if src == '-':
+    selftest.picture(1600, 1200).save(os.path.join(work, 'b_photo_big.png'))
+    selftest.picture(1200, 900).rotate(180).save(os.path.join(work, 'b_photo_small.jpg'), quality=90)
+else:
+    for n in os.listdir(src):
+        shutil.copy(os.path.join(src, n), work)
+own = sorted(os.listdir(work), key=lambda f: os.path.getsize(os.path.join(work, f)))
+BIG = own[-1]                     # самый большой снимок: на нём пробуем правки
+selftest.make_samples(work)
+os.environ['XDG_CONFIG_HOME'] = tempfile.mkdtemp()      # настройки проверки не трогают настоящие
+
+app = QApplication(sys.argv[:1])
+app.setStyle('Fusion')
+app.setStyleSheet(foto.STYLE)
+w = foto.Window()
+w.resize(1360, 860)
+w.show()
+n = 0
+
+
+def wait(ms=300):
+    QTest.qWait(ms)
+
+
+def shot(name, widget=None):
+    global n
+    n += 1
+    wait()
+    (widget or w).grab().save(os.path.join(out, '%02d_%s.png' % (n, name)))
+
+
+def check(cond, text):
+    print(('OK   ' if cond else 'FAIL ') + text)
+    if not cond:
+        sys.exit(1)
+
+
+shot('pusto')
+w.open_path(work)
+wait(1500)
+check(len(w.view) == len(own) + 13, 'в ленте все снимки: %d' % len(w.view))
+dates = [w.meta[p][0] for p in w.view]
+check(dates == sorted(dates, reverse=True), 'порядок: сначала новые')
+bad = []
+for i in range(len(w.view)):
+    w.load(i)
+    if w.base is None:
+        bad.append(os.path.basename(w.path()))
+check(not bad, 'все форматы открываются в окне %s' % bad)
+w.sort.setCurrentIndex(2)
+big = [i for i, p in enumerate(w.view) if os.path.basename(p) == BIG][0]
+w.load(big)
+wait(800)
+shot('prosmotr')
+c = w.canvas
+r = c.rect_on_screen()
+QTest.mouseMove(c, QPoint(int(r.center().x() - 120), int(r.center().y() + 40)))
+shot('lupa')
+QTest.mouseMove(c, QPoint(20, c.height() // 2))
+shot('strelka')
+QTest.mouseClick(c, Qt.LeftButton, Qt.NoModifier, QPoint(c.width() - 20, c.height() // 2))
+check(w.idx == big + 1, 'стрелка у края листает вперёд')
+QTest.keyClick(w, Qt.Key_Left)
+check(w.idx == big, 'клавиша ← листает назад')
+c.zoom_at(QPointF(400, 300), 1.2 ** 6)
+check(not c.fit and c.scale > c.fit_scale(), 'колесо приближает')
+shot('priblizheno')
+c.zoom_fit()
+
+w.act['info'].trigger()
+shot('svedeniya')
+w.act['color'].trigger()
+w.sliders['saturation'].setValue(60)
+w.sliders['brightness'].setValue(15)
+wait(300)
+check(w.dirty(), 'ползунки меняют снимок')
+shot('cvet')
+w.act['effects'].trigger()
+for row, name in ((3, 'multfilm'), (1, 'karandash'), (2, 'cvetnoy_karandash'), (5, 'zhivopis'), (8, 'staroe_foto')):
+    w.fx_list.setCurrentRow(row)
+    shot('effekt_' + name)
+w.act['compare'].trigger()
+c.split = 0.5
+shot('sravnenie_bylo_stalo')
+QTest.keyClick(w, Qt.Key_Escape)
+before = set(os.listdir(work))
+w.do_save()
+new = set(os.listdir(work)) - before
+check(len(new) == 1 and 'правка' in list(new)[0], 'копия сохранена: %s' % new)
+check(not w.dirty() and w.path().endswith(list(new)[0]), 'после сохранения открыта копия')
+
+w.act['effects'].trigger()
+big = [i for i, p in enumerate(w.view) if os.path.basename(p) == BIG][0]
+w.load(big)
+w.do_enhance()
+w.do_rotate()
+check(w.base.size == (w.orig.height, w.orig.width), 'поворот')
+w.do_undo()
+w.act['crop'].trigger()
+c.crop = QRectF(100, 80, 600, 400)
+shot('obrezka')
+QTest.keyClick(w, Qt.Key_Return)
+check(w.base.size == (600, 400), 'обрезка до выделенной области')
+w.do_undo()
+
+d = CombineDialog(w, w.base, foto.loader.load_pil(w.view[big + 1]))
+d.show()
+shot('sovmestit_ryadom', d)
+d.group.button(2).click()
+shot('sovmestit_nalozhenie', d)
+d.close()
+d = PuzzleDialog(w, w.base, w.path())
+d.show()
+shot('pazl', d)
+d.board.order = sorted(d.board.order)
+d.board.order[0], d.board.order[1] = d.board.order[1], d.board.order[0]
+QTest.mouseClick(d.board, Qt.LeftButton, Qt.NoModifier, QPoint(10, 10))
+QTest.mouseClick(d.board, Qt.LeftButton, Qt.NoModifier, QPoint(d.board.width() // 3 + 10, 10))
+check(d.board.done(), 'пазл собирается перестановкой кусочков')
+d.close()
+d = ConvertDialog(w, len(w.view))
+d.show()
+shot('v_drugoy_format', d)
+d.close()
+
+w.search.setText(os.path.splitext(own[0])[0])
+wait()
+check(len(w.view) == 1, 'поиск по имени')
+w.search.setText('')
+w.act['pick'].trigger()
+QTest.mouseClick(c, Qt.LeftButton, Qt.NoModifier, QPoint(int(c.rect_on_screen().center().x()), int(c.rect_on_screen().center().y())))
+check(app.clipboard().text().startswith('#'), 'пипетка копирует цвет: ' + app.clipboard().text())
+QTest.keyClick(w, Qt.Key_Escape)
+w.do_full()
+shot('ves_ekran')
+w.do_full()
+print('ГОТОВО')
+shutil.rmtree(work, ignore_errors=True)

@@ -1,0 +1,1088 @@
+"""Просмотр фото — программа для Windows: просмотр, листание, правка и эффекты.
+Запуск: python foto.py [снимок или папка]"""
+import os
+import re
+import sys
+
+from PIL import Image
+from PySide6.QtCore import QObject, QRunnable, QSettings, QSize, Qt, QThread, QThreadPool, QTimer, QUrl, Signal
+from PySide6.QtGui import QAction, QColor, QDesktopServices, QIcon, QImage, QPainter, QPixmap
+from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QFrame, QHBoxLayout, QInputDialog, QLabel,
+                               QLineEdit, QListView, QListWidget, QListWidgetItem, QMainWindow, QMenu,
+                               QMessageBox, QProgressDialog, QPushButton, QSizePolicy, QSlider, QStackedWidget,
+                               QToolBar, QToolButton, QVBoxLayout, QWidget)
+
+import loader
+import ops
+from canvas import Canvas
+from dialogs import ButtonsDialog, CombineDialog, ConvertDialog, PuzzleDialog, free_name, qimage
+
+APP = 'Просмотр фото'
+VERSION = '0.1'
+MAX_THUMBS = 1500       # сколько миниатюр держать в памяти (около 35 МБ)
+
+# кнопка: имя, надпись, подсказка, отмечаемая ли
+TOOLS = [
+    ('enhance', 'Улучшить', 'Улучшить снимок одним нажатием', False),
+    ('color', 'Цвет', 'Яркость, контраст, цвет и резкость', True),
+    ('effects', 'Эффекты', 'Рисунок карандашом, мультфильм и фильтры', True),
+    ('rotate', 'Повернуть', 'Повернуть по часовой стрелке (R)', False),
+    ('rotate_left', 'Повернуть влево', 'Повернуть против часовой стрелки', False),
+    ('flip', 'Отразить', 'Отразить слева направо', False),
+    ('crop', 'Обрезать', 'Выделить область мышью и обрезать', True),
+    ('combine', 'Совместить', 'Соединить с другим снимком: рядом, друг под другом или наложением', False),
+    ('compare', 'Сравнить', 'Сравнить два снимка шторкой: было и стало', True),
+    ('lens', 'Лупа', 'Увеличение под курсором (L)', True),
+    ('pick', 'Пипетка', 'Узнать цвет точки', True),
+    ('puzzle', 'Пазл', 'Разрезать снимок на кусочки и собрать', False),
+    ('info', 'Сведения', 'Сведения о снимке (I)', True),
+    ('save', 'Сохранить копию', 'Сохранить правки отдельным файлом рядом с исходным (Ctrl+S)', False),
+    ('undo', 'Отменить правки', 'Вернуть снимок как был', False),
+    ('convert', 'В другой формат', 'Перевести в JPG, PNG, WebP и уменьшить для отправки', False),
+    ('rename', 'Переименовать', 'Переименовать файл (F2)', False),
+    ('delete', 'Удалить', 'Удалить файл в корзину (Delete)', False),
+    ('slide', 'Слайд-шоу', 'Листать снимки автоматически', True),
+    ('full', 'Во весь экран', 'Во весь экран (F11), выход — Esc', False),
+]
+DEFAULT_BAR = ['enhance', 'color', 'effects', 'rotate', 'crop', 'lens', 'info', 'save', 'delete']
+SORTS = ['Сначала новые', 'Сначала старые', 'По имени', 'По размеру файла']
+SLIDERS = [('brightness', 'Яркость'), ('contrast', 'Контраст'), ('saturation', 'Насыщенность'),
+           ('warmth', 'Теплее / холоднее'), ('sharpness', 'Резкость')]
+KEYS_HELP = '''← →  листать снимки (или стрелки у краёв снимка)
+Колесо мыши  приблизить и отдалить
+Двойной щелчок  настоящий размер и обратно
+L  лупа под курсором
+R  повернуть
+I  сведения о снимке
+Ctrl+S  сохранить копию с правками
+Ctrl+O  открыть папку
+F2  переименовать
+Delete  удалить в корзину
+F11  во весь экран
+Esc  выйти из режима'''
+
+STYLE = '''
+QWidget { background: #18181b; color: #e4e4e7; font-size: 13px; }
+QToolBar { background: #232327; border: 0; padding: 5px; spacing: 3px; }
+QToolButton { padding: 6px 10px; border-radius: 6px; background: transparent; }
+QToolButton:hover { background: #34343a; }
+QToolButton:checked { background: #3b82f6; color: white; }
+QToolButton::menu-indicator { image: none; }
+QLineEdit, QComboBox { background: #2c2c31; border: 1px solid #3f3f46; border-radius: 6px; padding: 4px 8px; }
+QComboBox QAbstractItemView { background: #2c2c31; selection-background-color: #3b82f6; }
+QPushButton { background: #34343a; border: 0; border-radius: 6px; padding: 7px 12px; }
+QPushButton:hover { background: #44444b; }
+QPushButton:disabled { color: #71717a; }
+QPushButton#primary { background: #3b82f6; color: white; }
+QListWidget { background: #1f1f23; border: 0; outline: 0; }
+QListWidget::item { border-radius: 4px; }
+QListWidget::item:selected { background: #3b82f6; color: white; }
+QMenu { background: #232327; border: 1px solid #3f3f46; }
+QMenu::item { padding: 6px 24px; background: transparent; }
+QMenu::item:selected { background: #3b82f6; }
+QLabel#status, QLabel#zoom { background: #1f1f23; color: #a1a1aa; padding: 4px 10px; }
+QFrame#side { background: #1f1f23; }
+QFrame#side QLabel, QFrame#side QStackedWidget, QFrame#side QStackedWidget > QWidget { background: #1f1f23; }
+QLabel#title { font-size: 15px; font-weight: bold; }
+QCheckBox::indicator, QRadioButton::indicator { width: 14px; height: 14px; border: 1px solid #71717a; background: #2c2c31; }
+QRadioButton::indicator { border-radius: 8px; }
+QCheckBox::indicator { border-radius: 3px; }
+QCheckBox::indicator:checked, QRadioButton::indicator:checked { background: #3b82f6; border-color: #93c5fd; }
+QScrollBar:horizontal { height: 10px; background: #1f1f23; }
+QScrollBar:vertical { width: 10px; background: #1f1f23; }
+QScrollBar::handle { background: #52525b; border-radius: 4px; min-width: 30px; min-height: 30px; }
+QScrollBar::handle:hover { background: #71717a; }
+QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }
+QScrollBar::add-page, QScrollBar::sub-page { background: none; }
+QToolTip { background: #2c2c31; color: #e4e4e7; border: 1px solid #3f3f46; }
+'''
+
+
+def natural(name):
+    return [int(s) if s.isdigit() else s for s in re.split(r'(\d+)', name.lower())]
+
+
+def exif_bytes(path):
+    """Сведения исходного снимка для копии; поворот уже применён, поэтому метка поворота сбрасывается."""
+    try:
+        with Image.open(path) as im:
+            ex = im.getexif()
+        if not len(ex):
+            return None
+        ex[274] = 1
+        return ex.tobytes()
+    except Exception:
+        return None
+
+
+class ThumbSignal(QObject):
+    done = Signal(int, str, QImage)
+
+
+class ThumbJob(QRunnable):
+    def __init__(self, sig, gen, path):
+        super().__init__()
+        self.sig, self.gen, self.path = sig, gen, path
+
+    def run(self):
+        try:
+            q = qimage(loader.load_pil(self.path, thumb=64))
+        except Exception:
+            q = QImage()
+        try:
+            self.sig.done.emit(self.gen, self.path, q)
+        except RuntimeError:        # окно уже закрыто
+            pass
+
+
+class Window(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle(APP)
+        self.resize(1280, 820)
+        self.setAcceptDrops(True)
+        self.settings = QSettings('DomoPlan', 'Foto')
+        self.folder = ''
+        self.files = []         # все снимки папки
+        self.meta = {}          # путь -> (дата, размер файла)
+        self.view = []          # что показано в ленте: после поиска и сортировки
+        self.idx = -1
+        self.orig = None        # снимок как в файле
+        self.base = None        # после поворотов, обрезки, улучшения
+        self.fx = None          # название эффекта
+        self.fx_cache = None
+        self.gps = None
+        self.adj = {k: 0 for k, _ in SLIDERS}
+        self.frames = None      # кадры анимации
+        self.frame_i = 0
+        self.gen = 0
+        self.thumbs = {}
+        self.thumb_asked = set()
+        self.row_of = {}
+        self.pool = QThreadPool()
+        self.pool.setMaxThreadCount(2)
+        self.pool.setThreadPriority(QThread.LowPriority)    # миниатюры не мешают остальной работе
+        self.thumb_sig = ThumbSignal()
+        self.thumb_sig.done.connect(self.thumb_done)
+        self.blank = QPixmap(96, 64)
+        self.blank.fill(QColor(44, 44, 49))
+
+        self.canvas = Canvas()
+        self.canvas.hint = 'Нажмите здесь, чтобы открыть папку со снимками,\nили перетащите снимок в это окно'
+        self.canvas.lens = self.settings.value('lens', 'true') == 'true'
+        self.canvas.step.connect(self.go)
+        self.canvas.emptyClicked.connect(self.open_dialog)
+        self.canvas.picked.connect(self.color_picked)
+        self.canvas.hovered.connect(lambda c: self.zoom_label.setText(c or ' '))
+        self.canvas.zoomed.connect(self.show_zoom)
+
+        self.strip = QListWidget()
+        self.strip.setViewMode(QListView.IconMode)
+        self.strip.setFlow(QListView.LeftToRight)
+        self.strip.setWrapping(False)
+        self.strip.setMovement(QListView.Static)
+        self.strip.setIconSize(QSize(96, 64))
+        self.strip.setGridSize(QSize(104, 72))
+        self.strip.setUniformItemSizes(True)
+        self.strip.setFixedHeight(92)
+        self.strip.setFocusPolicy(Qt.NoFocus)
+        self.strip.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.strip.currentRowChanged.connect(self.row_changed)
+        self.strip.horizontalScrollBar().valueChanged.connect(lambda *_: self.thumb_timer.start(60))
+
+        self.status = QLabel(' ')
+        self.status.setObjectName('status')
+        self.status.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+        self.zoom_label = QLabel(' ')
+        self.zoom_label.setObjectName('zoom')
+
+        self.side = self.build_side()
+        self.side.hide()
+
+        mid = QHBoxLayout()
+        mid.setContentsMargins(0, 0, 0, 0)
+        mid.setSpacing(0)
+        mid.addWidget(self.canvas, 1)
+        mid.addWidget(self.side)
+        line = QHBoxLayout()
+        line.setContentsMargins(0, 0, 0, 0)
+        line.setSpacing(0)
+        line.addWidget(self.status, 1)
+        line.addWidget(self.zoom_label)
+        self.status_row = QWidget()
+        self.status_row.setLayout(line)
+        lay = QVBoxLayout()
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+        lay.addLayout(mid, 1)
+        lay.addWidget(self.status_row)
+        lay.addWidget(self.strip)
+        center = QWidget()
+        center.setLayout(lay)
+        self.setCentralWidget(center)
+
+        self.act = {}
+        for tid, text, tip, checkable in TOOLS:
+            a = QAction(text, self)
+            a.setToolTip(tip)
+            a.setCheckable(checkable)
+            a.triggered.connect(getattr(self, 'do_' + tid))
+            self.act[tid] = a
+        self.act['lens'].setChecked(self.canvas.lens)
+        self.bar = QToolBar()
+        self.bar.setMovable(False)
+        self.bar.setContextMenuPolicy(Qt.PreventContextMenu)
+        self.addToolBar(self.bar)
+        self.sort = QComboBox()
+        self.sort.addItems(SORTS)
+        self.sort.setCurrentIndex(int(self.settings.value('sort', 0)))
+        self.sort.setToolTip('Порядок снимков')
+        self.sort.currentIndexChanged.connect(self.sort_changed)
+        self.search = QLineEdit()
+        self.search.setPlaceholderText('Поиск по имени')
+        self.search.setClearButtonEnabled(True)
+        self.search.setFixedWidth(170)
+        self.search.textChanged.connect(lambda *_: self.refill(self.path()))
+        self.search.returnPressed.connect(self.canvas.setFocus)
+        self.build_bar()
+
+        self.render_timer = QTimer(self, singleShot=True, timeout=self.render)
+        self.thumb_timer = QTimer(self, singleShot=True, timeout=self.ask_thumbs)
+        self.anim_timer = QTimer(self, singleShot=True, timeout=self.next_frame)
+        self.slide_timer = QTimer(self, interval=3500, timeout=lambda: self.go(1, wrap=True))
+        self.update_actions()
+
+    # ---------- верхняя полоса ----------
+    def build_bar(self):
+        shown = self.settings.value('bar')
+        shown = shown.split(',') if isinstance(shown, str) else DEFAULT_BAR
+        self.bar.clear()
+        a = self.bar.addAction('Папка')
+        a.setToolTip('Открыть папку со снимками (Ctrl+O)')
+        a.triggered.connect(self.open_dialog)
+        self.bar.addWidget(self.sort)
+        self.bar.addWidget(self.search)
+        gap = QWidget()
+        gap.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
+        gap.setStyleSheet('background: transparent')
+        self.bar.addWidget(gap)
+        menu = QMenu(self)
+        for tid, *_ in TOOLS:
+            if tid in shown:
+                self.bar.addAction(self.act[tid])
+            else:
+                menu.addAction(self.act[tid])
+        menu.addSeparator()
+        menu.addAction('Какие кнопки показывать…', self.choose_buttons)
+        menu.addAction('Клавиши', lambda: QMessageBox.information(self, 'Клавиши', KEYS_HELP))
+        more = QToolButton()
+        more.setText('Ещё ▾')
+        more.setPopupMode(QToolButton.InstantPopup)
+        more.setMenu(menu)
+        self.bar.addWidget(more)
+        self.shown = shown
+
+    def choose_buttons(self):
+        d = ButtonsDialog(self, TOOLS, self.shown)
+        if d.exec():
+            self.settings.setValue('bar', ','.join(d.choice()))
+            self.build_bar()
+
+    def update_actions(self):
+        has = self.base is not None
+        for tid, a in self.act.items():
+            if tid not in ('lens', 'full'):
+                a.setEnabled(has)
+        dirty = self.dirty()
+        self.act['save'].setEnabled(dirty)
+        self.act['undo'].setEnabled(dirty)
+        self.save_btn.setEnabled(dirty)
+        self.undo_btn.setEnabled(dirty)
+
+    # ---------- боковая панель ----------
+    def build_side(self):
+        side = QFrame()
+        side.setObjectName('side')
+        side.setFixedWidth(290)
+        lay = QVBoxLayout(side)
+        self.side_title = QLabel()
+        self.side_title.setObjectName('title')
+        lay.addWidget(self.side_title)
+        self.pages = QStackedWidget()
+        lay.addWidget(self.pages, 1)
+
+        page = QWidget()                                  # сведения
+        pl = QVBoxLayout(page)
+        pl.setContentsMargins(0, 0, 0, 0)
+        self.info_text = QLabel()
+        self.info_text.setWordWrap(True)
+        self.info_text.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.info_text.setAlignment(Qt.AlignTop)
+        pl.addWidget(self.info_text)
+        self.map_btn = QPushButton('Показать место на карте')
+        self.map_btn.clicked.connect(self.open_map)
+        pl.addWidget(self.map_btn)
+        pl.addStretch()
+        self.pages.addWidget(page)
+
+        page = QWidget()                                  # цвет
+        pl = QVBoxLayout(page)
+        pl.setContentsMargins(0, 0, 0, 0)
+        auto = QPushButton('Улучшить автоматически')
+        auto.clicked.connect(self.do_enhance)
+        pl.addWidget(auto)
+        self.sliders = {}
+        for key, text in SLIDERS:
+            pl.addWidget(QLabel(text))
+            s = QSlider(Qt.Horizontal)
+            s.setRange(-100, 100)
+            s.valueChanged.connect(lambda v, k=key: self.slider_moved(k, v))
+            self.sliders[key] = s
+            pl.addWidget(s)
+        pl.addStretch()
+        self.pages.addWidget(page)
+
+        page = QWidget()                                  # эффекты
+        pl = QVBoxLayout(page)
+        pl.setContentsMargins(0, 0, 0, 0)
+        self.fx_list = QListWidget()
+        self.fx_list.setViewMode(QListView.IconMode)
+        self.fx_list.setMovement(QListView.Static)
+        self.fx_list.setResizeMode(QListView.Adjust)
+        self.fx_list.setIconSize(QSize(112, 76))
+        self.fx_list.setGridSize(QSize(126, 104))
+        self.fx_list.setFocusPolicy(Qt.NoFocus)
+        self.fx_list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.fx_list.currentRowChanged.connect(self.fx_chosen)
+        pl.addWidget(self.fx_list, 1)
+        pl.addWidget(QLabel('Сила эффекта'))
+        self.fx_power = QSlider(Qt.Horizontal)
+        self.fx_power.setRange(10, 100)
+        self.fx_power.setValue(100)
+        self.fx_power.valueChanged.connect(lambda *_: self.render_timer.start(80))
+        pl.addWidget(self.fx_power)
+        self.pages.addWidget(page)
+
+        self.save_btn = QPushButton('Сохранить копию')
+        self.save_btn.setObjectName('primary')
+        self.save_btn.clicked.connect(self.do_save)
+        self.undo_btn = QPushButton('Отменить правки')
+        self.undo_btn.clicked.connect(self.do_undo)
+        lay.addWidget(self.save_btn)
+        lay.addWidget(self.undo_btn)
+        return side
+
+    def show_side(self, name, on):
+        names = ['info', 'color', 'effects']
+        for n in names:
+            self.act[n].setChecked(on and n == name)
+        self.side.setVisible(on)
+        if on:
+            self.pages.setCurrentIndex(names.index(name))
+            self.side_title.setText({'info': 'Сведения', 'color': 'Цвет и яркость', 'effects': 'Эффекты'}[name])
+            self.save_btn.setVisible(name != 'info')
+            self.undo_btn.setVisible(name != 'info')
+            if name == 'info':
+                self.fill_info()
+            if name == 'effects':
+                self.fill_effects()
+
+    def fill_info(self):
+        if not self.side.isVisible() or self.pages.currentIndex() != 0:
+            return
+        self.gps = None
+        if self.base is None:
+            self.info_text.setText('')
+            self.map_btn.hide()
+            return
+        rows, self.gps = loader.info(self.path(), self.orig.size)
+        html = ''.join('<tr><td style="color:#a1a1aa;padding:3px 10px 3px 0">%s</td><td>%s</td></tr>'
+                       % (a, str(b).replace('&', '&amp;').replace('<', '&lt;')) for a, b in rows)
+        self.info_text.setText('<table>%s</table>' % html)
+        self.map_btn.setVisible(self.gps is not None)
+
+    def open_map(self):
+        if self.gps:
+            QDesktopServices.openUrl(QUrl('https://www.google.com/maps?q=%f,%f' % self.gps))
+
+    def fill_effects(self):
+        if not self.side.isVisible() or self.pages.currentIndex() != 2 or self.base is None:
+            return
+        small = ops.fit_side(self.base, 224)
+        self.fx_list.blockSignals(True)
+        self.fx_list.clear()
+        names = ['Без эффекта'] + [n for n, _ in ops.EFFECTS]
+        for n in names:
+            im = small if n == 'Без эффекта' else ops.effect(small, n)
+            pm = QPixmap.fromImage(qimage(im)).scaled(112, 76, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+            pm = pm.copy((pm.width() - 112) // 2, (pm.height() - 76) // 2, 112, 76)
+            self.fx_list.addItem(QListWidgetItem(QIcon(pm), n))
+        self.fx_list.setCurrentRow(names.index(self.fx) if self.fx else 0)
+        self.fx_list.blockSignals(False)
+
+    # ---------- папка и список ----------
+    def path(self):
+        return self.view[self.idx] if 0 <= self.idx < len(self.view) else None
+
+    def open_dialog(self):
+        folder = QFileDialog.getExistingDirectory(self, 'Папка со снимками', self.folder or os.path.expanduser('~'))
+        if folder:
+            self.open_path(folder)
+
+    def open_path(self, path):
+        path = os.path.abspath(path)
+        if os.path.isdir(path):
+            self.open_folder(path)
+        elif os.path.isfile(path):
+            self.open_folder(os.path.dirname(path), path)
+
+    def open_folder(self, folder, select=None):
+        if not self.leave_ok():
+            return
+        try:
+            names = [e.path for e in os.scandir(folder) if e.is_file() and loader.is_image(e.name)]
+        except OSError as err:
+            QMessageBox.warning(self, APP, 'Не удалось открыть папку: %s' % err)
+            return
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            use_exif = len(names) <= 3000     # в очень больших папках берём дату файла: так быстрее
+            self.meta = {p: self.meta_of(p, use_exif) for p in names}
+        finally:
+            QApplication.restoreOverrideCursor()
+        self.folder = folder
+        self.files = names
+        self.gen += 1
+        self.thumbs = {}
+        self.thumb_asked = set()
+        self.settings.setValue('folder', folder)
+        self.search.blockSignals(True)
+        self.search.clear()
+        self.search.blockSignals(False)
+        self.refill(select)
+
+    @staticmethod
+    def meta_of(p, use_exif=True):
+        try:
+            size = os.path.getsize(p)
+        except OSError:
+            size = 0
+        return loader.date_taken(p, use_exif), size
+
+    def refill(self, select=None):
+        """Собрать ленту заново: поиск и порядок. select — какой снимок показать."""
+        current = self.path()
+        q = self.search.text().strip().lower()
+        files = [p for p in self.files if q in os.path.basename(p).lower()]
+        mode = self.sort.currentIndex()
+        if mode in (0, 1):
+            files.sort(key=lambda p: (self.meta[p][0], natural(os.path.basename(p))), reverse=mode == 0)
+        elif mode == 2:
+            files.sort(key=lambda p: natural(os.path.basename(p)))
+        else:
+            files.sort(key=lambda p: self.meta[p][1], reverse=True)
+        self.view = files
+        self.row_of = {p: i for i, p in enumerate(files)}
+        self.strip.blockSignals(True)
+        self.strip.clear()
+        for p in files:
+            it = QListWidgetItem(self.thumbs.get(p) or QIcon(self.blank), '')
+            it.setToolTip(os.path.basename(p))
+            it.setSizeHint(QSize(104, 72))
+            self.strip.addItem(it)
+        self.strip.blockSignals(False)
+        self.canvas.can_step = len(files) > 1
+        if not files and self.folder:
+            self.canvas.hint = ('В этой папке нет снимков' if not q else 'Ничего не найдено')
+        if select and select == current and select in self.row_of and self.base is not None:
+            self.idx = self.row_of[select]          # тот же снимок: заново не читаем, правки целы
+            self.select_row(self.idx)
+            self.show_status()
+        else:
+            self.load(self.row_of.get(select, 0) if files else -1)
+
+    def sort_changed(self, i):
+        self.settings.setValue('sort', i)
+        self.refill(self.path())
+
+    def ask_thumbs(self):
+        if not self.view:
+            return
+        first = self.strip.indexAt(self.strip.viewport().rect().adjusted(6, 6, 0, 0).topLeft()).row()
+        last = self.strip.indexAt(self.strip.viewport().rect().adjusted(0, 6, -6, 0).topRight()).row()
+        if first < 0:
+            first = max(self.idx, 0)
+        if last < 0:
+            last = first + 20
+        for row in range(max(0, first - 6), min(len(self.view), last + 24)):
+            p = self.view[row]
+            if p not in self.thumb_asked:
+                self.thumb_asked.add(p)
+                self.pool.start(ThumbJob(self.thumb_sig, self.gen, p))
+
+    def thumb_done(self, gen, path, q):
+        if gen != self.gen or q.isNull():
+            return
+        pm = QPixmap(96, 64)
+        pm.fill(QColor(31, 31, 35))
+        s = QPixmap.fromImage(q).scaled(96, 64, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+        p = QPainter(pm)
+        p.drawPixmap((96 - s.width()) // 2, (64 - s.height()) // 2, s)
+        p.end()
+        self.thumbs[path] = QIcon(pm)
+        if len(self.thumbs) > MAX_THUMBS:           # в огромной папке старые миниатюры убираем из памяти
+            old = next(iter(self.thumbs))
+            del self.thumbs[old]
+            self.thumb_asked.discard(old)
+            r = self.row_of.get(old)
+            if r is not None and self.strip.item(r):
+                self.strip.item(r).setIcon(QIcon(self.blank))
+        row = self.row_of.get(path)
+        if row is not None and self.strip.item(row):
+            self.strip.item(row).setIcon(self.thumbs[path])
+
+    def row_changed(self, row):
+        if row == self.idx or row < 0:
+            return
+        if self.leave_ok():
+            self.load(row)
+        else:
+            self.select_row(self.idx)
+
+    def select_row(self, row):
+        self.strip.blockSignals(True)
+        self.strip.setCurrentRow(row)
+        self.strip.blockSignals(False)
+        if row >= 0:
+            self.strip.scrollToItem(self.strip.item(row), QListWidget.PositionAtCenter)
+        self.thumb_timer.start(30)
+
+    def go(self, d, wrap=False):
+        if not self.view:
+            return
+        new = self.idx + d
+        if wrap:
+            new %= len(self.view)
+        new = min(max(new, 0), len(self.view) - 1)
+        if new != self.idx and self.leave_ok():
+            self.load(new)
+
+    # ---------- показ снимка ----------
+    def load(self, idx):
+        self.anim_timer.stop()
+        self.set_mode('view')
+        self.idx = idx
+        self.orig = self.base = self.frames = None
+        self.fx = None
+        self.fx_cache = None
+        self.reset_sliders()
+        p = self.path()
+        error = ''
+        if p:
+            QApplication.setOverrideCursor(Qt.WaitCursor)
+            try:
+                frames = loader.load_frames(p)
+                if frames:
+                    self.frames = [(qimage(f), ms) for f, ms in frames]
+                    self.orig = frames[0][0]
+                else:
+                    self.orig = loader.load_pil(p)
+                self.base = self.orig
+            except Exception as err:
+                error = str(err) or err.__class__.__name__
+            finally:
+                QApplication.restoreOverrideCursor()
+        if error:
+            self.canvas.hint = 'Не удалось открыть снимок\n%s\n%s' % (os.path.basename(p), error)
+        self.select_row(idx)
+        if self.frames:
+            self.frame_i = 0
+            self.canvas.set_image(self.frames[0][0])
+            self.anim_timer.start(self.frames[0][1])
+        else:
+            self.render(keep=False)
+        self.show_status()
+        self.fill_info()
+        self.fill_effects()
+        self.update_actions()
+
+    def next_frame(self):
+        if not self.frames or self.dirty():
+            return
+        self.frame_i = (self.frame_i + 1) % len(self.frames)
+        img, ms = self.frames[self.frame_i]
+        self.canvas.set_image(img, keep=True)
+        self.anim_timer.start(ms)
+
+    def result(self):
+        """Снимок со всеми правками в полном размере."""
+        im = self.base
+        if self.fx:
+            key = (id(self.base), self.fx)
+            if not self.fx_cache or self.fx_cache[0] != key:
+                self.fx_cache = (key, ops.effect(self.base, self.fx))
+            power = self.fx_power.value()
+            im = self.fx_cache[1]
+            if power < 100:
+                im = Image.blend(self.base.convert(im.mode), im, power / 100)
+        return ops.adjust(im, **self.adj)
+
+    def render(self, keep=True):
+        if self.base is None:
+            self.canvas.set_image(None)
+            return
+        if self.dirty():
+            self.anim_timer.stop()
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            self.canvas.set_image(qimage(self.result()), keep)
+        finally:
+            QApplication.restoreOverrideCursor()
+        self.show_status()
+        self.update_actions()
+
+    def dirty(self):
+        return self.base is not None and (self.base is not self.orig or bool(self.fx) or any(self.adj.values()))
+
+    def show_status(self):
+        p = self.path()
+        if not p or self.base is None:
+            self.status.setText(self.folder or ' ')
+            self.setWindowTitle(APP)
+            self.zoom_label.setText(' ')
+            return
+        date, size = self.meta.get(p, (None, 0))
+        parts = [os.path.basename(p)]
+        if date:
+            parts.append(loader.date_text(date))
+        parts.append('%d × %d' % self.base.size)
+        parts.append(loader.size_text(size))
+        parts.append('%d из %d' % (self.idx + 1, len(self.view)))
+        if self.dirty():
+            parts.append('есть несохранённые правки')
+        self.status.setText('   ·   '.join(parts))
+        self.setWindowTitle('%s — %s' % (os.path.basename(p), APP))
+        self.show_zoom()
+
+    def show_zoom(self):
+        if self.canvas.img and self.canvas.mode != 'pick':
+            self.zoom_label.setText('%d %%' % round(self.canvas.scale * 100))
+
+    def say(self, text):
+        self.status.setText(text)
+
+    # ---------- правки ----------
+    def reset_sliders(self):
+        self.adj = {k: 0 for k, _ in SLIDERS}
+        for s in self.sliders.values():
+            s.blockSignals(True)
+            s.setValue(0)
+            s.blockSignals(False)
+        self.fx_power.blockSignals(True)
+        self.fx_power.setValue(100)
+        self.fx_power.blockSignals(False)
+
+    def slider_moved(self, key, v):
+        if self.base is None:
+            return
+        self.adj[key] = v
+        self.render_timer.start(80)
+
+    def fx_chosen(self, row):
+        if self.base is None or row < 0:
+            return
+        self.fx = None if row == 0 else ops.EFFECTS[row - 1][0]
+        self.render()
+
+    def set_base(self, im, keep=False):
+        self.base = im
+        self.render(keep)
+        self.fill_effects()
+
+    def do_enhance(self, *_):
+        if self.base is not None:
+            self.set_base(ops.auto_enhance(self.base), keep=True)
+
+    def do_rotate(self, *_):
+        if self.base is not None:
+            self.set_base(self.base.transpose(Image.ROTATE_270))
+
+    def do_rotate_left(self, *_):
+        if self.base is not None:
+            self.set_base(self.base.transpose(Image.ROTATE_90))
+
+    def do_flip(self, *_):
+        if self.base is not None:
+            self.set_base(self.base.transpose(Image.FLIP_LEFT_RIGHT), keep=True)
+
+    def do_undo(self, *_):
+        if self.base is None:
+            return
+        self.set_mode('view')
+        self.base = self.orig
+        self.fx = None
+        self.reset_sliders()
+        self.render(keep=False)
+        self.fill_effects()
+        if self.frames:
+            self.anim_timer.start(self.frames[self.frame_i][1])
+
+    def do_color(self, on):
+        self.show_side('color', on)
+
+    def do_effects(self, on):
+        self.show_side('effects', on)
+
+    def do_info(self, on):
+        self.show_side('info', on)
+
+    def do_lens(self, on):
+        self.canvas.lens = on
+        self.settings.setValue('lens', 'true' if on else 'false')
+        self.canvas.update()
+
+    # ----- режимы поля: обрезка, сравнение, пипетка -----
+    def set_mode(self, mode, img2=None, names=('', '')):
+        for tid in ('crop', 'compare', 'pick'):
+            self.act[tid].setChecked(tid == mode)
+        self.canvas.set_mode(mode, img2, names)
+        self.show_zoom()
+
+    def do_crop(self, on):
+        c = self.canvas.crop
+        if not on and self.canvas.mode == 'crop' and c and c.width() >= 2 and c.height() >= 2:
+            self.apply_crop()
+            return
+        self.set_mode('crop' if on else 'view')
+        if on:
+            self.say('Выделите область мышью. Enter или кнопка «Обрезать» — обрезать, Esc — отмена.')
+        else:
+            self.show_status()
+
+    def apply_crop(self):
+        c = self.canvas.crop
+        self.set_mode('view')
+        if c and c.width() >= 2 and c.height() >= 2:
+            box = (round(c.left()), round(c.top()), round(c.right()), round(c.bottom()))
+            self.set_base(self.base.crop(box))
+        else:
+            self.show_status()
+
+    def do_pick(self, on):
+        self.set_mode('pick' if on else 'view')
+        if on:
+            self.say('Наведите на точку: цвет виден справа. Щелчок копирует его в буфер обмена. Esc — выход.')
+        else:
+            self.show_status()
+
+    def color_picked(self, c):
+        QApplication.clipboard().setText(c)
+        self.say('Цвет %s скопирован в буфер обмена.' % c)
+
+    def do_compare(self, on):
+        if not on:
+            self.set_mode('view')
+            self.show_status()
+            return
+        if self.dirty():
+            other, names = self.orig, ('Было', 'Стало')
+        else:
+            p, _ = QFileDialog.getOpenFileName(self, 'С каким снимком сравнить', self.folder, self.file_filter())
+            if not p:
+                self.act['compare'].setChecked(False)
+                return
+            try:
+                other = loader.load_pil(p)
+            except Exception as err:
+                QMessageBox.warning(self, APP, 'Не удалось открыть снимок: %s' % err)
+                self.act['compare'].setChecked(False)
+                return
+            names = (os.path.basename(self.path()), os.path.basename(p))
+        self.anim_timer.stop()
+        self.set_mode('compare', qimage(other), names)
+        self.canvas.swap = names[0] == 'Было'     # исходный снимок слева
+        self.say('Двигайте шторку мышью. Esc или кнопка «Сравнить» — выход.')
+
+    @staticmethod
+    def file_filter():
+        return 'Снимки (%s)' % ' '.join('*' + e for e in sorted(loader.EXT))
+
+    def do_combine(self, *_):
+        p, _ = QFileDialog.getOpenFileName(self, 'С каким снимком совместить', self.folder, self.file_filter())
+        if not p:
+            return
+        try:
+            other = loader.load_pil(p)
+        except Exception as err:
+            QMessageBox.warning(self, APP, 'Не удалось открыть снимок: %s' % err)
+            return
+        cur = self.result()
+        d = CombineDialog(self, cur, other)
+        if not d.exec():
+            return
+        c = d.choice()
+        a, b = (other, cur) if c['swap'] else (cur, other)
+        self.fx = None
+        self.reset_sliders()
+        self.set_base(ops.combine(a, b, c['mode'], c['opacity']))
+
+    def do_puzzle(self, *_):
+        PuzzleDialog(self, self.result(), self.path()).exec()
+
+    # ----- файлы -----
+    def leave_ok(self):
+        """Перед уходом со снимка: если есть правки, спросить, сохранить ли их."""
+        if not self.dirty():
+            return True
+        box = QMessageBox(self)
+        box.setWindowTitle(APP)
+        box.setText('На этом снимке есть несохранённые правки.')
+        save = box.addButton('Сохранить копию', QMessageBox.AcceptRole)
+        drop = box.addButton('Не сохранять', QMessageBox.DestructiveRole)
+        box.addButton('Отмена', QMessageBox.RejectRole)
+        box.exec()
+        if box.clickedButton() is save:
+            return self.save_copy(stay=False)
+        return box.clickedButton() is drop
+
+    def do_save(self, *_):
+        if self.dirty():
+            self.save_copy()
+
+    def save_copy(self, stay=True):
+        src = self.path()
+        stem, ext = os.path.splitext(os.path.basename(src))
+        ext = ext.lower()
+        if ext not in ops.SAVE_FORMATS or self.frames:
+            ext = '.png' if self.base.mode == 'RGBA' else '.jpg'
+        out = free_name(os.path.dirname(src), stem + ' — правка', ext)
+        try:
+            ops.save(self.result(), out, 93, exif_bytes(src))
+        except Exception as err:
+            QMessageBox.warning(self, APP, 'Не удалось сохранить: %s' % err)
+            return False
+        self.files.append(out)
+        self.meta[out] = (self.meta.get(src, self.meta_of(out))[0], os.path.getsize(out))
+        self.base = self.orig          # правки сохранены: уходить можно без вопроса
+        self.fx = None
+        self.reset_sliders()
+        if stay:
+            self.refill(out)
+            self.say('Сохранено: %s' % os.path.basename(out))
+        else:
+            self.view.append(out)      # лента обновится при следующем открытии списка
+            self.row_of[out] = len(self.view) - 1
+            it = QListWidgetItem(QIcon(self.blank), '')
+            it.setToolTip(os.path.basename(out))
+            it.setSizeHint(QSize(104, 72))
+            self.strip.blockSignals(True)
+            self.strip.addItem(it)
+            self.strip.blockSignals(False)
+        return True
+
+    def do_convert(self, *_):
+        d = ConvertDialog(self, len(self.view))
+        if not d.exec():
+            return
+        c = d.choice()
+        cur = self.path()
+        paths = list(self.view) if c['all'] else [cur]
+        outdir = os.path.join(self.folder, 'Преобразованные')
+        prog = QProgressDialog('Преобразование…', 'Остановить', 0, len(paths), self)
+        prog.setWindowTitle(APP)
+        prog.setWindowModality(Qt.WindowModal)
+        prog.setMinimumDuration(400)
+        ok, bad = 0, []
+        try:
+            os.makedirs(outdir, exist_ok=True)
+            for i, p in enumerate(paths):
+                prog.setValue(i)
+                if prog.wasCanceled():
+                    break
+                try:
+                    im = self.result() if p == cur else loader.load_pil(p)
+                    im = ops.fit_side(im, c['side'])
+                    stem = os.path.splitext(os.path.basename(p))[0]
+                    ops.save(im, free_name(outdir, stem, c['ext']), c['quality'], exif_bytes(p))
+                    ok += 1
+                except Exception as err:
+                    bad.append('%s: %s' % (os.path.basename(p), err))
+        except OSError as err:
+            bad.append(str(err))
+        prog.setValue(len(paths))
+        text = 'Готово, снимков: %d.\nПапка: %s' % (ok, outdir)
+        if bad:
+            text += '\n\nНе получилось (%d):\n%s' % (len(bad), '\n'.join(bad[:8]))
+        box = QMessageBox(self)
+        box.setWindowTitle(APP)
+        box.setText(text)
+        show = box.addButton('Открыть папку', QMessageBox.ActionRole)
+        box.addButton('Закрыть', QMessageBox.AcceptRole)
+        box.exec()
+        if box.clickedButton() is show:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(outdir))
+
+    def do_rename(self, *_):
+        src = self.path()
+        if not src or not self.leave_ok():
+            return
+        stem, ext = os.path.splitext(os.path.basename(src))
+        name, ok = QInputDialog.getText(self, 'Переименовать', 'Новое имя файла:', text=stem)
+        name = name.strip().rstrip('.')
+        if not ok or not name or name == stem:
+            return
+        if re.search(r'[\\/:*?"<>|]', name):
+            QMessageBox.warning(self, APP, 'В имени файла нельзя использовать знаки \\ / : * ? " < > |')
+            return
+        dst = os.path.join(os.path.dirname(src), name + ext)
+        if os.path.exists(dst):
+            QMessageBox.warning(self, APP, 'Файл с таким именем уже есть.')
+            return
+        try:
+            os.rename(src, dst)
+        except OSError as err:
+            QMessageBox.warning(self, APP, 'Не удалось переименовать: %s' % err)
+            return
+        self.files[self.files.index(src)] = dst
+        self.meta[dst] = self.meta.pop(src)
+        if src in self.thumbs:
+            self.thumbs[dst] = self.thumbs.pop(src)
+            self.thumb_asked.add(dst)
+        self.refill(dst)
+
+    def do_delete(self, *_):
+        src = self.path()
+        if not src:
+            return
+        box = QMessageBox(self)
+        box.setWindowTitle(APP)
+        box.setText('Удалить «%s» в корзину?' % os.path.basename(src))
+        yes = box.addButton('Удалить', QMessageBox.DestructiveRole)
+        box.addButton('Отмена', QMessageBox.RejectRole)
+        box.exec()
+        if box.clickedButton() is not yes:
+            return
+        try:
+            from send2trash import send2trash
+            send2trash(src)
+        except Exception as err:
+            QMessageBox.warning(self, APP, 'Не удалось удалить: %s' % err)
+            return
+        self.base = self.orig = None       # правки удалённого снимка не спрашиваем
+        self.files.remove(src)
+        self.meta.pop(src, None)
+        nxt = self.view[self.idx + 1] if self.idx + 1 < len(self.view) else \
+            (self.view[self.idx - 1] if self.idx > 0 else None)
+        self.refill(nxt)
+
+    # ----- показ -----
+    def do_slide(self, on):
+        if on:
+            self.slide_timer.start()
+        else:
+            self.slide_timer.stop()
+
+    def do_full(self, *_):
+        full = not self.isFullScreen()
+        self.bar.setVisible(not full)
+        self.strip.setVisible(not full)
+        self.status_row.setVisible(not full)
+        if full:
+            self.side_was = self.side.isVisible()
+            self.side.hide()
+            self.showFullScreen()
+        else:
+            self.side.setVisible(getattr(self, 'side_was', False))
+            self.showNormal()
+
+    # ---------- клавиши, перетаскивание, закрытие ----------
+    def keyPressEvent(self, e):
+        k = e.key()
+        vk = e.nativeVirtualKey()          # буквы работают и в русской раскладке
+        ctrl = bool(e.modifiers() & Qt.ControlModifier)
+        def letter(ch):
+            return k == getattr(Qt, 'Key_' + ch) or vk == ord(ch)
+        if k == Qt.Key_Escape:
+            if self.canvas.mode != 'view':
+                self.set_mode('view')
+                self.show_status()
+            elif self.isFullScreen():
+                self.do_full()
+            elif self.act['slide'].isChecked():
+                self.act['slide'].trigger()
+        elif k in (Qt.Key_Return, Qt.Key_Enter) and self.canvas.mode == 'crop':
+            self.apply_crop()
+        elif k in (Qt.Key_Left, Qt.Key_PageUp, Qt.Key_Backspace):
+            self.go(-1)
+        elif k in (Qt.Key_Right, Qt.Key_PageDown, Qt.Key_Space):
+            self.go(1)
+        elif k == Qt.Key_Home:
+            self.go(-len(self.view))
+        elif k == Qt.Key_End:
+            self.go(len(self.view))
+        elif k == Qt.Key_Delete:
+            self.do_delete()
+        elif k == Qt.Key_F2:
+            self.do_rename()
+        elif k == Qt.Key_F11:
+            self.do_full()
+        elif k in (Qt.Key_Plus, Qt.Key_Equal):
+            self.canvas.zoom_at(self.canvas.rect().center().toPointF(), 1.25)
+        elif k == Qt.Key_Minus:
+            self.canvas.zoom_at(self.canvas.rect().center().toPointF(), 0.8)
+        elif k == Qt.Key_0:
+            self.canvas.zoom_fit()
+        elif k == Qt.Key_1:
+            self.canvas.zoom_fit()
+            self.canvas.zoom_actual()
+        elif ctrl and letter('S'):
+            self.do_save()
+        elif ctrl and letter('O'):
+            self.open_dialog()
+        elif not ctrl and letter('R'):
+            self.do_rotate()
+        elif not ctrl and letter('L'):
+            self.act['lens'].trigger()
+        elif not ctrl and letter('I'):
+            self.act['info'].trigger()
+        else:
+            super().keyPressEvent(e)
+
+    def dragEnterEvent(self, e):
+        if e.mimeData().hasUrls():
+            e.acceptProposedAction()
+
+    def dropEvent(self, e):
+        urls = e.mimeData().urls()
+        if urls and urls[0].isLocalFile():
+            self.open_path(urls[0].toLocalFile())
+
+    def closeEvent(self, e):
+        if self.leave_ok():
+            self.gen += 1
+            self.pool.clear()
+            self.pool.waitForDone(2000)
+            e.accept()
+        else:
+            e.ignore()
+
+
+def main():
+    args = sys.argv[1:]
+    if args and args[0] == '--selftest':
+        import selftest
+        sys.exit(selftest.run(args[1] if len(args) > 1 else None))
+    app = QApplication(sys.argv)
+    app.setStyle('Fusion')
+    app.setStyleSheet(STYLE)
+    app.setApplicationName(APP)
+    w = Window()
+    w.show()
+    start = args[0] if args else w.settings.value('folder', '')
+    if start and os.path.exists(start):
+        w.open_path(start)
+    sys.exit(app.exec())
+
+
+if __name__ == '__main__':
+    main()

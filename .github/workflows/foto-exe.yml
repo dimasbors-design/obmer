@@ -1,0 +1,42 @@
+name: Просмотр фото (.exe)
+on:
+  push:
+    paths: ['foto/**', '.github/workflows/foto-exe.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Библиотеки
+        run: pip install -r foto/requirements.txt pyinstaller
+      - name: Проверка форматов и правок из исходников
+        run: python foto/foto.py --selftest
+      - name: Проверка окна (без экрана)
+        env:
+          QT_QPA_PLATFORM: offscreen
+          PYTHONIOENCODING: utf-8
+        run: python foto/tests/ui_check.py - shots
+      - name: Сборка
+        run: pyinstaller --noconfirm --windowed --name ProsmotrFoto --collect-all pillow_heif --collect-all rawpy --exclude-module PySide6.QtTest foto/foto.py
+      - name: Проверка собранной программы
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath dist\ProsmotrFoto\ProsmotrFoto.exe -ArgumentList '--selftest','selftest.txt' -Wait -PassThru
+          Get-Content selftest.txt -Encoding utf8
+          if ($p.ExitCode -ne 0) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ProsmotrFoto-windows
+          path: dist/ProsmotrFoto
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: snimki-okna
+          path: shots
+          if-no-files-found: ignore
