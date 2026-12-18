@@ -5,18 +5,21 @@
 <title>Часы</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <!-- Запасные часы для телефона. Этот файл лежит в памяти телефона и открывается в Fully Kiosk первым.
-     Пока домашний сервер не отвечает — показывает часы и «сервер не работает».
-     Как только сервер ответил — сам открывает полную панель с сервера. -->
+     Пока домашний сервер не отвечает — показывает часы и данные инвертора прямо с модуля (ESP).
+     Если молчит и модуль — «сервер не работает». Как только сервер ответил — сам открывает полную панель. -->
 <style>
 html,body{margin:0;padding:0;height:100%;background:#000;color:#f2f2f2;overflow:hidden;
   font-family:Roboto,"Helvetica Neue",Arial,sans-serif;-webkit-user-select:none;user-select:none;}
-#left{position:absolute;left:0;right:0;top:6vh;text-align:center;}
-#time{font-size:24vw;font-weight:300;line-height:1;letter-spacing:-0.02em;display:inline-block;transform:scaleY(1.2);transform-origin:50% 0;}
+#left{position:absolute;left:0;right:0;top:3vh;text-align:center;}
+#time{font-size:20vw;font-weight:300;line-height:1;letter-spacing:-0.02em;display:inline-block;transform:scaleY(1.2);transform-origin:50% 0;}
 #sec{font-size:5vw;color:#777;font-weight:300;vertical-align:top;margin-left:0.5vw;}
-#dow{font-size:5.6vw;color:#ffb84d;font-weight:300;margin-top:9vh;}
+#dow{font-size:5.6vw;color:#ffb84d;font-weight:300;margin-top:7vh;}
 #dow small{color:#aaa;font-size:0.8em;margin-left:1.5vw;}
+#inv{position:absolute;left:0;right:0;bottom:5vh;text-align:center;font-size:6vw;color:#ddd;font-weight:300;white-space:nowrap;}
+#inv b{font-weight:300;color:#7fd6a0;} #inv.low b{color:#ffb84d;} #inv.crit b{color:#ff6a5a;} #inv.old{opacity:0.45;}
+#inv small{display:block;font-size:0.7em;color:#999;margin-top:1vh;} #inv small.off{color:#ff6a5a;}
 #srv{position:absolute;left:0;right:0;bottom:6vh;text-align:center;font-size:4.4vw;color:#ff6a5a;font-weight:300;}
-.night #time{color:#7090b4;} .night #sec{color:#2e3c50;} .night #dow,.night #dow small{color:#4a6282;} .night #srv{color:#7a3a36;}
+.night #time{color:#7090b4;} .night #sec{color:#2e3c50;} .night #dow,.night #dow small{color:#4a6282;} .night #srv{color:#7a3a36;} .night #inv,.night #inv b,.night #inv small{color:#4a6282;}
 </style>
 </head>
 <body>
@@ -24,6 +27,7 @@ html,body{margin:0;padding:0;height:100%;background:#000;color:#f2f2f2;overflow:
   <div><span id="time">--:--</span><span id="sec">--</span></div>
   <div id="dow"></div>
 </div>
+<div id="inv"></div>
 <div id="srv">сервер не работает</div>
 <script>
 (function(){
@@ -49,6 +53,38 @@ html,body{margin:0;padding:0;height:100%;background:#000;color:#f2f2f2;overflow:
     setTimeout(tick, 1000-now.getMilliseconds()+5);
   }
   tick();
+  // ===== Инвертор прямо с модуля (без сервера) =====
+  // p.bmp: ширина 10+заряд% (+200, если есть сеть), высота 1+расход/10 Вт; r.bmp: ширина 2+минут «хватит», 1 — неизвестно
+  var ESP=['http://esp-inverter2.local','http://10.0.1.9'], espI=0, IV=null;
+  function drawInv(){
+    var ok = IV && new Date().getTime()-IV.t < 120*1000;
+    $('srv').style.display = ok ? 'none' : '';
+    if(!ok){ $('inv').innerHTML=''; return; }
+    var s='<b>'+IV.pct+' %</b> · Дом '+IV.load+' Вт', sub=IV.grid?'сеть есть':'нет сети';
+    if(!IV.grid && IV.mins!=null){ var h=Math.floor(IV.mins/60);
+      sub += ' · ' + (h>=48 ? 'хватит больше 2 суток' : 'хватит ≈ '+(h?h+' ч ':'')+(h>=10?'':(IV.mins%60)+' мин')); }
+    $('inv').className=(IV.pct<=20?'crit':IV.pct<=40?'low':'')+(new Date().getTime()-IV.t>30*1000?' old':'');
+    $('inv').innerHTML=s+'<small class="'+(IV.grid?'':'off')+'">'+sub+'</small>';
+  }
+  function pollEsp(){
+    var base=ESP[espI], im=new Image(), done=false;
+    function fail(){ espI=(espI+1)%ESP.length; drawInv(); }
+    var to=setTimeout(function(){ if(done) return; done=true; im.onload=im.onerror=null; fail(); }, 8000);
+    im.onload=function(){
+      if(done) return; done=true; clearTimeout(to);
+      var w=im.naturalWidth||im.width, h=im.naturalHeight||im.height;
+      if(w<10){ drawInv(); return; }
+      var g=w>=200; if(g) w-=200;
+      IV={pct:w-10, load:(h-1)*10, grid:g, mins:IV?IV.mins:null, t:new Date().getTime()}; drawInv();
+      var ri=new Image();
+      ri.onload=function(){ var rw=ri.naturalWidth||ri.width; if(IV){ IV.mins = rw>=2 ? rw-2 : null; drawInv(); } };
+      ri.src=base+'/r.bmp?t='+new Date().getTime();
+    };
+    im.onerror=function(){ if(done) return; done=true; clearTimeout(to); fail(); };
+    im.src=base+'/p.bmp?t='+new Date().getTime();
+  }
+  pollEsp(); setInterval(pollEsp, 10*1000);
+
   var going=false;
   function probe(){
     if(going) return;
