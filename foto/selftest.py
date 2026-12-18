@@ -100,5 +100,7 @@ def run(report=None):
         with open(report, 'w', encoding='utf8') as f:
             f.write(text)
     else:
+        if hasattr(sys.stdout, 'reconfigure'):       # консоль Windows не всегда умеет русские буквы
+            sys.stdout.reconfigure(encoding='utf-8', errors='replace')
         print(text)
     return 1 if bad else 0

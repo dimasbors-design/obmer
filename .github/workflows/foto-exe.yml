@@ -20,7 +20,6 @@ jobs:
       - name: Проверка окна (без экрана)
         env:
           QT_QPA_PLATFORM: offscreen
-          PYTHONIOENCODING: utf-8
         run: python foto/tests/ui_check.py - shots
       - name: Сборка
         run: pyinstaller --noconfirm --windowed --name ProsmotrFoto --collect-all pillow_heif --collect-all rawpy --exclude-module PySide6.QtTest foto/foto.py
