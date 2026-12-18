@@ -132,9 +132,10 @@ def _vignette(rgb, power=0.6):
 
 def fx_pencil(rgb):
     import numpy as np
-    g = rgb.convert('L')
+    g = rgb.convert('L').filter(ImageFilter.MedianFilter(3))
     blur = g.filter(ImageFilter.GaussianBlur(max(2, max(rgb.size) / 220)))
-    d = np.clip(_arr(g) / np.maximum(_arr(blur), 1), 0, 1) ** 2.4 * 255
+    # +14: в тёмных местах шум снимка не превращается в россыпь точек
+    d = np.clip((_arr(g) + 14) / (_arr(blur) + 14), 0, 1) ** 2.4 * 255
     return Image.fromarray(d.astype('uint8')).convert('RGB')
 
 
