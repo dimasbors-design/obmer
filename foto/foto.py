@@ -472,6 +472,8 @@ class Window(QMainWindow):
         self.dir_model.setRootPath('')
         self.dir_model.directoryLoaded.connect(self.dir_loaded)
         self.tree_wait = set()                 # папки на пути к открытой, которые дерево ещё дочитывает
+        self.tree_timer = QTimer(self, singleShot=True, interval=150)    # дерево дочитало и расставило строки
+        self.tree_timer.timeout.connect(lambda: self.tree.scrollTo(self.tree.currentIndex()))
         self.tree = QTreeView()
         self.tree.setModel(self.dir_model)
         self.tree.setHeaderHidden(True)
@@ -501,7 +503,7 @@ class Window(QMainWindow):
         key = os.path.normcase(os.path.normpath(path))
         if key in self.tree_wait:
             self.tree_wait.discard(key)
-            self.tree.scrollTo(self.tree.currentIndex())
+            self.tree_timer.start()
 
     def folder_step(self, d):
         """Стрелки над папками, как в Проводнике: -1 назад, 1 вперёд, 0 на уровень выше."""
@@ -520,6 +522,7 @@ class Window(QMainWindow):
         index = self.dir_model.index(self.folder) if self.folder else QModelIndex()
         self.tree.setCurrentIndex(index)
         self.tree.scrollTo(index)
+        self.tree_timer.start()
         self.tree_wait = set()
         p = self.folder
         while p and os.path.dirname(p) != p:

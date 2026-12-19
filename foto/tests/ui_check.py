@@ -252,13 +252,11 @@ same = os.path.samefile
 def click_folder(path):
     spot = lambda: t.visualRect(m.index(path)).center()     # строку ищем каждый раз заново: дерево дочитывает папки
     seen = lambda: t.viewport().rect().contains(spot())
-    t.scrollTo(m.index(path))
-    for _ in range(50):                     # дерево читает папки в фоне: ждём, пока строка появится
-        wait(100)
+    for _ in range(40):                     # дерево читает папки в фоне: строки добавляются, и нужная сдвигается
+        t.scrollTo(m.index(path))
+        wait(250)
         if seen():
             break
-        t.scrollTo(m.index(path))
-    wait(500)                               # и убеждаемся, что дерево после этого само никуда не уехало
     at = spot()
     check(seen() and same(m.filePath(t.indexAt(at)), path), 'папка видна в дереве: %s (точка %d, %d в поле %d × %d, под ней %s)'
           % (os.path.basename(path), at.x(), at.y(), t.viewport().width(), t.viewport().height(), m.filePath(t.indexAt(at))))
@@ -288,6 +286,14 @@ w.folders_act.trigger()
 check(not w.folders.isVisible(), 'кнопка «Папки» убирает панель')
 w.folders_act.trigger()
 check(w.folders.isVisible(), 'кнопка «Папки» возвращает панель')
+t.collapseAll()
+t.scrollToTop()
+w.open_path(os.path.join(pap[0], 'foto_0.jpg'))         # как кнопкой «Открыть»: дерево само раскрывается до папки
+wait(1500)
+row = t.visualRect(t.currentIndex())
+check(same(m.filePath(t.currentIndex()), pap[0]) and t.viewport().rect().contains(row.center()),
+      'после «Открыть» дерево само показывает открытую папку (строка на высоте %d из %d)' % (row.center().y(), t.viewport().height()))
+shot('papki_posle_otkryt')
 print('ГОТОВО')
 w.open_folder(work)                         # отпустить проверочные папки перед удалением
 shutil.rmtree(root, ignore_errors=True)
