@@ -14,6 +14,13 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QFrame, QHB
                                QMessageBox, QProgressDialog, QPushButton, QSizePolicy, QSlider, QStackedWidget,
                                QToolBar, QToolButton, QVBoxLayout, QWidget)
 
+try:                                   # видео: если модуля нет, программа работает только с фото
+    from PySide6.QtMultimedia import QAudioOutput, QMediaMetaData, QMediaPlayer
+    from PySide6.QtMultimediaWidgets import QVideoWidget
+    VIDEO = True
+except Exception:
+    VIDEO = False
+
 import cutout
 import loader
 import ops
@@ -21,7 +28,7 @@ from canvas import Canvas
 from dialogs import ButtonsDialog, CombineDialog, ConvertDialog, PlaceDialog, PuzzleDialog, free_name, qimage
 
 APP = 'Просмотр фото'
-VERSION = '0.2'
+VERSION = '0.3'
 MAX_THUMBS = 1500       # сколько миниатюр держать в памяти (около 35 МБ)
 
 # кнопка: имя, надпись, подсказка, отмечаемая ли
@@ -56,6 +63,7 @@ SORTS = ['Сначала новые', 'Сначала старые', 'По им�
 SLIDERS = [('brightness', 'Яркость'), ('contrast', 'Контраст'), ('saturation', 'Насыщенность'),
            ('warmth', 'Теплее / холоднее'), ('sharpness', 'Резкость')]
 KEYS_HELP = '''← →  листать снимки (или стрелки у краёв снимка)
+Пробел  следующий снимок; на видео — пауза и пуск
 Колесо мыши  приблизить и отдалить
 Двойной щелчок  настоящий размер и обратно
 L  лупа под курсором
@@ -166,6 +174,8 @@ class Window(QMainWindow):
         self.scope = 0          # к чему применять правки: 0 всё, 1 предмет, 2 фон
         self.picker = None
         self.sam_proc = None
+        self.video = None       # путь к видео, которое сейчас показано
+        self.video_error = ''
         self.adj = {k: 0 for k, _ in SLIDERS}
         self.frames = None      # кадры анимации
         self.frame_i = 0
@@ -216,10 +226,15 @@ class Window(QMainWindow):
         self.side = self.build_side()
         self.side.hide()
 
+        self.stack = QStackedWidget()          # поле снимка или видео
+        self.stack.addWidget(self.canvas)
+        self.video_icon = QIcon(self.video_tile())
+        if VIDEO:
+            self.stack.addWidget(self.build_video())
         mid = QHBoxLayout()
         mid.setContentsMargins(0, 0, 0, 0)
         mid.setSpacing(0)
-        mid.addWidget(self.canvas, 1)
+        mid.addWidget(self.stack, 1)
         mid.addWidget(self.side)
         line = QHBoxLayout()
         line.setContentsMargins(0, 0, 0, 0)
@@ -266,8 +281,137 @@ class Window(QMainWindow):
         self.render_timer = QTimer(self, singleShot=True, timeout=self.render)
         self.thumb_timer = QTimer(self, singleShot=True, timeout=self.ask_thumbs)
         self.anim_timer = QTimer(self, singleShot=True, timeout=self.next_frame)
-        self.slide_timer = QTimer(self, interval=3500, timeout=lambda: self.go(1, wrap=True))
+        self.slide_timer = QTimer(self, interval=3500, timeout=self.slide_tick)
         self.update_actions()
+
+    # ---------- видео ----------
+    def video_tile(self):
+        """Значок видео для ленты: тёмная плитка с треугольником «пуск»."""
+        pm = QPixmap(96, 64)
+        pm.fill(QColor(44, 44, 49))
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(228, 228, 231))
+        p.drawPolygon([QPointF(38, 18), QPointF(38, 46), QPointF(62, 32)])
+        p.end()
+        return pm
+
+    def build_video(self):
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+        self.video_view = QVideoWidget()
+        lay.addWidget(self.video_view, 1)
+        self.video_note = QLabel()
+        self.video_note.setAlignment(Qt.AlignCenter)
+        self.video_note.setWordWrap(True)
+        self.video_note.hide()
+        lay.addWidget(self.video_note, 1)
+        row = QHBoxLayout()
+        row.setContentsMargins(10, 6, 10, 6)
+        row.setSpacing(10)
+        self.play_btn = QPushButton('Пауза')
+        self.play_btn.setFixedWidth(84)
+        self.play_btn.setFocusPolicy(Qt.NoFocus)
+        self.play_btn.clicked.connect(self.toggle_play)
+        self.seek = QSlider(Qt.Horizontal)
+        self.seek.setFocusPolicy(Qt.NoFocus)
+        self.seek.sliderMoved.connect(lambda v: self.player.setPosition(v))
+        self.time_label = QLabel('0:00 / 0:00')
+        self.volume = QSlider(Qt.Horizontal)
+        self.volume.setFocusPolicy(Qt.NoFocus)
+        self.volume.setRange(0, 100)
+        self.volume.setFixedWidth(110)
+        self.volume.setValue(int(self.settings.value('volume', 70)))
+        self.volume.setToolTip('Громкость')
+        self.volume.valueChanged.connect(self.set_volume)
+        prev, nxt = QPushButton('‹ Назад'), QPushButton('Дальше ›')    # листание мышью: на видео нет стрелок у краёв
+        for b, d in ((prev, -1), (nxt, 1)):
+            b.setFocusPolicy(Qt.NoFocus)
+            b.clicked.connect(lambda _=False, d=d: self.go(d))
+        row.addWidget(prev)
+        row.addWidget(self.play_btn)
+        row.addWidget(self.seek, 1)
+        row.addWidget(self.time_label)
+        row.addSpacing(14)
+        row.addWidget(QLabel('Звук'))
+        row.addWidget(self.volume)
+        row.addWidget(nxt)
+        lay.addLayout(row)
+        self.player = QMediaPlayer(self)
+        self.audio = QAudioOutput(self)
+        self.audio.setVolume(self.volume.value() / 100)
+        self.player.setAudioOutput(self.audio)
+        self.player.setVideoOutput(self.video_view)
+        self.video_frames = 0                  # сколько кадров показано: для проверки
+        self.video_view.videoSink().videoFrameChanged.connect(self.video_frame)
+        self.player.positionChanged.connect(self.video_moved)
+        self.player.durationChanged.connect(lambda d: (self.seek.setRange(0, d), self.show_status()))
+        self.player.playbackStateChanged.connect(
+            lambda st: self.play_btn.setText('Пауза' if st == QMediaPlayer.PlayingState else 'Пуск'))
+        self.player.mediaStatusChanged.connect(self.video_status)
+        self.player.errorOccurred.connect(self.video_failed)
+        return page
+
+    @staticmethod
+    def clock(ms):
+        s = max(0, int(ms)) // 1000
+        return '%d:%02d:%02d' % (s // 3600, s // 60 % 60, s % 60) if s >= 3600 else '%d:%02d' % (s // 60, s % 60)
+
+    def set_volume(self, v):
+        self.audio.setVolume(v / 100)
+        self.settings.setValue('volume', v)
+
+    def toggle_play(self):
+        if self.video:
+            if self.player.playbackState() == QMediaPlayer.PlayingState:
+                self.player.pause()
+            else:
+                self.player.play()
+
+    def video_frame(self, frame):
+        if frame.isValid():
+            self.video_frames += 1
+
+    def video_moved(self, pos):
+        if not self.seek.isSliderDown():
+            self.seek.setValue(pos)
+        self.time_label.setText('%s / %s' % (self.clock(pos), self.clock(self.player.duration())))
+
+    def video_status(self, st):
+        if st == QMediaPlayer.EndOfMedia and self.act['slide'].isChecked():
+            self.go(1, wrap=True)                 # слайд-шоу: видео доиграло, дальше
+
+    def video_failed(self, err, text=''):
+        self.video_error = text or 'Не удалось воспроизвести это видео'
+        self.video_view.hide()
+        self.video_note.setText('%s\n%s' % (os.path.basename(self.video or ''), self.video_error))
+        self.video_note.show()
+
+    def show_video(self, path):
+        self.video = path
+        self.video_error = ''
+        self.video_note.hide()
+        self.video_view.show()
+        self.stack.setCurrentIndex(1)
+        self.seek.setValue(0)
+        self.player.setSource(QUrl.fromLocalFile(path))
+        self.player.play()
+
+    def stop_video(self):
+        """Остановить видео и отпустить файл: иначе Windows не даст его удалить или переименовать."""
+        if self.video:
+            self.video = None
+            self.player.stop()
+            self.player.setSource(QUrl())
+        self.stack.setCurrentIndex(0)
+
+    def slide_tick(self):
+        if self.video and not self.video_error and self.player.playbackState() == QMediaPlayer.PlayingState:
+            return                                # видео показываем до конца
+        self.go(1, wrap=True)
 
     # ---------- верхняя полоса ----------
     def build_bar(self):
@@ -309,7 +453,9 @@ class Window(QMainWindow):
     def update_actions(self):
         has = self.base is not None
         for tid, a in self.act.items():
-            if tid not in ('lens', 'full'):
+            if tid in ('rename', 'delete', 'slide', 'info'):
+                a.setEnabled(self.path() is not None)      # это работает и для видео
+            elif tid not in ('lens', 'full'):
                 a.setEnabled(has)
         dirty = self.dirty()
         self.act['save'].setEnabled(dirty)
@@ -437,11 +583,19 @@ class Window(QMainWindow):
         if not self.side.isVisible() or self.pages.currentIndex() != 0:
             return
         self.gps = None
-        if self.base is None:
+        if self.base is None and not self.video:
             self.info_text.setText('')
             self.map_btn.hide()
             return
-        rows, self.gps = loader.info(self.path(), self.orig.size)
+        if self.video:
+            rows, _ = loader.info(self.video)
+            size = self.player.metaData().value(QMediaMetaData.Resolution)
+            if size and size.isValid():
+                rows.append(('Разрешение', '%d × %d' % (size.width(), size.height())))
+            if self.player.duration() > 0:
+                rows.append(('Длительность', self.clock(self.player.duration())))
+        else:
+            rows, self.gps = loader.info(self.path(), self.orig.size)
         html = ''.join('<tr><td style="color:#a1a1aa;padding:3px 10px 3px 0">%s</td><td>%s</td></tr>'
                        % (a, str(b).replace('&', '&amp;').replace('<', '&lt;')) for a, b in rows)
         self.info_text.setText('<table>%s</table>' % html)
@@ -475,7 +629,7 @@ class Window(QMainWindow):
         и папка со снимками выглядит пустой."""
         p, _ = QFileDialog.getOpenFileName(self, 'Выберите любой снимок: откроется вся его папка',
                                            self.folder or os.path.expanduser('~'),
-                                           self.file_filter() + ';;Все файлы (*)')
+                                           self.file_filter(video=True) + ';;Все файлы (*)')
         if p:
             self.open_path(p)
 
@@ -497,11 +651,11 @@ class Window(QMainWindow):
         if not self.leave_ok():
             return
         try:
-            names = [e.path for e in os.scandir(folder) if e.is_file() and loader.is_image(e.name)]
+            names = [e.path for e in os.scandir(folder) if e.is_file() and self.is_media(e.name)]
             if not names:                     # снимки лежат глубже: берём их из вложенных папок
                 for root, dirs, fs in os.walk(folder):
                     dirs[:] = [d for d in dirs if d[:1] not in '.$']
-                    names += [os.path.join(root, f) for f in fs if loader.is_image(f)]
+                    names += [os.path.join(root, f) for f in fs if self.is_media(f)]
                     if len(names) > 20000:
                         break
         except OSError as err:
@@ -523,6 +677,10 @@ class Window(QMainWindow):
         self.search.clear()
         self.search.blockSignals(False)
         self.refill(select)
+
+    @staticmethod
+    def is_media(name):
+        return loader.is_image(name) or (VIDEO and loader.is_video(name))
 
     @staticmethod
     def meta_of(p, use_exif=True):
@@ -549,7 +707,7 @@ class Window(QMainWindow):
         self.strip.blockSignals(True)
         self.strip.clear()
         for p in files:
-            it = QListWidgetItem(self.thumbs.get(p) or QIcon(self.blank), '')
+            it = QListWidgetItem(self.video_icon if loader.is_video(p) else self.thumbs.get(p) or QIcon(self.blank), '')
             it.setToolTip(os.path.basename(p))
             it.setSizeHint(QSize(104, 72))
             self.strip.addItem(it)
@@ -580,7 +738,7 @@ class Window(QMainWindow):
             last = first + 20
         for row in range(max(0, first - 6), min(len(self.view), last + 24)):
             p = self.view[row]
-            if p not in self.thumb_asked:
+            if p not in self.thumb_asked and not loader.is_video(p):
                 self.thumb_asked.add(p)
                 self.pool.start(ThumbJob(self.thumb_sig, self.gen, p))
 
@@ -643,8 +801,18 @@ class Window(QMainWindow):
         self.cut_emb = None
         self.stop_sam()
         self.reset_sliders()
+        if VIDEO:
+            self.stop_video()
         p = self.path()
         error = ''
+        if p and loader.is_video(p):
+            self.canvas.set_image(None)
+            self.select_row(idx)
+            self.show_video(p)
+            self.show_status()
+            self.fill_info()
+            self.update_actions()
+            return
         if p:
             QApplication.setOverrideCursor(Qt.WaitCursor)
             try:
@@ -717,7 +885,7 @@ class Window(QMainWindow):
 
     def show_status(self):
         p = self.path()
-        if not p or self.base is None:
+        if not p or (self.base is None and not self.video):
             self.status.setText(self.folder or ' ')
             self.setWindowTitle(APP)
             self.zoom_label.setText(' ')
@@ -726,7 +894,12 @@ class Window(QMainWindow):
         parts = [os.path.basename(p)]
         if date:
             parts.append(loader.date_text(date))
-        parts.append('%d × %d' % self.base.size)
+        if self.video:
+            self.zoom_label.setText(' ')
+            if self.player.duration() > 0:
+                parts.append('видео ' + self.clock(self.player.duration()))
+        else:
+            parts.append('%d × %d' % self.base.size)
         parts.append(loader.size_text(size))
         parts.append('%d из %d' % (self.idx + 1, len(self.view)))
         if self.scope and self.cut_mask is not None:
@@ -735,7 +908,8 @@ class Window(QMainWindow):
             parts.append('есть несохранённые правки')
         self.status.setText('   ·   '.join(parts))
         self.setWindowTitle('%s — %s' % (os.path.basename(p), APP))
-        self.show_zoom()
+        if not self.video:
+            self.show_zoom()
 
     def show_zoom(self):
         if self.canvas.img and self.canvas.mode != 'pick':
@@ -1109,8 +1283,9 @@ class Window(QMainWindow):
         self.say('Двигайте шторку мышью. Esc или кнопка «Сравнить» — выход.')
 
     @staticmethod
-    def file_filter():
-        return 'Снимки (%s)' % ' '.join('*' + e for e in sorted(loader.EXT))
+    def file_filter(video=False):
+        exts = sorted(loader.EXT | loader.VIDEO_EXT) if video and VIDEO else sorted(loader.EXT)
+        return '%s (%s)' % ('Снимки и видео' if video and VIDEO else 'Снимки', ' '.join('*' + e for e in exts))
 
     def do_combine(self, *_):
         p, _ = QFileDialog.getOpenFileName(self, 'С каким снимком совместить', self.folder, self.file_filter())
@@ -1191,7 +1366,7 @@ class Window(QMainWindow):
             return
         c = d.choice()
         cur = self.path()
-        paths = list(self.view) if c['all'] else [cur]
+        paths = [p for p in self.view if not loader.is_video(p)] if c['all'] else [cur]
         outdir = os.path.join(self.folder, 'Преобразованные')
         prog = QProgressDialog('Преобразование…', 'Остановить', 0, len(paths), self)
         prog.setWindowTitle(APP)
@@ -1233,6 +1408,8 @@ class Window(QMainWindow):
             return
         stem, ext = os.path.splitext(os.path.basename(src))
         name, ok = QInputDialog.getText(self, 'Переименовать', 'Новое имя файла:', text=stem)
+        if ok and VIDEO:
+            self.stop_video()                  # отпустить файл
         name = name.strip().rstrip('.')
         if not ok or not name or name == stem:
             return
@@ -1269,6 +1446,8 @@ class Window(QMainWindow):
             return
         try:
             from send2trash import send2trash
+            if VIDEO:
+                self.stop_video()              # отпустить файл
             send2trash(src)
         except Exception as err:
             QMessageBox.warning(self, APP, 'Не удалось удалить: %s' % err)
@@ -1319,6 +1498,8 @@ class Window(QMainWindow):
             self.apply_crop()
         elif k in (Qt.Key_Left, Qt.Key_PageUp, Qt.Key_Backspace):
             self.go(-1)
+        elif k == Qt.Key_Space and self.video:
+            self.toggle_play()
         elif k in (Qt.Key_Right, Qt.Key_PageDown, Qt.Key_Space):
             self.go(1)
         elif k == Qt.Key_Home:
@@ -1366,6 +1547,8 @@ class Window(QMainWindow):
         if self.leave_ok():
             self.gen += 1
             self.stop_sam()
+            if VIDEO:
+                self.stop_video()
             self.pool.clear()
             self.pool.waitForDone(2000)
             e.accept()
@@ -1389,7 +1572,8 @@ def main():
     if args and args[0] == '--shot':        # проверка сборки: открыть папку, сохранить снимок окна, выйти
         w.open_path(args[1])
         w.act['effects'].trigger()
-        QTimer.singleShot(3000, lambda: (w.grab().save(args[2]), app.exit(0 if w.base is not None else 1)))
+        ok = lambda: w.base is not None or (w.video and not w.video_error and w.video_frames > 0)
+        QTimer.singleShot(4000, lambda: (w.grab().save(args[2]), app.exit(0 if ok() else 1)))
         sys.exit(app.exec())
     start = args[0] if args else w.settings.value('folder', '')
     if start and os.path.exists(start):

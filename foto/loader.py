@@ -20,6 +20,7 @@ Image.MAX_IMAGE_PIXELS = 400_000_000
 RAW_EXT = {'.cr2', '.cr3', '.nef', '.arw', '.dng', '.orf', '.rw2', '.raf', '.pef', '.srw'}
 EXT = {'.jpg', '.jpeg', '.jfif', '.png', '.gif', '.webp', '.avif', '.bmp', '.ico', '.svg',
        '.heic', '.heif', '.tif', '.tiff', '.tga', '.dds', '.psd'} | RAW_EXT
+VIDEO_EXT = {'.mp4', '.mov', '.m4v', '.avi', '.mkv', '.wmv', '.webm', '.3gp', '.mts', '.mpg'}
 MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа',
           'сентября', 'октября', 'ноября', 'декабря']
 
@@ -30,6 +31,10 @@ def ext(path):
 
 def is_image(path):
     return ext(path) in EXT
+
+
+def is_video(path):
+    return ext(path) in VIDEO_EXT
 
 
 def _svg(path, size):
@@ -111,7 +116,7 @@ def load_frames(path, limit=400):
 
 def _exif(path):
     """Сведения снимка тремя словарями: основные, съёмка, место. None, если их нет."""
-    if ext(path) in ('.svg', '.dds', '.tga', '.bmp', '.ico', '.gif', '.psd'):
+    if ext(path) in ('.svg', '.dds', '.tga', '.bmp', '.ico', '.gif', '.psd') or is_video(path):
         return None
     try:
         with Image.open(path) as im:

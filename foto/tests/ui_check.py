@@ -34,6 +34,8 @@ BIG = own[-1]                     # самый большой снимок: на
 CUT_AT = (float(sys.argv[3]), float(sys.argv[4])) if len(sys.argv) > 4 else (0.25, 0.3)   # где щёлкнуть по предмету
 BOX = [float(v) for v in sys.argv[5:9]] if len(sys.argv) > 8 else (0.0, 0.0, 0.52, 0.52)     # рамка вокруг предмета
 selftest.make_samples(work)
+HERE = os.path.dirname(os.path.abspath(__file__))
+shutil.copy(os.path.join(HERE, 'sample.mp4'), os.path.join(work, 'z_video.mp4'))
 os.environ['XDG_CONFIG_HOME'] = tempfile.mkdtemp()      # настройки проверки не трогают настоящие
 
 app = QApplication(sys.argv[:1])
@@ -65,13 +67,13 @@ def check(cond, text):
 shot('pusto')
 w.open_path(work)
 wait(1500)
-check(len(w.view) == len(own) + 13, 'в ленте все снимки: %d' % len(w.view))
+check(len(w.view) == len(own) + 13 + (1 if foto.VIDEO else 0), 'в ленте все снимки: %d' % len(w.view))
 dates = [w.meta[p][0] for p in w.view]
 check(dates == sorted(dates, reverse=True), 'порядок: сначала новые')
 bad = []
 for i in range(len(w.view)):
     w.load(i)
-    if w.base is None:
+    if w.base is None and not w.video:
         bad.append(os.path.basename(w.path()))
 check(not bad, 'все форматы открываются в окне %s' % bad)
 w.sort.setCurrentIndex(2)
@@ -202,6 +204,27 @@ if foto.cutout.available():
     w.do_undo()
 else:
     print('--   нейросети нет, выделение предмета не проверялось')
+if foto.VIDEO:
+    vid = [i for i, p in enumerate(w.view) if p.endswith('z_video.mp4')][0]
+    w.load(vid)
+    for _ in range(100):
+        if w.player.duration() > 0 or w.video_error:
+            break
+        wait(100)
+    wait(700)
+    check(w.video and not w.video_error and w.player.duration() > 2000,
+          'видео открывается: %s %s' % (w.clock(w.player.duration()), w.video_error))
+    check(w.player.position() > 0, 'видео идёт: %d мс' % w.player.position())
+    check(w.video_frames > 3, 'кадры видео показываются: %d' % w.video_frames)
+    shot('video')
+    QTest.keyClick(w, Qt.Key_Space)
+    wait(200)
+    check(w.player.playbackState() == foto.QMediaPlayer.PausedState, 'пробел ставит видео на паузу')
+    w.act['info'].trigger()
+    check('Длительность' in w.info_text.text(), 'сведения о видео')
+    w.act['info'].trigger()
+    QTest.keyClick(w, Qt.Key_Left)
+    check(w.video is None and w.base is not None and w.stack.currentIndex() == 0, 'с видео обратно на снимок')
 w.search.setText(os.path.splitext(own[0])[0])
 wait()
 check(len(w.view) == 1, 'поиск по имени')

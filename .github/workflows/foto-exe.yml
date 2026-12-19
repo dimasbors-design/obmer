@@ -42,6 +42,13 @@ jobs:
           python -c "import sys, os; sys.path.insert(0, 'foto'); import selftest; os.makedirs('samples'); selftest.make_samples('samples'); selftest.picture(1600, 1200).save('samples/b_photo.jpg')"
           $p = Start-Process -FilePath dist\ProsmotrFoto\ProsmotrFoto.exe -ArgumentList '--shot','samples','shots\20_exe_okno.png' -Wait -PassThru
           if ($p.ExitCode -ne 0 -or -not (Test-Path shots\20_exe_okno.png)) { exit 1 }
+      - name: Собранная программа показывает видео
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory samples_video | Out-Null
+          Copy-Item foto\tests\sample.mp4 samples_video\video.mp4
+          $p = Start-Process -FilePath dist\ProsmotrFoto\ProsmotrFoto.exe -ArgumentList '--shot','samples_video','shots\21_exe_video.png' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { exit 1 }
       - uses: actions/upload-artifact@v4
         with:
           name: ProsmotrFoto-windows
