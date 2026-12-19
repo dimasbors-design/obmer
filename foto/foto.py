@@ -1572,8 +1572,16 @@ def main():
     if args and args[0] == '--shot':        # проверка сборки: открыть папку, сохранить снимок окна, выйти
         w.open_path(args[1])
         w.act['effects'].trigger()
-        ok = lambda: w.base is not None or (w.video and not w.video_error and w.video_frames > 0)
-        QTimer.singleShot(4000, lambda: (w.grab().save(args[2]), app.exit(0 if ok() else 1)))
+        def shot_video():                   # видео снимаем с экрана на ходу: grab() его картинку не видит
+            if w.video and not w.video_error and w.video_frames > 12:
+                g = w.geometry()
+                w.screen().grabWindow(0, g.x(), g.y(), g.width(), g.height()).save(args[2])
+                kadr = w.video_view.videoSink().videoFrame().toImage()      # сам кадр, как его отдал проигрыватель
+                app.exit(0 if kadr.save(args[2][:-4] + '_kadr.png') else 1)
+        poll = QTimer(w)
+        poll.timeout.connect(shot_video)
+        poll.start(200)
+        QTimer.singleShot(4000, lambda: (w.grab().save(args[2]), app.exit(0 if w.base is not None else 1)))
         sys.exit(app.exec())
     start = args[0] if args else w.settings.value('folder', '')
     if start and os.path.exists(start):
