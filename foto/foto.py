@@ -473,7 +473,7 @@ class Window(QMainWindow):
         self.dir_model.directoryLoaded.connect(self.dir_loaded)
         self.tree_wait = set()                 # папки на пути к открытой, которые дерево ещё дочитывает
         self.tree_timer = QTimer(self, singleShot=True, interval=150)    # дерево дочитало и расставило строки
-        self.tree_timer.timeout.connect(lambda: self.tree.scrollTo(self.tree.currentIndex()))
+        self.tree_timer.timeout.connect(self.reveal_folder)
         self.tree = QTreeView()
         self.tree.setModel(self.dir_model)
         self.tree.setHeaderHidden(True)
@@ -496,6 +496,13 @@ class Window(QMainWindow):
         if not self.folder or not same_folder(path, self.folder):
             self.open_folder(path, deep=False)
         self.show_folder()                     # если переход отменён, отметка остаётся на открытой папке
+
+    def reveal_folder(self):
+        """Раскрыть дерево до открытой папки. Если её строка не на виду, поставить её посередине."""
+        index = self.tree.currentIndex()
+        row = self.tree.visualRect(index)
+        if not row.isValid() or not self.tree.viewport().rect().contains(row.center()):
+            self.tree.scrollTo(index, QTreeView.PositionAtCenter)
 
     def dir_loaded(self, path):
         """Дерево дочитало папку. Пока читаются папки на пути к открытой, держим её на виду;
@@ -521,7 +528,7 @@ class Window(QMainWindow):
         """Отметить открытую папку в дереве и включить те стрелки, которым есть куда идти."""
         index = self.dir_model.index(self.folder) if self.folder else QModelIndex()
         self.tree.setCurrentIndex(index)
-        self.tree.scrollTo(index)
+        self.reveal_folder()
         self.tree_timer.start()
         self.tree_wait = set()
         p = self.folder
