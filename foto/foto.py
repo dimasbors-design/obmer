@@ -7,12 +7,13 @@ import sys
 import tempfile
 
 from PIL import Image, ImageChops, ImageFilter
-from PySide6.QtCore import QObject, QPointF, QProcess, QRectF, QRunnable, QSettings, QSize, Qt, QThread, QThreadPool, QTimer, QUrl, Signal
+from PySide6.QtCore import (QDir, QModelIndex, QObject, QPointF, QProcess, QRectF, QRunnable, QSettings, QSize, Qt, QThread,
+                            QThreadPool, QTimer, QUrl, Signal)
 from PySide6.QtGui import QAction, QColor, QDesktopServices, QIcon, QImage, QPainter, QPixmap
-from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QFrame, QHBoxLayout, QInputDialog, QLabel,
-                               QLineEdit, QListView, QListWidget, QListWidgetItem, QMainWindow, QMenu,
-                               QMessageBox, QProgressDialog, QPushButton, QSizePolicy, QSlider, QStackedWidget,
-                               QToolBar, QToolButton, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QFileSystemModel, QFrame, QHBoxLayout, QHeaderView,
+                               QInputDialog, QLabel, QLineEdit, QListView, QListWidget, QListWidgetItem, QMainWindow,
+                               QMenu, QMessageBox, QProgressDialog, QPushButton, QSizePolicy, QSlider, QSplitter,
+                               QStackedWidget, QToolBar, QToolButton, QTreeView, QVBoxLayout, QWidget)
 
 try:                                   # видео: если модуля нет, программа работает только с фото
     from PySide6.QtMultimedia import QAudioOutput, QMediaMetaData, QMediaPlayer
@@ -97,6 +98,10 @@ QMenu::item { padding: 6px 24px; background: transparent; }
 QMenu::item:selected { background: #3b82f6; }
 QLabel#status, QLabel#zoom { background: #1f1f23; color: #a1a1aa; padding: 4px 10px; }
 QFrame#side { background: #1f1f23; }
+QFrame#folders, QTreeView { background: #1f1f23; border: 0; outline: 0; }
+QTreeView::item { padding: 3px 2px; }
+QTreeView::item:selected { background: #3b82f6; color: white; }
+QSplitter::handle { background: #2c2c31; }
 QFrame#side QLabel, QFrame#side QStackedWidget, QFrame#side QStackedWidget > QWidget { background: #1f1f23; }
 QLabel#title { font-size: 15px; font-weight: bold; }
 QCheckBox::indicator, QRadioButton::indicator { width: 14px; height: 14px; border: 1px solid #71717a; background: #2c2c31; }
@@ -158,6 +163,7 @@ class Window(QMainWindow):
         self.setAcceptDrops(True)
         self.settings = QSettings('DomoPlan', 'Foto')
         self.folder = ''
+        self.deep = True        # снимки искали и во вложенных папках
         self.files = []         # все снимки папки
         self.meta = {}          # путь -> (дата, размер файла)
         self.view = []          # что показано в ленте: после поиска и сортировки
@@ -246,7 +252,18 @@ class Window(QMainWindow):
         lay = QVBoxLayout()
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
-        lay.addLayout(mid, 1)
+        right = QWidget()
+        right.setLayout(mid)
+        self.folders = self.build_folders()
+        self.split = QSplitter(Qt.Horizontal)      # слева папки, справа снимок
+        self.split.addWidget(self.folders)
+        self.split.addWidget(right)
+        self.split.setStretchFactor(1, 1)
+        self.split.setCollapsible(1, False)
+        self.split.setSizes([260, 1020])
+        if self.settings.value('split'):
+            self.split.restoreState(self.settings.value('split'))
+        lay.addWidget(self.split, 1)
         lay.addWidget(self.status_row)
         lay.addWidget(self.strip)
         center = QWidget()
@@ -261,6 +278,12 @@ class Window(QMainWindow):
             a.triggered.connect(getattr(self, 'do_' + tid))
             self.act[tid] = a
         self.act['lens'].setChecked(self.canvas.lens)
+        self.folders_act = QAction('Папки', self)
+        self.folders_act.setToolTip('Показать или убрать папки слева')
+        self.folders_act.setCheckable(True)
+        self.folders_act.setChecked(self.settings.value('folders', 'true') == 'true')
+        self.folders_act.toggled.connect(self.folders_toggled)
+        self.folders.setVisible(self.folders_act.isChecked())
         self.bar = QToolBar()
         self.bar.setMovable(False)
         self.bar.setContextMenuPolicy(Qt.PreventContextMenu)
@@ -413,11 +436,89 @@ class Window(QMainWindow):
             return                                # видео показываем до конца
         self.go(1, wrap=True)
 
+    # ---------- папки слева ----------
+    def build_folders(self):
+        box = QFrame()
+        box.setObjectName('folders')
+        lay = QVBoxLayout(box)
+        lay.setContentsMargins(6, 6, 0, 0)
+        lay.setSpacing(6)
+        row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 6, 0)
+        row.setSpacing(6)
+        self.dir_btns = []
+        for text, tip, d in (('↑ Вверх', 'В папку уровнем выше', 0), ('‹ Папка', 'Предыдущая соседняя папка', -1),
+                             ('Папка ›', 'Следующая соседняя папка', 1)):
+            b = QPushButton(text)
+            b.setToolTip(tip)
+            b.setFocusPolicy(Qt.NoFocus)
+            b.clicked.connect(lambda _=False, d=d: self.folder_step(d))
+            row.addWidget(b)
+            self.dir_btns.append(b)
+        lay.addLayout(row)
+        self.dir_model = QFileSystemModel(self)
+        self.dir_model.setFilter(QDir.AllDirs | QDir.NoDotAndDotDot | QDir.Drives)
+        self.dir_model.setRootPath('')
+        self.dir_model.directoryLoaded.connect(lambda *_: self.tree.scrollTo(self.tree.currentIndex()))
+        self.tree = QTreeView()
+        self.tree.setModel(self.dir_model)
+        self.tree.setHeaderHidden(True)
+        for c in (1, 2, 3):                    # размер, тип и дата здесь не нужны
+            self.tree.hideColumn(c)
+        self.tree.header().setStretchLastSection(False)
+        self.tree.header().setSectionResizeMode(0, QHeaderView.ResizeToContents)    # длинные имена не обрезаются
+        self.tree.setFocusPolicy(Qt.NoFocus)   # стрелки на клавиатуре по-прежнему листают снимки
+        self.tree.clicked.connect(self.tree_clicked)
+        lay.addWidget(self.tree, 1)
+        return box
+
+    def folders_toggled(self, on):
+        self.folders.setVisible(on)
+        self.settings.setValue('folders', 'true' if on else 'false')
+
+    def tree_clicked(self, index):
+        path = os.path.normpath(self.dir_model.filePath(index))
+        self.tree.expand(index)
+        if path != self.folder:
+            self.open_folder(path, deep=False)
+        self.show_folder()                     # если переход отменён, отметка остаётся на открытой папке
+
+    def near_folder(self, d):
+        """Соседняя папка на том же уровне: предыдущая (d = -1) или следующая (d = 1)."""
+        parent = os.path.dirname(self.folder)
+        if not self.folder or parent == self.folder:
+            return None
+        try:
+            names = sorted((e.name for e in os.scandir(parent) if e.is_dir() and e.name[:1] not in '.$'
+                            and not getattr(e.stat(follow_symlinks=False), 'st_file_attributes', 0) & 2), key=natural)
+        except OSError:
+            return None
+        name = os.path.basename(self.folder)
+        i = names.index(name) + d if name in names else -1
+        return os.path.join(parent, names[i]) if 0 <= i < len(names) else None
+
+    def folder_step(self, d):
+        """Стрелки над папками: 0 — на уровень выше, -1 и 1 — в соседнюю папку."""
+        target = os.path.dirname(self.folder) if d == 0 else self.near_folder(d)
+        if target and target != self.folder:
+            self.open_folder(target, deep=False)
+
+    def show_folder(self):
+        """Отметить открытую папку в дереве и включить те стрелки, которым есть куда идти."""
+        index = self.dir_model.index(self.folder) if self.folder else QModelIndex()
+        self.tree.setCurrentIndex(index)
+        self.tree.scrollTo(index)
+        up, prev, nxt = self.dir_btns
+        up.setEnabled(bool(self.folder) and os.path.dirname(self.folder) != self.folder)
+        prev.setEnabled(self.near_folder(-1) is not None)
+        nxt.setEnabled(self.near_folder(1) is not None)
+
     # ---------- верхняя полоса ----------
     def build_bar(self):
         shown = self.settings.value('bar')
         shown = shown.split(',') if isinstance(shown, str) else DEFAULT_BAR
         self.bar.clear()
+        self.bar.addAction(self.folders_act)
         a = self.bar.addAction('Открыть')
         a.setToolTip('Выбрать снимок: вместе с ним откроются все снимки его папки (Ctrl+O)')
         a.triggered.connect(self.open_dialog)
@@ -647,12 +748,12 @@ class Window(QMainWindow):
         elif os.path.isfile(path):
             self.open_folder(os.path.dirname(path), path)
 
-    def open_folder(self, folder, select=None):
+    def open_folder(self, folder, select=None, deep=True):
         if not self.leave_ok():
             return
         try:
             names = [e.path for e in os.scandir(folder) if e.is_file() and self.is_media(e.name)]
-            if not names:                     # снимки лежат глубже: берём их из вложенных папок
+            if not names and deep:            # снимки лежат глубже: берём их из вложенных папок
                 for root, dirs, fs in os.walk(folder):
                     dirs[:] = [d for d in dirs if d[:1] not in '.$']
                     names += [os.path.join(root, f) for f in fs if self.is_media(f)]
@@ -668,6 +769,7 @@ class Window(QMainWindow):
         finally:
             QApplication.restoreOverrideCursor()
         self.folder = folder
+        self.deep = deep
         self.files = names
         self.gen += 1
         self.thumbs = {}
@@ -677,6 +779,7 @@ class Window(QMainWindow):
         self.search.clear()
         self.search.blockSignals(False)
         self.refill(select)
+        self.show_folder()
 
     @staticmethod
     def is_media(name):
@@ -714,8 +817,10 @@ class Window(QMainWindow):
         self.strip.blockSignals(False)
         self.canvas.can_step = len(files) > 1
         if not files and self.folder:
-            self.canvas.hint = ('В папке %s и в её вложенных папках снимков нет.\n\nНажмите здесь и выберите снимок.'
-                                % os.path.basename(self.folder) if not q else 'Ничего не найдено')
+            name = os.path.basename(self.folder) or self.folder
+            self.canvas.hint = ('Ничего не найдено' if q else
+                                'В папке %s и в её вложенных папках снимков нет.\n\nНажмите здесь и выберите снимок.' % name
+                                if self.deep else 'В папке %s снимков нет.\n\nВыберите другую папку слева.' % name)
         if select and select == current and select in self.row_of and self.base is not None:
             self.idx = self.row_of[select]          # тот же снимок: заново не читаем, правки целы
             self.select_row(self.idx)
@@ -1471,6 +1576,7 @@ class Window(QMainWindow):
         self.bar.setVisible(not full)
         self.strip.setVisible(not full)
         self.status_row.setVisible(not full)
+        self.folders.setVisible(not full and self.folders_act.isChecked())
         if full:
             self.side_was = self.side.isVisible()
             self.side.hide()
@@ -1545,6 +1651,7 @@ class Window(QMainWindow):
 
     def closeEvent(self, e):
         if self.leave_ok():
+            self.settings.setValue('split', self.split.saveState())
             self.gen += 1
             self.stop_sam()
             if VIDEO:
