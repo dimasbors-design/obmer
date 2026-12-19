@@ -274,3 +274,100 @@ class ButtonsDialog(QDialog):
 
     def choice(self):
         return [tid for tid, cb in self.boxes.items() if cb.isChecked()]
+
+
+class PlaceBoard(QWidget):
+    """Фон и предмет на нём: предмет двигают мышью, размер меняют колесом."""
+    changed = Signal()
+
+    def __init__(self, bg, obj):
+        super().__init__()
+        self.bg_size = bg.size
+        k = min(860 / bg.width, 560 / bg.height, 4.0)   # маленький фон показываем крупнее
+        view = bg.convert('RGB').resize((max(1, round(bg.width * k)), max(1, round(bg.height * k))))
+        self.k = view.width / bg.width                 # точек окна на точку фона
+        self.bg = qimage(view)
+        self.obj = qimage(ops.fit_side(obj, 900))
+        self.obj_size = obj.size
+        self.flip = False
+        self.scale = min(bg.height * 0.6 / obj.height, bg.width * 0.9 / obj.width)
+        self.x = (bg.width - obj.width * self.scale) / 2
+        self.y = (bg.height - obj.height * self.scale) / 2
+        self._drag = None
+        self.setFixedSize(self.bg.size())
+        self.setCursor(Qt.SizeAllCursor)
+
+    def set_scale(self, scale):
+        cx, cy = self.x + self.obj_size[0] * self.scale / 2, self.y + self.obj_size[1] * self.scale / 2
+        self.scale = min(max(scale, 0.02), 20.0)
+        self.x, self.y = cx - self.obj_size[0] * self.scale / 2, cy - self.obj_size[1] * self.scale / 2
+        self.update()
+
+    def paintEvent(self, e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.SmoothPixmapTransform)
+        p.drawImage(0, 0, self.bg)
+        r = QRectF(self.x * self.k, self.y * self.k, self.obj_size[0] * self.scale * self.k,
+                   self.obj_size[1] * self.scale * self.k)
+        p.drawImage(r, self.obj.mirrored(True, False) if self.flip else self.obj)
+        p.setPen(QPen(QColor(255, 255, 255, 170), 1, Qt.DashLine))
+        p.drawRect(r)
+
+    def mousePressEvent(self, e):
+        self._drag = (e.position(), self.x, self.y)
+
+    def mouseMoveEvent(self, e):
+        if self._drag:
+            start, x, y = self._drag
+            self.x = x + (e.position().x() - start.x()) / self.k
+            self.y = y + (e.position().y() - start.y()) / self.k
+            self.update()
+
+    def mouseReleaseEvent(self, e):
+        self._drag = None
+
+    def wheelEvent(self, e):
+        self.set_scale(self.scale * 1.1 ** (e.angleDelta().y() / 120))
+        self.changed.emit()
+
+
+class PlaceDialog(QDialog):
+    def __init__(self, parent, bg, obj):
+        super().__init__(parent)
+        self.setWindowTitle('Вставить предмет в другой снимок')
+        lay = QVBoxLayout(self)
+        lay.addWidget(QLabel('Двигайте предмет мышью. Размер меняется колесом мыши или ползунком.'))
+        self.board = PlaceBoard(bg, obj)
+        lay.addWidget(self.board, 0, Qt.AlignCenter)
+        row = QHBoxLayout()
+        row.addWidget(QLabel('Размер'))
+        self.size = QSlider(Qt.Horizontal)
+        self.size.setRange(2, 150)                     # высота предмета в процентах от высоты фона
+        row.addWidget(self.size, 1)
+        self.flip = QCheckBox('Отразить')
+        row.addWidget(self.flip)
+        lay.addLayout(row)
+        lay.addWidget(_buttons(self, 'Вставить'))
+        self._sync()
+        self.size.valueChanged.connect(self._sized)
+        self.board.changed.connect(self._sync)
+        self.flip.toggled.connect(self._flipped)
+
+    def _percent(self):
+        return round(self.board.obj_size[1] * self.board.scale / self.board.bg_size[1] * 100)
+
+    def _sync(self):
+        self.size.blockSignals(True)
+        self.size.setValue(self._percent())
+        self.size.blockSignals(False)
+
+    def _sized(self, v):
+        self.board.set_scale(v / 100 * self.board.bg_size[1] / self.board.obj_size[1])
+
+    def _flipped(self, on):
+        self.board.flip = on
+        self.board.update()
+
+    def choice(self):
+        b = self.board
+        return {'x': b.x, 'y': b.y, 'scale': b.scale, 'flip': b.flip}

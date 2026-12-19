@@ -2,23 +2,26 @@
 Запуск: python foto.py [снимок или папка]"""
 import os
 import re
+import shutil
 import sys
+import tempfile
 
-from PIL import Image
-from PySide6.QtCore import QObject, QRunnable, QSettings, QSize, Qt, QThread, QThreadPool, QTimer, QUrl, Signal
+from PIL import Image, ImageChops, ImageFilter
+from PySide6.QtCore import QObject, QPointF, QProcess, QRectF, QRunnable, QSettings, QSize, Qt, QThread, QThreadPool, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QColor, QDesktopServices, QIcon, QImage, QPainter, QPixmap
 from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QFrame, QHBoxLayout, QInputDialog, QLabel,
                                QLineEdit, QListView, QListWidget, QListWidgetItem, QMainWindow, QMenu,
                                QMessageBox, QProgressDialog, QPushButton, QSizePolicy, QSlider, QStackedWidget,
                                QToolBar, QToolButton, QVBoxLayout, QWidget)
 
+import cutout
 import loader
 import ops
 from canvas import Canvas
-from dialogs import ButtonsDialog, CombineDialog, ConvertDialog, PuzzleDialog, free_name, qimage
+from dialogs import ButtonsDialog, CombineDialog, ConvertDialog, PlaceDialog, PuzzleDialog, free_name, qimage
 
 APP = 'Просмотр фото'
-VERSION = '0.1'
+VERSION = '0.2'
 MAX_THUMBS = 1500       # сколько миниатюр держать в памяти (около 35 МБ)
 
 # кнопка: имя, надпись, подсказка, отмечаемая ли
@@ -26,6 +29,7 @@ TOOLS = [
     ('enhance', 'Улучшить', 'Улучшить снимок одним нажатием', False),
     ('color', 'Цвет', 'Яркость, контраст, цвет и резкость', True),
     ('effects', 'Эффекты', 'Рисунок карандашом, мультфильм и фильтры', True),
+    ('cut', 'Предмет', 'Выделить предмет щелчком: вырезать, вставить в другой снимок, обработать отдельно', True),
     ('rotate', 'Повернуть', 'Повернуть по часовой стрелке (R)', False),
     ('rotate_left', 'Повернуть влево', 'Повернуть против часовой стрелки', False),
     ('flip', 'Отразить', 'Отразить слева направо', False),
@@ -44,7 +48,10 @@ TOOLS = [
     ('slide', 'Слайд-шоу', 'Листать снимки автоматически', True),
     ('full', 'Во весь экран', 'Во весь экран (F11), выход — Esc', False),
 ]
-DEFAULT_BAR = ['enhance', 'color', 'effects', 'rotate', 'crop', 'lens', 'info', 'save', 'delete']
+DEFAULT_BAR = ['enhance', 'color', 'effects', 'cut', 'rotate', 'lens', 'info', 'save', 'delete']
+CUT_HINT = ('Обведите предмет рамкой или щёлкните по нему: программа найдёт его границы. '
+            'Ещё щелчок добавляет часть предмета, щелчок правой кнопкой убирает лишнее.')
+SCOPES = ['Ко всему снимку', 'Только к предмету', 'Только к фону']
 SORTS = ['Сначала новые', 'Сначала старые', 'По имени', 'По размеру файла']
 SLIDERS = [('brightness', 'Яркость'), ('contrast', 'Контраст'), ('saturation', 'Насыщенность'),
            ('warmth', 'Теплее / холоднее'), ('sharpness', 'Резкость')]
@@ -55,7 +62,7 @@ L  лупа под курсором
 R  повернуть
 I  сведения о снимке
 Ctrl+S  сохранить копию с правками
-Ctrl+O  открыть папку
+Ctrl+O  открыть снимок и всю его папку
 F2  переименовать
 Delete  удалить в корзину
 F11  во весь экран
@@ -152,6 +159,13 @@ class Window(QMainWindow):
         self.fx = None          # название эффекта
         self.fx_cache = None
         self.gps = None
+        self.cut_points = []    # щелчки выделения предмета
+        self.cut_mask = None    # маска предмета (уменьшенная), None — ничего не выделено
+        self.cut_full = None    # она же в размер снимка
+        self.cut_emb = None     # (снимок, для которого сеть уже «изучила» картинку, её результат)
+        self.scope = 0          # к чему применять правки: 0 всё, 1 предмет, 2 фон
+        self.picker = None
+        self.sam_proc = None
         self.adj = {k: 0 for k, _ in SLIDERS}
         self.frames = None      # кадры анимации
         self.frame_i = 0
@@ -168,13 +182,16 @@ class Window(QMainWindow):
         self.blank.fill(QColor(44, 44, 49))
 
         self.canvas = Canvas()
-        self.canvas.hint = 'Нажмите здесь, чтобы открыть папку со снимками,\nили перетащите снимок в это окно'
+        self.canvas.hint = ('Нажмите здесь и выберите любой снимок:\nвместе с ним откроются все снимки его папки.\n\n'
+                            'Можно и перетащить снимок или папку в это окно.')
         self.canvas.lens = self.settings.value('lens', 'true') == 'true'
         self.canvas.step.connect(self.go)
         self.canvas.emptyClicked.connect(self.open_dialog)
         self.canvas.picked.connect(self.color_picked)
         self.canvas.hovered.connect(lambda c: self.zoom_label.setText(c or ' '))
         self.canvas.zoomed.connect(self.show_zoom)
+        self.canvas.cutClicked.connect(self.cut_clicked)
+        self.canvas.cutBoxed.connect(self.cut_boxed)
 
         self.strip = QListWidget()
         self.strip.setViewMode(QListView.IconMode)
@@ -257,8 +274,8 @@ class Window(QMainWindow):
         shown = self.settings.value('bar')
         shown = shown.split(',') if isinstance(shown, str) else DEFAULT_BAR
         self.bar.clear()
-        a = self.bar.addAction('Папка')
-        a.setToolTip('Открыть папку со снимками (Ctrl+O)')
+        a = self.bar.addAction('Открыть')
+        a.setToolTip('Выбрать снимок: вместе с ним откроются все снимки его папки (Ctrl+O)')
         a.triggered.connect(self.open_dialog)
         self.bar.addWidget(self.sort)
         self.bar.addWidget(self.search)
@@ -273,6 +290,7 @@ class Window(QMainWindow):
             else:
                 menu.addAction(self.act[tid])
         menu.addSeparator()
+        menu.addAction('Открыть папку целиком…', self.open_folder_dialog)
         menu.addAction('Какие кнопки показывать…', self.choose_buttons)
         menu.addAction('Клавиши', lambda: QMessageBox.information(self, 'Клавиши', KEYS_HELP))
         more = QToolButton()
@@ -298,6 +316,9 @@ class Window(QMainWindow):
         self.act['undo'].setEnabled(dirty)
         self.save_btn.setEnabled(dirty)
         self.undo_btn.setEnabled(dirty)
+        for b in self.cut_btns:
+            b.setEnabled(self.cut_mask is not None)
+        self.scope_box.setEnabled(self.cut_mask is not None)
 
     # ---------- боковая панель ----------
     def build_side(self):
@@ -363,6 +384,29 @@ class Window(QMainWindow):
         pl.addWidget(self.fx_power)
         self.pages.addWidget(page)
 
+        page = QWidget()                                  # предмет
+        pl = QVBoxLayout(page)
+        pl.setContentsMargins(0, 0, 0, 0)
+        hint = QLabel(CUT_HINT)
+        hint.setWordWrap(True)
+        pl.addWidget(hint)
+        self.cut_btns = []
+        for text, fn in (('Сбросить выделение', self.cut_reset), ('Оставить только предмет', self.cut_keep),
+                         ('Размыть фон', self.cut_blur), ('Вставить в другой снимок…', self.cut_paste),
+                         ('Копировать предмет', self.cut_copy), ('Сохранить предмет в файл', self.cut_save)):
+            b = QPushButton(text)
+            b.clicked.connect(fn)
+            self.cut_btns.append(b)
+            pl.addWidget(b)
+        pl.addSpacing(8)
+        pl.addWidget(QLabel('Цвет и эффекты применять:'))
+        self.scope_box = QComboBox()
+        self.scope_box.addItems(SCOPES)
+        self.scope_box.currentIndexChanged.connect(self.scope_changed)
+        pl.addWidget(self.scope_box)
+        pl.addStretch()
+        self.pages.addWidget(page)
+
         self.save_btn = QPushButton('Сохранить копию')
         self.save_btn.setObjectName('primary')
         self.save_btn.clicked.connect(self.do_save)
@@ -373,13 +417,15 @@ class Window(QMainWindow):
         return side
 
     def show_side(self, name, on):
-        names = ['info', 'color', 'effects']
+        names = ['info', 'color', 'effects', 'cut']
+        if on and name != 'cut' and self.canvas.mode == 'cut':
+            self.set_mode('view')              # выделение остаётся, щелчки больше не ловим
         for n in names:
             self.act[n].setChecked(on and n == name)
         self.side.setVisible(on)
         if on:
             self.pages.setCurrentIndex(names.index(name))
-            self.side_title.setText({'info': 'Сведения', 'color': 'Цвет и яркость', 'effects': 'Эффекты'}[name])
+            self.side_title.setText({'info': 'Сведения', 'color': 'Цвет и яркость', 'effects': 'Эффекты', 'cut': 'Предмет'}[name])
             self.save_btn.setVisible(name != 'info')
             self.undo_btn.setVisible(name != 'info')
             if name == 'info':
@@ -425,7 +471,18 @@ class Window(QMainWindow):
         return self.view[self.idx] if 0 <= self.idx < len(self.view) else None
 
     def open_dialog(self):
-        folder = QFileDialog.getExistingDirectory(self, 'Папка со снимками', self.folder or os.path.expanduser('~'))
+        """Выбор снимка. Именно снимка, а не папки: в окне выбора папки Windows не показывает файлы,
+        и папка со снимками выглядит пустой."""
+        p, _ = QFileDialog.getOpenFileName(self, 'Выберите любой снимок: откроется вся его папка',
+                                           self.folder or os.path.expanduser('~'),
+                                           self.file_filter() + ';;Все файлы (*)')
+        if p:
+            self.open_path(p)
+
+    def open_folder_dialog(self):
+        folder = QFileDialog.getExistingDirectory(
+            self, 'Папка со снимками (сами снимки в этом окне не видны, это нормально)',
+            self.folder or os.path.expanduser('~'))
         if folder:
             self.open_path(folder)
 
@@ -441,6 +498,12 @@ class Window(QMainWindow):
             return
         try:
             names = [e.path for e in os.scandir(folder) if e.is_file() and loader.is_image(e.name)]
+            if not names:                     # снимки лежат глубже: берём их из вложенных папок
+                for root, dirs, fs in os.walk(folder):
+                    dirs[:] = [d for d in dirs if d[:1] not in '.$']
+                    names += [os.path.join(root, f) for f in fs if loader.is_image(f)]
+                    if len(names) > 20000:
+                        break
         except OSError as err:
             QMessageBox.warning(self, APP, 'Не удалось открыть папку: %s' % err)
             return
@@ -493,7 +556,8 @@ class Window(QMainWindow):
         self.strip.blockSignals(False)
         self.canvas.can_step = len(files) > 1
         if not files and self.folder:
-            self.canvas.hint = ('В этой папке нет снимков' if not q else 'Ничего не найдено')
+            self.canvas.hint = ('В папке %s и в её вложенных папках снимков нет.\n\nНажмите здесь и выберите снимок.'
+                                % os.path.basename(self.folder) if not q else 'Ничего не найдено')
         if select and select == current and select in self.row_of and self.base is not None:
             self.idx = self.row_of[select]          # тот же снимок: заново не читаем, правки целы
             self.select_row(self.idx)
@@ -575,6 +639,9 @@ class Window(QMainWindow):
         self.orig = self.base = self.frames = None
         self.fx = None
         self.fx_cache = None
+        self.cut_clear()
+        self.cut_emb = None
+        self.stop_sam()
         self.reset_sliders()
         p = self.path()
         error = ''
@@ -618,14 +685,18 @@ class Window(QMainWindow):
         """Снимок со всеми правками в полном размере."""
         im = self.base
         if self.fx:
-            key = (id(self.base), self.fx)
-            if not self.fx_cache or self.fx_cache[0] != key:
-                self.fx_cache = (key, ops.effect(self.base, self.fx))
+            c = self.fx_cache
+            if not c or c[0] is not self.base or c[1] != self.fx:
+                c = self.fx_cache = (self.base, self.fx, ops.effect(self.base, self.fx))
             power = self.fx_power.value()
-            im = self.fx_cache[1]
+            im = c[2]
             if power < 100:
                 im = Image.blend(self.base.convert(im.mode), im, power / 100)
-        return ops.adjust(im, **self.adj)
+        im = ops.adjust(im, **self.adj)
+        if self.scope and self.cut_mask is not None and im is not self.base:
+            mask = self.cut_sel() if self.scope == 1 else ImageChops.invert(self.cut_sel())
+            im = Image.composite(im.convert(self.base.mode), self.base, mask)
+        return im
 
     def render(self, keep=True):
         if self.base is None:
@@ -658,6 +729,8 @@ class Window(QMainWindow):
         parts.append('%d × %d' % self.base.size)
         parts.append(loader.size_text(size))
         parts.append('%d из %d' % (self.idx + 1, len(self.view)))
+        if self.scope and self.cut_mask is not None:
+            parts.append('правки: %s' % SCOPES[self.scope].lower())
         if self.dirty():
             parts.append('есть несохранённые правки')
         self.status.setText('   ·   '.join(parts))
@@ -694,14 +767,16 @@ class Window(QMainWindow):
         self.fx = None if row == 0 else ops.EFFECTS[row - 1][0]
         self.render()
 
-    def set_base(self, im, keep=False):
+    def set_base(self, im, keep=False, keep_cut=False):
         self.base = im
+        if not keep_cut:                    # снимок изменил форму: старое выделение к нему не подходит
+            self.cut_clear()
         self.render(keep)
         self.fill_effects()
 
     def do_enhance(self, *_):
         if self.base is not None:
-            self.set_base(ops.auto_enhance(self.base), keep=True)
+            self.set_base(ops.auto_enhance(self.base), keep=True, keep_cut=True)
 
     def do_rotate(self, *_):
         if self.base is not None:
@@ -721,6 +796,7 @@ class Window(QMainWindow):
         self.set_mode('view')
         self.base = self.orig
         self.fx = None
+        self.cut_clear()
         self.reset_sliders()
         self.render(keep=False)
         self.fill_effects()
@@ -743,10 +819,239 @@ class Window(QMainWindow):
 
     # ----- режимы поля: обрезка, сравнение, пипетка -----
     def set_mode(self, mode, img2=None, names=('', '')):
-        for tid in ('crop', 'compare', 'pick'):
+        was_cut = self.canvas.mode == 'cut'
+        for tid in ('crop', 'compare', 'pick', 'cut'):
             self.act[tid].setChecked(tid == mode)
         self.canvas.set_mode(mode, img2, names)
+        if was_cut and mode != 'cut' and self.side.isVisible() and self.pages.currentIndex() == 3:
+            self.show_side('cut', False)
         self.show_zoom()
+
+    # ----- предмет: выделить щелчком, вырезать, вставить, обработать отдельно -----
+    def do_cut(self, on):
+        if on and not cutout.available():
+            self.act['cut'].setChecked(False)
+            QMessageBox.information(self, APP, 'В этой сборке программы нет нейросети для выделения предметов.')
+            return
+        self.set_mode('cut' if on else 'view')
+        self.show_side('cut', on)
+        if on:
+            self.anim_timer.stop()
+            self.cut_show()
+            if self.ensure_embedding():
+                self.say(CUT_HINT)
+        else:
+            self.show_status()
+
+    def cut_clear(self):
+        self.cut_points = []
+        self.cut_mask = self.cut_full = None
+        self.canvas.overlay = None
+        self.canvas.marks = []
+        self.canvas.box = None
+        self.canvas.update()
+
+    def cut_reset(self):
+        self.cut_clear()
+        self.render()
+
+    def cut_sel(self):
+        if self.cut_full is None or self.cut_full.size != self.base.size:
+            self.cut_full = cutout.full_mask(self.cut_mask, self.base.size)
+        return self.cut_full
+
+    def cut_show(self):
+        self.canvas.marks = [p for p in self.cut_points if p[2] in (0, 1)]
+        corners = [p for p in self.cut_points if p[2] in (2, 3)]
+        self.canvas.box = QRectF(QPointF(*corners[0][:2]), QPointF(*corners[1][:2])) if len(corners) == 2 else None
+        self.canvas.overlay = qimage(cutout.overlay(self.cut_mask)) if self.cut_mask is not None else None
+        self.canvas.update()
+
+    def stop_sam(self):
+        if self.sam_proc is not None:
+            proc, self.sam_proc = self.sam_proc, None
+            proc.kill()
+            proc.waitForFinished(1000)
+            shutil.rmtree(self.sam_tmp, ignore_errors=True)
+        self.canvas.busy = ''
+
+    def ensure_embedding(self):
+        """Готова ли сеть отвечать на щелчки по этому снимку. Если нет, запускает «изучение» отдельным
+        процессом: он занимает до 2 ГБ памяти на несколько секунд и сразу отдаёт её обратно."""
+        if self.cut_emb and self.cut_emb[0] is self.base:
+            return True
+        if self.sam_proc is not None:
+            return False
+        free = cutout.free_ram_mb()
+        if free is not None and free < cutout.NEED_RAM_MB:
+            box = QMessageBox(self)
+            box.setWindowTitle(APP)
+            box.setText('Свободной памяти мало: %d МБ, а для выделения предмета нужно около %d МБ.\n'
+                        'Закройте лишние программы и попробуйте снова. Если продолжить сейчас, '
+                        'компьютер может на время начать работать медленно.' % (free, cutout.NEED_RAM_MB))
+            go = box.addButton('Всё равно продолжить', QMessageBox.AcceptRole)
+            box.addButton('Отмена', QMessageBox.RejectRole)
+            box.exec()
+            if box.clickedButton() is not go:
+                self.set_mode('view')
+                self.show_status()
+                return False
+        tmp = self.sam_tmp = tempfile.mkdtemp(prefix='foto-')
+        src, dst = os.path.join(tmp, 'in.png'), os.path.join(tmp, 'out.npy')
+        base = self.base
+        cutout.small(base).save(src)
+        proc = QProcess(self)
+        self.sam_proc = proc
+        proc.finished.connect(lambda code, status: self.sam_done(proc, base, dst, tmp))
+        proc.errorOccurred.connect(lambda err: self.sam_done(proc, base, dst, tmp)
+                                   if err == QProcess.FailedToStart else None)
+        program, args = cutout.encode_command(src, dst)
+        proc.start(program, args)
+        self.canvas.busy = 'Изучаю снимок, это несколько секунд…'
+        self.canvas.update()
+        self.say('Изучаю снимок, это несколько секунд. Щёлкать по предмету уже можно.')
+        return False
+
+    def sam_done(self, proc, base, dst, tmp):
+        if self.sam_proc is not proc:          # уже ушли с этого снимка
+            shutil.rmtree(tmp, ignore_errors=True)
+            return
+        self.sam_proc = None
+        self.canvas.busy = ''
+        emb = None
+        try:
+            import numpy as np
+            if os.path.isfile(dst) and os.path.getsize(dst) > 0:
+                emb = np.load(dst)
+        except Exception:
+            emb = None
+        shutil.rmtree(tmp, ignore_errors=True)
+        if emb is None or base is not self.base:
+            self.canvas.update()
+            if emb is None and self.canvas.mode == 'cut':
+                self.set_mode('view')
+                self.show_status()
+                QMessageBox.warning(self, APP, 'Не удалось изучить снимок: скорее всего, не хватило памяти.\n'
+                                               'Закройте лишние программы и попробуйте снова.')
+            return
+        self.cut_emb = (base, emb)
+        if self.cut_points:
+            self.cut_compute()
+        elif self.canvas.mode == 'cut':
+            self.say(CUT_HINT)
+        self.canvas.update()
+
+    def cut_clicked(self, x, y, label):
+        if self.base is None:
+            return
+        self.cut_points.append((x, y, label))
+        self.cut_show()
+        if self.ensure_embedding():
+            self.cut_compute()
+
+    def cut_boxed(self, x0, y0, x1, y1):
+        if self.base is None:
+            return
+        self.cut_points = [(x0, y0, 2), (x1, y1, 3)]      # новая рамка начинает выделение заново
+        self.cut_mask = self.cut_full = None
+        self.cut_show()
+        if self.ensure_embedding():
+            self.cut_compute()
+
+    def cut_compute(self):
+        if not any(l for *_, l in self.cut_points):       # одни «не предмет»: выделять нечего (рамка считается)
+            self.cut_mask = self.cut_full = None
+        else:
+            try:
+                if self.picker is None:
+                    self.picker = cutout.Picker()
+                mask = self.picker.mask(self.cut_emb[1], self.base.size, self.cut_points)
+            except Exception as err:
+                QMessageBox.warning(self, APP, 'Не удалось выделить предмет: %s' % err)
+                return
+            self.cut_mask = mask if mask.getbbox() else None
+            self.cut_full = None
+        self.cut_show()
+        if self.scope:
+            self.render()
+        self.update_actions()
+        if self.cut_mask is None:
+            self.say('Предмет не найден. Щёлкните по нему ещё раз, ближе к середине.')
+        else:
+            self.say('Предмет выделен. Щелчок добавляет часть, правый щелчок убирает лишнее. '
+                     'Действия с предметом справа.')
+
+    def scope_changed(self, i):
+        self.scope = i
+        if self.base is not None:
+            self.render()
+
+    def cut_object(self):
+        """Выделенный предмет на прозрачном фоне, со всеми правками."""
+        return cutout.cut(self.result(), self.cut_sel()) if self.cut_mask is not None else None
+
+    def bake(self):
+        """Снимок со всеми правками; сами ползунки и эффект после этого сбрасываются."""
+        im = self.result()
+        self.fx = None
+        self.reset_sliders()
+        return im
+
+    def cut_keep(self):
+        obj = self.cut_object()
+        if obj is not None:
+            self.bake()
+            self.set_mode('view')
+            self.set_base(obj)
+
+    def cut_blur(self):
+        if self.cut_mask is None:
+            return
+        mask = self.cut_sel()
+        im = self.bake()
+        blur = im.filter(ImageFilter.GaussianBlur(max(4, max(im.size) / 90)))
+        self.set_base(Image.composite(im, blur, mask), keep=True, keep_cut=True)
+
+    def cut_copy(self):
+        obj = self.cut_object()
+        if obj is not None:
+            QApplication.clipboard().setImage(qimage(obj))
+            self.say('Предмет скопирован: его можно вставить в другую программу (Ctrl+V).')
+
+    def cut_save(self):
+        obj = self.cut_object()
+        src = self.path()
+        if obj is None or not src:
+            return
+        out = free_name(os.path.dirname(src), os.path.splitext(os.path.basename(src))[0] + ' — предмет', '.png')
+        try:
+            obj.save(out)
+        except Exception as err:
+            QMessageBox.warning(self, APP, 'Не удалось сохранить: %s' % err)
+            return
+        self.files.append(out)
+        self.meta[out] = (self.meta.get(src, self.meta_of(out))[0], os.path.getsize(out))
+        self.refill(src)
+        self.say('Предмет сохранён без фона: %s' % os.path.basename(out))
+
+    def cut_paste(self):
+        obj = self.cut_object()
+        if obj is None:
+            return
+        p, _ = QFileDialog.getOpenFileName(self, 'В какой снимок вставить предмет', self.folder, self.file_filter())
+        if not p:
+            return
+        try:
+            bg = loader.load_pil(p)
+        except Exception as err:
+            QMessageBox.warning(self, APP, 'Не удалось открыть снимок: %s' % err)
+            return
+        d = PlaceDialog(self, bg, obj)
+        if not d.exec():
+            return
+        self.bake()
+        self.set_mode('view')
+        self.set_base(cutout.place(bg, obj, **d.choice()))
 
     def do_crop(self, on):
         c = self.canvas.crop
@@ -1060,6 +1365,7 @@ class Window(QMainWindow):
     def closeEvent(self, e):
         if self.leave_ok():
             self.gen += 1
+            self.stop_sam()
             self.pool.clear()
             self.pool.waitForDone(2000)
             e.accept()
@@ -1069,6 +1375,8 @@ class Window(QMainWindow):
 
 def main():
     args = sys.argv[1:]
+    if args and args[0] == '--sam-encode':      # отдельный процесс для нейросети, см. cutout.py
+        sys.exit(cutout.encode_cli(args[1], args[2]))
     if args and args[0] == '--selftest':
         import selftest
         sys.exit(selftest.run(args[1] if len(args) > 1 else None))

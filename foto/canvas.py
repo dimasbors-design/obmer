@@ -1,4 +1,5 @@
-"""Поле просмотра: снимок, приближение, лупа, стрелки листания, обрезка, сравнение, пипетка."""
+"""Поле просмотра: снимок, приближение, лупа, стрелки листания, обрезка, сравнение, пипетка,
+выделение предмета щелчком."""
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QWidget
@@ -14,6 +15,8 @@ class Canvas(QWidget):
     hovered = Signal(str)       # пипетка: цвет под курсором
     emptyClicked = Signal()     # щелчок по пустому полю: открыть папку
     zoomed = Signal()
+    cutClicked = Signal(float, float, int)   # выделение предмета: точка снимка, 1 — предмет, 0 — не предмет
+    cutBoxed = Signal(float, float, float, float)   # выделение предмета рамкой: углы в точках снимка
 
     def __init__(self):
         super().__init__()
@@ -28,7 +31,12 @@ class Canvas(QWidget):
         self.fit = True
         self.lens = True
         self.can_step = False
-        self.mode = 'view'          # view | crop | pick | compare
+        self.mode = 'view'          # view | crop | pick | compare | cut
+        self.overlay = None         # выделение предмета: затемнение всего остального
+        self.marks = []             # щелчки выделения: (x, y, 1 или 0) в точках снимка
+        self.busy = ''              # надпись, пока сеть изучает снимок
+        self.box = None             # рамка вокруг предмета (QRectF в точках снимка)
+        self._cut = None            # нажатие в режиме выделения: (точка окна, кнопка)
         self.crop = None            # QRectF в точках снимка
         self.split = 0.5
         self.swap = False           # при сравнении второй снимок слева
@@ -57,10 +65,10 @@ class Canvas(QWidget):
         self.split = 0.5
         self.swap = False
         self._cache.pop(1, None)
-        if mode != 'view':
+        if mode not in ('view', 'cut'):
             self.fit = True
             self._place()
-        self.setCursor(Qt.CrossCursor if mode in ('crop', 'pick') else Qt.ArrowCursor)
+        self.setCursor(Qt.CrossCursor if mode in ('crop', 'pick', 'cut') else Qt.ArrowCursor)
         self.update()
 
     def fit_scale(self):
@@ -86,7 +94,7 @@ class Canvas(QWidget):
         return QPointF((p.x() - self.off.x()) / self.scale, (p.y() - self.off.y()) / self.scale)
 
     def zoom_at(self, pos, factor):
-        if not self.img or self.mode != 'view':
+        if not self.img or self.mode not in ('view', 'cut'):
             return
         fs = self.fit_scale()
         new = min(max(self.scale * factor, fs), 16.0)
@@ -171,6 +179,22 @@ class Canvas(QWidget):
             self._label(p, self.names[1], 12, Qt.AlignRight)
             return
         self._draw(p, 0, self.img, r)
+        if self.mode == 'cut':
+            if self.overlay is not None:
+                self._draw(p, 2, self.overlay, r)
+            p.setRenderHint(QPainter.Antialiasing)
+            for x, y, label in self.marks:
+                c = QPointF(self.off.x() + x * self.scale, self.off.y() + y * self.scale)
+                p.setPen(QPen(QColor(255, 255, 255), 2))
+                p.setBrush(QColor(34, 197, 94) if label else QColor(239, 68, 68))
+                p.drawEllipse(c, 6, 6)
+            if self.box is not None:
+                p.setBrush(Qt.NoBrush)
+                p.setPen(QPen(QColor(255, 255, 255, 200), 1.5, Qt.DashLine))
+                p.drawRect(QRectF(self.off.x() + self.box.x() * self.scale, self.off.y() + self.box.y() * self.scale,
+                                  self.box.width() * self.scale, self.box.height() * self.scale))
+            self._label(p, self.busy, 12, Qt.AlignHCenter)
+            return
         if self.mode == 'crop' and self.crop and self.crop.width() > 1:
             c = QRectF(self.off.x() + self.crop.x() * self.scale, self.off.y() + self.crop.y() * self.scale,
                        self.crop.width() * self.scale, self.crop.height() * self.scale)
@@ -249,6 +273,9 @@ class Canvas(QWidget):
         return ''
 
     def mousePressEvent(self, e):
+        if self.mode == 'cut' and self.img and e.button() in (Qt.LeftButton, Qt.RightButton):
+            self._cut = (e.position(), e.button())      # щелчок или рамка: решится, когда кнопку отпустят
+            return
         if e.button() != Qt.LeftButton:
             return
         self.setFocus()
@@ -273,6 +300,12 @@ class Canvas(QWidget):
     def mouseMoveEvent(self, e):
         pos = e.position()
         self.mouse = pos
+        if self.mode == 'cut' and self._cut and self._cut[1] == Qt.LeftButton and self.img:
+            start = self._cut[0]
+            if abs(pos.x() - start.x()) + abs(pos.y() - start.y()) > 8:
+                self.box = QRectF(self._clamp(self.to_img(start)), self._clamp(self.to_img(pos))).normalized()
+                self.update()
+            return
         if self._drag is not None and self.img:
             if self.mode == 'crop':
                 self.crop = QRectF(self._drag, self._clamp(self.to_img(pos))).normalized()
@@ -291,6 +324,19 @@ class Canvas(QWidget):
         self.update()
 
     def mouseReleaseEvent(self, e):
+        if self.mode == 'cut' and self._cut and self.img:
+            start, button = self._cut
+            self._cut = None
+            pos = e.position()
+            if button == Qt.LeftButton and abs(pos.x() - start.x()) + abs(pos.y() - start.y()) > 8:
+                b = QRectF(self._clamp(self.to_img(start)), self._clamp(self.to_img(pos))).normalized()
+                if b.width() > 2 and b.height() > 2:
+                    self.cutBoxed.emit(b.left(), b.top(), b.right(), b.bottom())
+                return
+            pt = self.to_img(start)
+            if 0 <= pt.x() < self.img.width() and 0 <= pt.y() < self.img.height():
+                self.cutClicked.emit(pt.x(), pt.y(), 1 if button == Qt.LeftButton else 0)
+            return
         if e.button() != Qt.LeftButton:
             return
         if self.mode == 'view' and self._drag is not None and not self._moved:

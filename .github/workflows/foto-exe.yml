@@ -15,12 +15,19 @@ jobs:
           python-version: '3.12'
       - name: Библиотеки
         run: pip install -r foto/requirements.txt pyinstaller
+      - name: Кэш нейросети
+        uses: actions/cache@v4
+        with:
+          path: foto/models
+          key: sam-vit-b-quant-v1
+      - name: Нейросеть для выделения предметов (110 МБ)
+        run: python foto/cutout.py
       - name: Проверка форматов и правок из исходников
         run: python foto/foto.py --selftest
       - name: Проверка окна
         run: python foto/tests/ui_check.py - shots
       - name: Сборка
-        run: pyinstaller --noconfirm --windowed --name ProsmotrFoto --collect-all pillow_heif --collect-all rawpy --exclude-module PySide6.QtTest foto/foto.py
+        run: pyinstaller --noconfirm --windowed --name ProsmotrFoto --collect-all pillow_heif --collect-all rawpy --collect-all onnxruntime --add-data "foto/models;models" --exclude-module PySide6.QtTest foto/foto.py
       - name: Проверка собранной программы
         shell: pwsh
         run: |

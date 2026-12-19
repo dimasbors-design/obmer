@@ -18,7 +18,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 
 import foto
 import selftest
-from dialogs import CombineDialog, ConvertDialog, PuzzleDialog
+from dialogs import CombineDialog, ConvertDialog, PlaceDialog, PuzzleDialog
 
 src, out = sys.argv[1], sys.argv[2]
 os.makedirs(out, exist_ok=True)
@@ -31,6 +31,8 @@ else:
         shutil.copy(os.path.join(src, n), work)
 own = sorted(os.listdir(work), key=lambda f: os.path.getsize(os.path.join(work, f)))
 BIG = own[-1]                     # самый большой снимок: на нём пробуем правки
+CUT_AT = (float(sys.argv[3]), float(sys.argv[4])) if len(sys.argv) > 4 else (0.25, 0.3)   # где щёлкнуть по предмету
+BOX = [float(v) for v in sys.argv[5:9]] if len(sys.argv) > 8 else (0.0, 0.0, 0.52, 0.52)     # рамка вокруг предмета
 selftest.make_samples(work)
 os.environ['XDG_CONFIG_HOME'] = tempfile.mkdtemp()      # настройки проверки не трогают настоящие
 
@@ -148,6 +150,58 @@ d.show()
 shot('v_drugoy_format', d)
 d.close()
 
+if foto.cutout.available():
+    big = [i for i, p in enumerate(w.view) if os.path.basename(p) == BIG][0]
+    w.load(big)
+    w.act['cut'].trigger()
+    ir = c.rect_on_screen()
+    spot = QPoint(int(ir.x() + ir.width() * CUT_AT[0]), int(ir.y() + ir.height() * CUT_AT[1]))
+    QTest.mouseClick(c, Qt.LeftButton, Qt.NoModifier, spot)
+    shot('predmet_izuchayu')
+    for _ in range(600):
+        if w.cut_mask is not None or w.canvas.mode != 'cut':
+            break
+        wait(100)
+    check(w.cut_mask is not None, 'щелчок выделяет предмет')
+    shot('predmet_vydelen')
+    w.scope_box.setCurrentIndex(2)
+    w.act['effects'].trigger()
+    w.fx_list.setCurrentRow(6)
+    check(w.cut_mask is not None and w.dirty(), 'эффект только к фону')
+    shot('predmet_fon_cherno_belyy')
+    w.do_undo()
+    w.act['cut'].trigger()
+    QTest.mouseClick(c, Qt.LeftButton, Qt.NoModifier, spot)
+    for _ in range(600):
+        if w.cut_mask is not None:
+            break
+        wait(100)
+    obj = w.cut_object()
+    d = PlaceDialog(w, foto.loader.load_pil(w.view[big + 1]), obj)
+    d.show()
+    shot('predmet_vstavit', d)
+    d.close()
+    ir = c.rect_on_screen()
+    a = QPoint(int(ir.x() + ir.width() * BOX[0]), int(ir.y() + ir.height() * BOX[1]))
+    b = QPoint(int(ir.x() + ir.width() * BOX[2]), int(ir.y() + ir.height() * BOX[3]))
+    QTest.mousePress(c, Qt.LeftButton, Qt.NoModifier, a)
+    QTest.mouseMove(c, b)
+    QTest.mouseRelease(c, Qt.LeftButton, Qt.NoModifier, b)
+    wait(300)
+    check(w.cut_mask is not None and len(w.cut_points) == 2, 'рамка выделяет предмет целиком')
+    shot('predmet_ramkoy')
+    obj = w.cut_object()
+    w.cut_blur()
+    shot('predmet_razmyt_fon')
+    before = set(os.listdir(work))
+    w.cut_save()
+    check(len(set(os.listdir(work)) - before) == 1, 'предмет сохранён в файл без фона')
+    w.cut_keep()
+    check(w.base.mode == 'RGBA' and w.base.size == obj.size, 'оставлен только предмет: %s' % (w.base.size,))
+    shot('predmet_bez_fona')
+    w.do_undo()
+else:
+    print('--   нейросети нет, выделение предмета не проверялось')
 w.search.setText(os.path.splitext(own[0])[0])
 wait()
 check(len(w.view) == 1, 'поиск по имени')

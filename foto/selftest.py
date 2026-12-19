@@ -95,6 +95,26 @@ def run(report=None):
         if sys.platform == 'win32':
             check('удалить в корзину', trash)
         check('модуль RAW', lambda: __import__('rawpy'))
+        import cutout
+        if cutout.available():
+            def cut_test():
+                import subprocess
+                import numpy as np
+                big = Image.new('RGB', (1000, 600), (200, 200, 200))
+                ImageDraw.Draw(big).rectangle((100, 100, 400, 300), fill=(220, 30, 30))
+                src, dst = os.path.join(tmp, 'sam.png'), os.path.join(tmp, 'sam.npy')
+                cutout.small(big).save(src)
+                program, args = cutout.encode_command(src, dst)       # так же, как это делает окно
+                subprocess.run([program] + args, check=True, timeout=600)
+                mask = cutout.Picker().mask(np.load(dst), big.size, [(250, 200, 1)])
+                box = mask.getbbox()
+                assert box and all(abs(a - b) <= 6 for a, b in zip(box, (100, 100, 401, 301))), box
+                obj = cutout.cut(big, cutout.full_mask(mask, big.size))
+                assert abs(obj.width - 300) <= 8 and abs(obj.height - 200) <= 8, obj.size
+                assert cutout.place(picture(), obj, 5, 5, 0.3).size == (160, 120)
+            check('выделение предмета щелчком (нейросеть)', cut_test)
+        else:
+            lines.append('--   нейросети для выделения предмета в этой сборке нет')
     text = '\n'.join(lines + ['', 'ИТОГО: %s' % ('всё в порядке' if not bad else 'ошибок: %d' % bad)])
     if report:
         with open(report, 'w', encoding='utf8') as f:
