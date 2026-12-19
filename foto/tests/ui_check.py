@@ -236,5 +236,47 @@ QTest.keyClick(w, Qt.Key_Escape)
 w.do_full()
 shot('ves_ekran')
 w.do_full()
+
+# папки слева и стрелки по папкам, как в Проводнике
+root = os.path.realpath(work)
+pap = [os.path.join(root, 'papka_%d' % i) for i in (1, 2)]
+for i, d in enumerate(pap):
+    os.makedirs(d)
+    for k in range(i + 1):
+        selftest.picture(400, 300).save(os.path.join(d, 'foto_%d.jpg' % k))
+m, t = w.dir_model, w.tree
+back, forward, up = w.dir_btns
+same = os.path.samefile
+
+
+def click_folder(path):
+    i = m.index(path)
+    t.scrollTo(i)
+    wait()
+    QTest.mouseClick(t.viewport(), Qt.LeftButton, Qt.NoModifier, t.visualRect(i).center())
+    wait()
+
+
+check(w.folders.isVisible() and same(m.filePath(t.currentIndex()), w.folder), 'слева отмечена открытая папка')
+check(not back.isEnabled() and not forward.isEnabled() and up.isEnabled(), 'в начале идти можно только вверх')
+click_folder(pap[0])
+check(same(w.folder, pap[0]) and len(w.view) == 1, 'щелчок по папке слева открывает её снимки')
+click_folder(pap[1])
+check(same(w.folder, pap[1]) and len(w.view) == 2 and same(m.filePath(t.currentIndex()), pap[1]), 'щелчок по другой папке')
+shot('papki')
+QTest.mouseClick(back, Qt.LeftButton)
+check(same(w.folder, pap[0]) and forward.isEnabled(), 'стрелка «Назад» возвращает в прежнюю папку')
+QTest.mouseClick(forward, Qt.LeftButton)
+check(same(w.folder, pap[1]) and not forward.isEnabled(), 'стрелка «Вперёд» снова открывает следующую')
+QTest.mouseClick(up, Qt.LeftButton)
+check(same(w.folder, root) and len(w.view) > 2, 'стрелка «Вверх» открывает папку уровнем выше')
+QTest.mouseClick(back, Qt.LeftButton)
+check(same(w.folder, pap[1]), '«Назад» после «Вверх» возвращает во вложенную папку')
+QTest.keyClick(w, Qt.Key_Right)
+check(w.idx == 1, 'стрелки на клавиатуре по-прежнему листают снимки')
+w.folders_act.trigger()
+check(not w.folders.isVisible(), 'кнопка «Папки» убирает панель')
+w.folders_act.trigger()
+check(w.folders.isVisible(), 'кнопка «Папки» возвращает панель')
 print('ГОТОВО')
 shutil.rmtree(work, ignore_errors=True)

@@ -122,6 +122,14 @@ def natural(name):
     return [int(s) if s.isdigit() else s for s in re.split(r'(\d+)', name.lower())]
 
 
+def same_folder(a, b):
+    """Одна ли это папка: путь к ней бывает записан по-разному."""
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return os.path.normcase(a) == os.path.normcase(b)
+
+
 def exif_bytes(path):
     """Сведения исходного снимка для копии; поворот уже применён, поэтому метка поворота сбрасывается."""
     try:
@@ -164,6 +172,8 @@ class Window(QMainWindow):
         self.settings = QSettings('DomoPlan', 'Foto')
         self.folder = ''
         self.deep = True        # снимки искали и во вложенных папках
+        self.hist = []          # открытые по очереди папки: (папка, deep), как в Проводнике
+        self.hist_i = -1        # где мы сейчас в этом списке
         self.files = []         # все снимки папки
         self.meta = {}          # путь -> (дата, размер файла)
         self.view = []          # что показано в ленте: после поиска и сортировки
@@ -447,8 +457,9 @@ class Window(QMainWindow):
         row.setContentsMargins(0, 0, 6, 0)
         row.setSpacing(6)
         self.dir_btns = []
-        for text, tip, d in (('↑ Вверх', 'В папку уровнем выше', 0), ('‹ Папка', 'Предыдущая соседняя папка', -1),
-                             ('Папка ›', 'Следующая соседняя папка', 1)):
+        for text, tip, d in (('← Назад', 'Вернуться в папку, которая была открыта перед этой', -1),
+                             ('Вперёд →', 'Снова в папку, из которой вернулись', 1),
+                             ('↑ Вверх', 'В папку уровнем выше', 0)):
             b = QPushButton(text)
             b.setToolTip(tip)
             b.setFocusPolicy(Qt.NoFocus)
@@ -479,39 +490,31 @@ class Window(QMainWindow):
     def tree_clicked(self, index):
         path = os.path.normpath(self.dir_model.filePath(index))
         self.tree.expand(index)
-        if path != self.folder:
+        if not self.folder or not same_folder(path, self.folder):
             self.open_folder(path, deep=False)
         self.show_folder()                     # если переход отменён, отметка остаётся на открытой папке
 
-    def near_folder(self, d):
-        """Соседняя папка на том же уровне: предыдущая (d = -1) или следующая (d = 1)."""
-        parent = os.path.dirname(self.folder)
-        if not self.folder or parent == self.folder:
-            return None
-        try:
-            names = sorted((e.name for e in os.scandir(parent) if e.is_dir() and e.name[:1] not in '.$'
-                            and not getattr(e.stat(follow_symlinks=False), 'st_file_attributes', 0) & 2), key=natural)
-        except OSError:
-            return None
-        name = os.path.basename(self.folder)
-        i = names.index(name) + d if name in names else -1
-        return os.path.join(parent, names[i]) if 0 <= i < len(names) else None
-
     def folder_step(self, d):
-        """Стрелки над папками: 0 — на уровень выше, -1 и 1 — в соседнюю папку."""
-        target = os.path.dirname(self.folder) if d == 0 else self.near_folder(d)
-        if target and target != self.folder:
-            self.open_folder(target, deep=False)
+        """Стрелки над папками, как в Проводнике: -1 назад, 1 вперёд, 0 на уровень выше."""
+        if d == 0:
+            self.open_folder(os.path.dirname(self.folder), deep=False)
+        elif 0 <= self.hist_i + d < len(self.hist):
+            was, self.hist_i = self.hist_i, self.hist_i + d
+            folder, deep = self.hist[self.hist_i]
+            self.open_folder(folder, deep=deep)
+            if self.folder != folder:          # переход не состоялся: папки уже нет или его отменили
+                self.hist_i = was
+                self.show_folder()
 
     def show_folder(self):
         """Отметить открытую папку в дереве и включить те стрелки, которым есть куда идти."""
         index = self.dir_model.index(self.folder) if self.folder else QModelIndex()
         self.tree.setCurrentIndex(index)
         self.tree.scrollTo(index)
-        up, prev, nxt = self.dir_btns
+        back, forward, up = self.dir_btns
+        back.setEnabled(self.hist_i > 0)
+        forward.setEnabled(self.hist_i < len(self.hist) - 1)
         up.setEnabled(bool(self.folder) and os.path.dirname(self.folder) != self.folder)
-        prev.setEnabled(self.near_folder(-1) is not None)
-        nxt.setEnabled(self.near_folder(1) is not None)
 
     # ---------- верхняя полоса ----------
     def build_bar(self):
@@ -770,6 +773,12 @@ class Window(QMainWindow):
             QApplication.restoreOverrideCursor()
         self.folder = folder
         self.deep = deep
+        if self.hist and self.hist[self.hist_i][0] == folder:
+            self.hist[self.hist_i] = (folder, deep)
+        else:                                 # новая папка: «вперёд» больше некуда
+            del self.hist[self.hist_i + 1:]
+            self.hist.append((folder, deep))
+            self.hist_i = len(self.hist) - 1
         self.files = names
         self.gen += 1
         self.thumbs = {}
