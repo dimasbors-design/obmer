@@ -45,10 +45,13 @@ jobs:
       - name: Собранная программа показывает видео
         shell: pwsh
         run: |
-          New-Item -ItemType Directory samples_video | Out-Null
-          Copy-Item foto\tests\sample.mp4 samples_video\video.mp4
-          $p = Start-Process -FilePath dist\ProsmotrFoto\ProsmotrFoto.exe -ArgumentList '--shot','samples_video','shots\21_exe_video.png' -Wait -PassThru
-          if ($p.ExitCode -ne 0) { exit 1 }
+          foreach ($f in 'sample.mp4', 'sample.webm', 'sample_vp8.webm') {
+            $d = "samples_video_$f"
+            New-Item -ItemType Directory $d | Out-Null
+            Copy-Item "foto\tests\$f" $d
+            $p = Start-Process -FilePath dist\ProsmotrFoto\ProsmotrFoto.exe -ArgumentList '--shot',$d,"shots\21_exe_video_$f.png" -Wait -PassThru
+            if ($p.ExitCode -ne 0) { Write-Host "не показано: $f"; exit 1 }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: ProsmotrFoto-windows
