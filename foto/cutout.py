@@ -215,7 +215,7 @@ def download(folder=None):
     for name in (ENCODER, DECODER):
         path = os.path.join(folder, name)
         if not os.path.isfile(path):
-            print('скачиваю', name)
+            print('download', name, flush=True)
             urllib.request.urlretrieve(SOURCE + name, path + '.part')
             os.replace(path + '.part', path)
 
