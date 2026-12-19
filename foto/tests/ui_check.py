@@ -250,21 +250,27 @@ same = os.path.samefile
 
 
 def click_folder(path):
-    i = m.index(path)
+    spot = lambda: t.visualRect(m.index(path)).center()     # строку ищем каждый раз заново: дерево дочитывает папки
+    seen = lambda: t.viewport().rect().contains(spot())
+    t.scrollTo(m.index(path))
     for _ in range(50):                     # дерево читает папки в фоне: ждём, пока строка появится
-        t.scrollTo(i)
         wait(100)
-        if t.visualRect(i).isValid():
+        if seen():
             break
-    check(t.visualRect(i).isValid(), 'папка видна в дереве: ' + os.path.basename(path))
-    QTest.mouseClick(t.viewport(), Qt.LeftButton, Qt.NoModifier, t.visualRect(i).center())
+        t.scrollTo(m.index(path))
+    wait(500)                               # и убеждаемся, что дерево после этого само никуда не уехало
+    at = spot()
+    check(seen() and same(m.filePath(t.indexAt(at)), path), 'папка видна в дереве: %s (точка %d, %d в поле %d × %d, под ней %s)'
+          % (os.path.basename(path), at.x(), at.y(), t.viewport().width(), t.viewport().height(), m.filePath(t.indexAt(at))))
+    QTest.mouseClick(t.viewport(), Qt.LeftButton, Qt.NoModifier, at)
     wait()
 
 
 check(w.folders.isVisible() and same(m.filePath(t.currentIndex()), w.folder), 'слева отмечена открытая папка')
 check(not back.isEnabled() and not forward.isEnabled() and up.isEnabled(), 'в начале идти можно только вверх')
 click_folder(pap[0])
-check(same(w.folder, pap[0]) and len(w.view) == 1, 'щелчок по папке слева открывает её снимки')
+check(same(w.folder, pap[0]) and len(w.view) == 1,
+      'щелчок по папке слева открывает её снимки (открыта %s, снимков %d)' % (w.folder, len(w.view)))
 click_folder(pap[1])
 check(same(w.folder, pap[1]) and len(w.view) == 2 and same(m.filePath(t.currentIndex()), pap[1]), 'щелчок по другой папке')
 shot('papki')

@@ -470,7 +470,8 @@ class Window(QMainWindow):
         self.dir_model = QFileSystemModel(self)
         self.dir_model.setFilter(QDir.AllDirs | QDir.NoDotAndDotDot | QDir.Drives)
         self.dir_model.setRootPath('')
-        self.dir_model.directoryLoaded.connect(lambda *_: self.tree.scrollTo(self.tree.currentIndex()))
+        self.dir_model.directoryLoaded.connect(self.dir_loaded)
+        self.tree_wait = set()                 # папки на пути к открытой, которые дерево ещё дочитывает
         self.tree = QTreeView()
         self.tree.setModel(self.dir_model)
         self.tree.setHeaderHidden(True)
@@ -494,6 +495,14 @@ class Window(QMainWindow):
             self.open_folder(path, deep=False)
         self.show_folder()                     # если переход отменён, отметка остаётся на открытой папке
 
+    def dir_loaded(self, path):
+        """Дерево дочитало папку. Пока читаются папки на пути к открытой, держим её на виду;
+        остальные папки человек раскрывает сам, и дерево при этом никуда не прыгает."""
+        key = os.path.normcase(os.path.normpath(path))
+        if key in self.tree_wait:
+            self.tree_wait.discard(key)
+            self.tree.scrollTo(self.tree.currentIndex())
+
     def folder_step(self, d):
         """Стрелки над папками, как в Проводнике: -1 назад, 1 вперёд, 0 на уровень выше."""
         if d == 0:
@@ -511,6 +520,11 @@ class Window(QMainWindow):
         index = self.dir_model.index(self.folder) if self.folder else QModelIndex()
         self.tree.setCurrentIndex(index)
         self.tree.scrollTo(index)
+        self.tree_wait = set()
+        p = self.folder
+        while p and os.path.dirname(p) != p:
+            p = os.path.dirname(p)
+            self.tree_wait.add(os.path.normcase(p))
         back, forward, up = self.dir_btns
         back.setEnabled(self.hist_i > 0)
         forward.setEnabled(self.hist_i < len(self.hist) - 1)
