@@ -238,11 +238,11 @@ shot('ves_ekran')
 w.do_full()
 
 # папки слева и стрелки по папкам, как в Проводнике
-root = os.path.realpath(work)
+root = os.path.realpath(tempfile.mkdtemp(dir=out))     # не во временной папке Windows: она скрытая, дерево её не показывает
 pap = [os.path.join(root, 'papka_%d' % i) for i in (1, 2)]
-for i, d in enumerate(pap):
-    os.makedirs(d)
-    for k in range(i + 1):
+for i, d in enumerate([root] + pap):
+    os.makedirs(d, exist_ok=True)
+    for k in range(i or 3):                 # в самой папке три снимка, во вложенных один и два
         selftest.picture(400, 300).save(os.path.join(d, 'foto_%d.jpg' % k))
 m, t = w.dir_model, w.tree
 back, forward, up = w.dir_btns
@@ -251,8 +251,12 @@ same = os.path.samefile
 
 def click_folder(path):
     i = m.index(path)
-    t.scrollTo(i)
-    wait()
+    for _ in range(50):                     # дерево читает папки в фоне: ждём, пока строка появится
+        t.scrollTo(i)
+        wait(100)
+        if t.visualRect(i).isValid():
+            break
+    check(t.visualRect(i).isValid(), 'папка видна в дереве: ' + os.path.basename(path))
     QTest.mouseClick(t.viewport(), Qt.LeftButton, Qt.NoModifier, t.visualRect(i).center())
     wait()
 
@@ -269,7 +273,7 @@ check(same(w.folder, pap[0]) and forward.isEnabled(), 'стрелка «Наза
 QTest.mouseClick(forward, Qt.LeftButton)
 check(same(w.folder, pap[1]) and not forward.isEnabled(), 'стрелка «Вперёд» снова открывает следующую')
 QTest.mouseClick(up, Qt.LeftButton)
-check(same(w.folder, root) and len(w.view) > 2, 'стрелка «Вверх» открывает папку уровнем выше')
+check(same(w.folder, root) and len(w.view) == 3, 'стрелка «Вверх» открывает папку уровнем выше')
 QTest.mouseClick(back, Qt.LeftButton)
 check(same(w.folder, pap[1]), '«Назад» после «Вверх» возвращает во вложенную папку')
 QTest.keyClick(w, Qt.Key_Right)
@@ -279,4 +283,6 @@ check(not w.folders.isVisible(), 'кнопка «Папки» убирает п�
 w.folders_act.trigger()
 check(w.folders.isVisible(), 'кнопка «Папки» возвращает панель')
 print('ГОТОВО')
+w.open_folder(work)                         # отпустить проверочные папки перед удалением
+shutil.rmtree(root, ignore_errors=True)
 shutil.rmtree(work, ignore_errors=True)
