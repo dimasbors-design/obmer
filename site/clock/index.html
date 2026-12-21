@@ -807,7 +807,7 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
   }
   function dur(m){ var h=Math.floor(m/60), mm=m%60; return (h?h+' ч ':'')+(h&&!mm?'':mm+' мин'); }
   function drawPg2(){
-    $('pq').innerHTML = (PW&&PW.group)||'6.1';
+    $('pq').innerHTML = (PW&&PW.group)||'4.2';
     var u=PW&&PW.source_updated_at||PW&&PW.updated_at||'', m=/T(\d+:\d+)/.exec(u), dm=/^\d+-(\d+)-(\d+)/.exec(u);
     $('pupd').innerHTML = m ? 'данные от '+dm[2]+'.'+dm[1]+' '+m[1] : '';
     var now=new Date(), nm=now.getHours()*60+now.getMinutes(), h='';
