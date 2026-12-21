@@ -164,8 +164,8 @@ html,body{margin:0;padding:0;height:100%;background:#000;color:#f2f2f2;overflow:
       var cur=mg[j], known = !(cur[1]===1440 && !tmr) && !(cur[1]===2880 && !mg[j+1]);
       var when = (cur[1]>=1440 ? 'завтра в ' : 'в ')+hm(cur[1]-(cur[1]>=1440?1440:0));
       off=cur[2];
-      if(off) s = known ? 'через '+dur(cur[1]-nm) : 'время неизвестно';
-      else s = known ? 'через '+dur(cur[1]-nm) : 'отключений нет';
+      if(off) s = known ? 'включат через '+dur(cur[1]-nm) : 'время неизвестно';
+      else s = known ? 'выключат через '+dur(cur[1]-nm) : 'отключений нет';
       break;
     }
     // есть ли свет на самом деле — по инвертору (если данные свежие); график даёт только время
@@ -174,8 +174,8 @@ html,body{margin:0;padding:0;height:100%;background:#000;color:#f2f2f2;overflow:
     t.className = off?'off':''; t.innerHTML = que()+s;
     drawPg();
   }
-  // номер очереди из графика: «Очередь 6.1 · »
-  function que(){ return (PW&&PW.group) ? 'Очередь '+PW.group+' · ' : ''; }
+  // номер очереди из графика: «6.1 · »
+  function que(){ return (PW&&PW.group) ? PW.group+' · ' : ''; }
   // true — сеть есть, false — нет, null — неизвестно (нет свежих данных инвертора)
   function gridNow(){
     if(typeof IV==='undefined' || !IV || typeof IV.grid!=='boolean') return null;
