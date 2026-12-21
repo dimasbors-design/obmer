@@ -296,7 +296,8 @@ html,body{margin:0;padding:0;height:100%;background:#000;color:#f2f2f2;overflow:
     $('iload').innerHTML = (w===null||w===undefined) ? '' : 'Дом '+Math.round(w)+' Вт';
     var s='', has=(bp!==null&&bp!==undefined);
     if(IV.grid===true) s='сеть есть'+(has&&bp<-20?'<small>заряд '+Math.round(-bp)+' Вт</small>':'');
-    else if(IV.grid===false){ var lf=left(); s='нет сети'+(lf?'<small>'+lf+'</small>':(has&&bp>20?'<small>батарея '+Math.round(bp)+' Вт</small>':'')); }
+    else if(IV.grid===false){ var lf=left(); s = lf ? lf.replace(/^(хватит(?: ≈| больше)) /,'<small>$1</small>') // без света крупно только «хватит ≈ …»
+      : 'нет сети'+(has&&bp>20?'<small>батарея '+Math.round(bp)+' Вт</small>':''); }
     $('igrid').innerHTML=s; $('igrid').className = IV.grid===false?'off':'';
     if(PW) drawPower();
   }
