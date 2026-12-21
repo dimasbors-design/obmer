@@ -27,16 +27,18 @@ html,body{margin:0;padding:0;height:100%;background:#000;color:#f2f2f2;overflow:
 #inv .ib i{font-style:normal;font-size:0.4em;margin-left:0.5vw;opacity:0.7;}
 #inv.low .ib{color:#ffb84d;} #inv.crit .ib{color:#ff6a5a;}
 #iload{font-size:6vw;color:#ddd;font-weight:300;margin-top:0.5vh;line-height:1.05;}
-#igrid{font-size:4vw;color:#999;font-weight:300;margin-top:1vh;line-height:1.2;}
+#igrid{font-size:8vw;color:#eee;font-weight:400;margin-top:1vh;line-height:1.1;}
+#igrid small{display:block;font-size:0.5em;font-weight:300;line-height:1.3;}
+#inv.na #igrid{font-size:4vw;font-weight:300;}
 #igrid.off{color:#ff6a5a;}
 #inv.na .ib{color:#333;} #inv.na .ib i{color:#333;} #inv.na #iload{color:#444;} #inv.na #igrid{color:#333;}
 #inv.old{opacity:0.45;}
 .night #inv .ib,.night #inv .ib i,.night #iload,.night #igrid{color:#4a6282;}
 .night #inv.crit .ib,.night #igrid.off{color:#7a3a36;}
 /* полоса отключений */
-#pw{position:absolute;left:3vw;right:3vw;top:70vh;height:16vh;cursor:pointer;}
-#pwt{font-size:3.4vw;color:#f0b060;font-weight:300;white-space:nowrap;overflow:hidden;line-height:1.1;}
-#pwt.off{color:#ff6a5a;font-weight:400;}
+#pw{position:absolute;left:3vw;right:3vw;top:68.5vh;height:16vh;cursor:pointer;}
+#pwt{font-size:5.6vw;color:#ffd08a;font-weight:400;white-space:nowrap;overflow:hidden;line-height:1;}
+#pwt.off{color:#ff8a7a;font-weight:500;}
 .bar{position:relative;height:4.5vh;margin-top:1.2vh;background:#2e7d3e;border-radius:1vh;overflow:hidden;}
 .bar i{position:absolute;top:0;bottom:0;background:#e53935;}
 .bar b{position:absolute;top:0;bottom:0;width:0.8vw;margin-left:-0.4vw;background:#fff;}
@@ -150,7 +152,7 @@ html,body{margin:0;padding:0;height:100%;background:#000;color:#f2f2f2;overflow:
     var now=new Date(), nm=now.getHours()*60+now.getMinutes(), tdy=pwDay(now), tmr=pwDay(dayAt(1));
     var bar=$('bar'), t=$('pwt');
     if(!tdy){ var g0=gridNow(); bar.className='bar na'; bar.innerHTML=''; t.className=(g0===false?'off':'');
-      t.innerHTML='💡 '+(g0===null?'':(g0?'Свет есть · ':'Света нет · '))+'графика нет'; drawPg(); return; }
+      t.innerHTML=que()+'графика нет'; drawPg(); return; }
     var r=runs(tdy), h='';
     for(var i=0;i<r.length;i++) if(r[i][2]) h+='<i style="left:'+(r[i][0]/14.4)+'%;width:'+((r[i][1]-r[i][0])/14.4)+'%"></i>';
     bar.className='bar'; bar.innerHTML = h+'<b style="left:'+(nm/14.4)+'%"></b>';
@@ -162,16 +164,18 @@ html,body{margin:0;padding:0;height:100%;background:#000;color:#f2f2f2;overflow:
       var cur=mg[j], known = !(cur[1]===1440 && !tmr) && !(cur[1]===2880 && !mg[j+1]);
       var when = (cur[1]>=1440 ? 'завтра в ' : 'в ')+hm(cur[1]-(cur[1]>=1440?1440:0));
       off=cur[2];
-      if(off) s = known ? 'Света нет · включат '+when+' · через '+dur(cur[1]-nm) : 'Света нет · когда включат, неизвестно';
-      else s = known ? 'Свет есть · выключат '+when+' · через '+dur(cur[1]-nm) : 'Свет есть · отключений больше нет'+(tmr?'':' сегодня');
+      if(off) s = known ? 'через '+dur(cur[1]-nm) : 'время неизвестно';
+      else s = known ? 'через '+dur(cur[1]-nm) : 'отключений нет';
       break;
     }
     // есть ли свет на самом деле — по инвертору (если данные свежие); график даёт только время
     var real = gridNow();
-    if(real!==null && real===off){ off=!real; s=(off?'Света нет':'Свет есть')+' · не по графику'; }
-    t.className = off?'off':''; t.innerHTML = '💡 '+s;
+    if(real!==null && real===off){ off=!real; s='не по графику'; }
+    t.className = off?'off':''; t.innerHTML = que()+s;
     drawPg();
   }
+  // номер очереди из графика: «Очередь 6.1 · »
+  function que(){ return (PW&&PW.group) ? 'Очередь '+PW.group+' · ' : ''; }
   // true — сеть есть, false — нет, null — неизвестно (нет свежих данных инвертора)
   function gridNow(){
     if(typeof IV==='undefined' || !IV || typeof IV.grid!=='boolean') return null;
@@ -291,8 +295,8 @@ html,body{margin:0;padding:0;height:100%;background:#000;color:#f2f2f2;overflow:
     $('ibat').innerHTML=Math.round(b);
     $('iload').innerHTML = (w===null||w===undefined) ? '' : 'Дом '+Math.round(w)+' Вт';
     var s='', has=(bp!==null&&bp!==undefined);
-    if(IV.grid===true) s='сеть есть'+(has&&bp<-20?'<br>заряд '+Math.round(-bp)+' Вт':'');
-    else if(IV.grid===false){ var lf=left(); s='нет сети'+(lf?'<br>'+lf:(has&&bp>20?'<br>батарея '+Math.round(bp)+' Вт':'')); }
+    if(IV.grid===true) s='сеть есть'+(has&&bp<-20?'<small>заряд '+Math.round(-bp)+' Вт</small>':'');
+    else if(IV.grid===false){ var lf=left(); s='нет сети'+(lf?'<small>'+lf+'</small>':(has&&bp>20?'<small>батарея '+Math.round(bp)+' Вт</small>':'')); }
     $('igrid').innerHTML=s; $('igrid').className = IV.grid===false?'off':'';
     if(PW) drawPower();
   }
