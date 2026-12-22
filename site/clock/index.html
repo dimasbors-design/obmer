@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" manifest="offline.appcache">
 <head>
 <meta charset="utf-8">
 <title>Часы</title>
@@ -41,6 +41,7 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
   border-radius:50%;background:#ffb84d;color:#000;font-weight:500;}
 #ev{font-size:1em;color:#ffd27a;font-weight:400;line-height:1.25;}
 #soon{font-size:0.75em;margin-top:1.6vh;color:#bbb;font-weight:300;line-height:1.25;}
+#soon .memo,#ev .memo{font-size:0.75em;}
 #sel{display:none;font-size:0.9em;color:#eee;font-weight:300;line-height:1.25;}
 #sel b{font-weight:500;color:#8cc8ff;} #sel .none{color:#888;}
 #bottom.selmode #ev,#bottom.selmode #soon{display:none;}
@@ -52,6 +53,10 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
 .tm.news{border-color:#357;color:#8cc8ff;}
 /* ---- кухонные таймеры ---- */
 #left{cursor:pointer;}
+/* дата сборки часов, слева от времени: видно, обновились ли часы */
+#ver{position:absolute;top:1vh;left:0.6vw;font-size:1.4vw;line-height:1.3;color:#555;text-align:left;z-index:1;}
+.night #ver{color:#2a3646;}
+@media (orientation:portrait){ #ver{top:6vh;left:1vw;width:10vw;font-size:2.4vw;} }
 #timers{position:absolute;top:73vh;left:1%;width:19%;bottom:1vh;text-align:center;}
 #timers .tm{display:block;width:auto;margin:0 0 1vh 0;text-align:center;font-size:3.6vw;white-space:nowrap;padding-left:0;padding-right:0;}
 .tm{display:inline-block;margin:0 0.6vw;padding:0.6vw 0.8vw;border:2px solid #3a6;border-radius:1.2vw;
@@ -60,6 +65,17 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
 .tm.add{border-color:#333;color:#777;}
 .tm.done{border-color:#f44;color:#fff;background:#a00;}
 .tm.done.blink{background:#000;color:#f66;}
+/* ---- 🛒 в общий список покупок (домашний сервер, server/shoplist) ---- */
+.tm.shop{border-color:#3a6;background:#2d6a2a;color:#fff;}
+#sov{display:none;position:absolute;top:0;left:0;right:0;bottom:0;background:#000;z-index:12;padding:4vh 5vw;text-align:left;}
+#sov.on{display:block;}
+#sov h3{margin:0 0 3vh;font-size:4.4vw;font-weight:300;color:#9f9;}
+#sov form{display:-webkit-box;display:-webkit-flex;display:flex;margin:0;}
+#sovIn{-webkit-box-flex:1;-webkit-flex:1;flex:1;min-width:0;font-size:3.6vw;padding:1.6vw;border:3px solid #3a6;border-radius:1.2vw;background:#fff;color:#000;-webkit-appearance:none;}
+#sov .b{font-size:3.4vw;padding:1.6vw 2.4vw;border-radius:1.2vw;margin-left:1.6vw;cursor:pointer;line-height:1.2;}
+#sov .go{background:#3a6;color:#000;} #sov .no{background:#222;color:#aaa;}
+#sovMsg{margin-top:3vh;font-size:2.6vw;color:#aaa;line-height:1.3;}
+#sovMsg.ok{font-size:4vw;color:#9f9;} #sovMsg.err{color:#f88;}
 #ov{display:none;position:absolute;top:0;left:0;right:0;bottom:0;background:#000;z-index:10;text-align:center;}
 #ov.on{display:block;}
 #rov{display:none;position:absolute;top:0;left:0;right:0;bottom:0;background:#000;z-index:11;text-align:center;padding-top:4vh;}
@@ -70,6 +86,28 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
 .st.nws{border-color:#3a6;color:#9f9;font-size:3vw;}
 .st.off{border-color:#444;color:#aaa;}
 @media (orientation:portrait){ #rov h3{font-size:6vw;} .st{width:44vw;font-size:5vw;padding:3vw 0;} }
+/* ---- кухня: кнопки справа от часов и рецепт по шагам ---- */
+#side{position:absolute;top:52vh;left:1%;width:19%;text-align:center;}
+#side .tm{display:block;width:auto;margin:0 0 1vh 0;text-align:center;font-size:3.6vw;white-space:nowrap;padding-left:0;padding-right:0;overflow:hidden;}
+.tm.rec{border-color:#3a6;background:#2d6a2a;color:#fff;}
+#side .tm.mini{display:inline-block;width:46%;margin:0 1% 0.8vh 1%;font-size:2.4vw;-webkit-box-sizing:border-box;box-sizing:border-box;}
+#kov{display:none;position:absolute;top:0;left:0;right:0;bottom:0;background:#000;z-index:12;}
+#kov.on{display:block;}
+#kh{position:absolute;top:2vh;left:4vw;right:4vw;font-size:3vw;color:#9f9;white-space:nowrap;overflow:hidden;}
+#kh small{color:#888;margin-left:1.5vw;} #kh .kt{float:right;color:#ffd27a;}
+#kt{position:absolute;top:9vh;left:4vw;right:4vw;bottom:24vh;overflow:hidden;font-size:6vw;font-weight:300;line-height:1.3;white-space:pre-wrap;color:#f2f2f2;}
+#kb{position:absolute;left:2vw;right:2vw;bottom:2vh;text-align:center;}
+.kb{display:inline-block;margin:0.8vw;padding:2.2vw 0;width:22vw;font-size:3.6vw;border:2px solid #444;border-radius:1.4vw;color:#eee;cursor:pointer;white-space:nowrap;}
+.ki{padding:0.5vh 0;border-bottom:1px solid #222;cursor:pointer;} .ki.no{color:#ff8a7a;} .ki.no:before{content:'\2717  ';}
+#kt small{display:block;font-size:0.6em;color:#888;margin-bottom:1vh;}
+.kb.go{width:40vw;border-color:#3a6;background:#2d6a2a;color:#fff;} .kb.tmr{border-color:#3a6;color:#9f9;width:30vw;} .kb.off{display:none;}
+@media (orientation:portrait){
+  #side{top:5vh;left:79.5%;width:19%;} /* ниже строки заряда iPad */
+  #side .tm{font-size:3.7vw;margin:0 0 0.8vh 0;}
+  #kh{font-size:4.4vw;} #kt{top:8vh;bottom:22vh;}
+  .kb{width:29vw;font-size:5vw;padding:3vw 0;} .kb.go{width:58vw;} .kb.tmr{width:44vw;}
+}
+.night .tm.rec{background:none;}
 #ovt{font-size:15vw;font-weight:300;color:#9f9;margin-top:3vh;line-height:1;}
 .pb{display:inline-block;width:12vw;margin:0.8vw;padding:1.6vw 0;font-size:4vw;border:2px solid #444;border-radius:1.4vw;
   color:#eee;cursor:pointer;}
@@ -79,15 +117,17 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
 .pb{white-space:nowrap;}
 .night .tm{color:#6a86aa;border-color:#2a3646;}
 @media (orientation:portrait){
-  #timers{top:81vh;left:1%;width:19%;}
+  #timers{top:85vh;left:1%;width:19%;}
   #timers .tm{font-size:3.7vw;margin:0 0 0.8vh 0;} #timers .tm.news{font-size:3.2vw;}
-  #line{top:79.5vh;} #vline{top:81vh;left:20.5%;}
+  #line{top:83.5vh;} #vline{top:85vh;left:20.5%;}
   #ovt{font-size:24vw;margin-top:8vh;}
   .pb{width:13.4vw;font-size:5.6vw;padding:2.6vw 0;margin:0.7vw;}
   .pb.sm{width:21vw;font-size:4.8vw;}
   .pb.go,.pb.no{width:42vw;}
 }
 /* ---- свет (график отключений) и второй экран ---- */
+#inv.na{color:#888;} .night #inv.na{color:#4a5262;} #inv{font-size:3.2vw;margin-top:0.6vw;color:#9fd49f;font-weight:300;cursor:pointer;} #inv.mid{color:#f2c200;} #inv.low{color:#ff6a5a;} #inv .lf{white-space:nowrap;} #inv small{display:block;font-size:0.72em;color:#aaa;margin-top:0.2vw;}
+.night #inv{color:#4a6282;} .night #inv.low{color:#8a3a30;}
 #power{font-size:4.2vw;margin-top:1vw;color:#f0b060;font-weight:300;line-height:1.15;cursor:pointer;}
 #power.off{color:#ff6a5a;font-weight:400;}
 #pg2{display:none;position:absolute;top:0;left:0;right:0;bottom:0;background:#000;z-index:9;padding:3vh 3vw;
@@ -123,7 +163,7 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
 #pg2 .hint{position:absolute;bottom:1vh;left:3vw;right:3vw;font-size:1.6vw;color:#555;text-align:center;}
 #pg2 .na{color:#888;}
 .night #power,.night #pg2 h2,.night .plab,.night .pst,.night .prow{color:#4a6282;} .night .prow.cur{background:#0c1018;outline-color:#4a6282;}
-@media (orientation:portrait){ #power{font-size:4.8vw;margin-top:0.4vw;} #pg2 h2{font-size:5vw;} .plab{font-size:4vw;} #pg2 .hint{font-size:2.4vw;}
+@media (orientation:portrait){ #power{font-size:4.8vw;margin-top:0.4vw;} #inv{font-size:4.4vw;} #pg2 h2{font-size:5vw;} .plab{font-size:4vw;} #pg2 .hint{font-size:2.4vw;}
   #aside{left:3vw;right:3vw;top:2vh;} .abig{font-size:5vw;} .asm{font-size:3vw;}
   /* вертикально блоки идут друг под другом, чтобы не наезжали при любой длине текста */
   #aside,#pnow,#ppow{position:static;width:auto;margin-bottom:2vh;} .pst{font-size:8vw;} .prow{font-size:3.2vw;margin-bottom:0.3vh;}
@@ -162,10 +202,17 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
 /* ---- вертикально: часы сверху, календарь посередине, события внизу ---- */
 @media (orientation:portrait){
   #left{top:0.5vh;width:100%;height:37vh;}
-  #right{top:38vh;left:0;right:0;width:100%;height:41vh;}
-  #bottom{top:79.5vh;left:21.5%;padding-top:1.4vh;}
-  #time{font-size:25vw;} #sec{font-size:6.5vw;} #dow{font-size:6.8vw;margin-top:0;}
-  #date{font-size:6vw;} #weather{font-size:5.8vw;margin-top:0.6vw;} #weather br{display:none;} #weather small{margin-left:3vw;} #mon{font-size:6vw;}
+  #right{top:42vh;left:0;right:0;width:100%;height:41vh;}
+  #bottom{top:83.5vh;left:21.5%;padding-top:1.4vh;}
+  #time{font-size:22vw;} #sec{font-size:6vw;} #dow{font-size:4.8vw;margin-top:0;}
+  #left>div:first-child{position:relative;left:-5vw;} /* время на ~1 см левее, чтобы секунды не упирались в кнопки справа */
+  /* вертикально: две колонки под временем — слева день и погода, справа свет и аккумулятор */
+  #lc,#rc{display:inline-block;vertical-align:top;width:48%;margin-top:0.5vh;}
+  #rc{border-left:1px solid #333;}
+  #date{font-size:6vw;} #weather{font-size:5.2vw;margin-top:0.6vw;} #weather small{margin-left:0;} #mon{font-size:6vw;}
+  /* слева: день, свет, погода; справа только инвертор, крупнее */
+  #power{font-size:4vw !important;margin-top:0.6vh !important;} #weather{margin-top:0.8vh;}
+  #inv{font-size:5.2vw !important;margin-top:1vh;} #inv small{font-size:0.75em;color:#ccc;margin-top:1vh;line-height:1.3;} #inv .sep{display:none;} #inv .lf{display:block;}
   td,th{width:12.5vw;height:7vw;font-size:5.2vw;} th{font-size:4vw;height:5.5vw;}
   td.today span{width:7.2vw;height:7.2vw;line-height:7.2vw;}
   #bottom{font-size:6.4vw;}
@@ -175,12 +222,13 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
 </head>
 <body>
 <div id="wrap">
+  <div id="ver">версия<br><span id="verV">dev</span></div>
   <div id="left">
     <div><span id="time">--:--</span><span id="sec">--</span></div>
-    <div id="dow"></div>
+    <div id="lc"><div id="dow"></div>
     <div id="date"></div>
-    <div id="weather"></div>
     <div id="power"></div>
+    <div id="weather"></div></div><div id="rc"><div id="inv"></div></div>
   </div>
   <div id="right">
     <div id="mon"></div>
@@ -189,6 +237,7 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
   <div id="line"></div>
   <div id="vline"></div>
   <div id="timers"></div>
+  <div id="side"></div>
   <div id="bottom">
     <div id="ev"></div>
     <div id="soon"></div>
@@ -213,6 +262,16 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
   <div id="rov">
     <h3 id="rovt">Что включить?</h3>
     <div id="rovl"></div>
+  </div>
+  <div id="sov">
+    <h3>&#128722; Что купить?</h3>
+    <form id="sovF" action="#"><input id="sovIn" type="text" autocomplete="off" autocorrect="off" placeholder="молоко, хлеб, яйца"><span class="b go" id="sovGo">В список</span><span class="b no" id="sovNo">&#10005;</span></form>
+    <div id="sovMsg"></div>
+  </div>
+  <div id="kov">
+    <div id="kh"></div>
+    <div id="kt"></div>
+    <div id="kb"><span class="kb tmr" data-k="tmr"></span><span class="kb" data-k="say">&#128266; Читать</span><br><span class="kb" data-k="home">&#8962; К часам</span><span class="kb" data-k="prev">&#9664; Назад</span><span class="kb go" data-k="next">Дальше &#9654;</span></div>
   </div>
   <div id="ov">
     <div id="ovt">05:00</div>
@@ -276,9 +335,14 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
     var x=new XMLHttpRequest();
     x.open('GET','/obmer/clock/family.enc?t='+new Date().getTime(),true);
     x.onreadystatechange=function(){
-      if(x.readyState!==4||x.status!==200) return;
+      if(x.readyState!==4) return;
+      // без интернета берём последнюю сохранённую (зашифрованную) копию
+      var t=null;
+      if(x.status===200){ t=x.responseText; try{ localStorage.setItem('clockFam',t); }catch(e){} }
+      else { try{ t=localStorage.getItem('clockFam'); }catch(e){} }
+      if(!t) return;
       try{
-        var j=JSON.parse(x.responseText), c=atob(j.c), ks='', i=0, p='';
+        var j=JSON.parse(t), c=atob(j.c), ks='', i=0, p='';
         while(ks.length<c.length){ ks+=sha256(k+'|'+j.n+'|'+i); i++; }
         for(i=0;i<c.length;i++) p+=String.fromCharCode(c.charCodeAt(i)^ks.charCodeAt(i));
         if(hex(sha256(k+'|mac|'+j.n+'|'+p)).substr(0,16)!==j.m) return; // неверный ключ
@@ -325,7 +389,7 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
   function eventsOfYear(y){
     if(evCache[y]) return evCache[y];
     var map = {}, i, f, k;
-    function add(m,d,txt,t){ k=key(m,d); (map[k]=map[k]||[]).push({t:txt,k:t}); }
+    function add(m,d,txt,t,ft){ k=key(m,d); (map[k]=map[k]||[]).push({t:txt,k:t,f:ft}); }
     for(i=0;i<FIXED.length;i++){ f=FIXED[i]; add(+f[0].substr(3,2)-1, +f[0].substr(0,2), f[1], f[2]); }
     var E = easter(y);
     function rel(n,txt,t){ var x=new Date(E.getFullYear(),E.getMonth(),E.getDate()+n); add(x.getMonth(),x.getDate(),txt,t); }
@@ -340,7 +404,7 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
       else if(f[3]==='m'){ txt = 'День памяти: '+txt+(n>0?', '+n+' '+yrs(n):''); kind='m'; }
       else if(f[3]==='w') txt = '\ud83d\udc8d '+txt+(n>0?', '+n+' '+yrs(n):'');
       if(n<0) continue;
-      add(+f[0].substr(3,2)-1, +f[0].substr(0,2), txt, kind);
+      add(+f[0].substr(3,2)-1, +f[0].substr(0,2), txt, kind, f[3]);
     }
     evCache[y]=map; return map;
   }
@@ -355,11 +419,19 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
   }
   function drawEvents(now){
     var t = eventsOn(now);
-    $('ev').innerHTML = t.length ? names(t,'<br>') : '';
+    var tv=[]; for(var i=0;i<t.length;i++) tv.push((t[i].f==='m'||t[i].f==='bd')?'<span class="memo">'+t[i].t+'</span>':t[i].t);
+    $('ev').innerHTML = tv.join('<br>');
     var s='';
+    // напоминание заранее: день рождения — за 7 дней, день памяти и день рождения ушедших — за 3 дня и мельче, остальное — за 30
     for(var n=1;n<=30;n++){
-      var x=new Date(now.getFullYear(),now.getMonth(),now.getDate()+n), l=eventsOn(x);
-      if(l.length){ s = (n===1?'Завтра':'Через '+n+' '+plural(n))+': '+names(l); break; }
+      var x=new Date(now.getFullYear(),now.getMonth(),now.getDate()+n), l=eventsOn(x), r=[];
+      for(var j=0;j<l.length;j++){
+        var e=l[j], mem=(e.f==='m'||e.f==='bd');
+        if(e.f==='b' && n>7) continue;
+        if(mem && n>3) continue;
+        r.push(mem?'<span class="memo">'+e.t+'</span>':e.t);
+      }
+      if(r.length){ s = (n===1?'Завтра':'Через '+n+' '+plural(n))+': '+r.join(' · '); break; }
     }
     $('soon').innerHTML = s;
     fitBottom();
@@ -448,21 +520,86 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
       }
     }catch(e){}
   }
+  // ===== 🛒 Общий список покупок: продиктовать и отправить на домашний сервер (server/shoplist) =====
+  // Ключ: ссылкой ...clock/?shop=КЛЮЧ или при первом нажатии (спросит и запомнит); ?shop=off — убрать кнопку.
+  // Отправка картинкой по http (как у тревог): старый Safari со страницы https разрешает только так.
+  var SHOPK=null, SHOPU='http://10.0.1.69:8091', sovT=null;
+  try{
+    var sm=location.search.match(/[?&]shop=([^&]+)/);
+    if(sm){ SHOPK=decodeURIComponent(sm[1]); localStorage.setItem('clockShop',SHOPK); }
+    else SHOPK=localStorage.getItem('clockShop');
+  }catch(e){}
+  function closeShop(){ if(sovT){ clearTimeout(sovT); sovT=null; } $('sovIn').blur(); $('sov').className=''; }
+  function openShop(){
+    if(!SHOPK){
+      // код из 6 цифр с телефона («Я ЕМ» → Настройки → «Подключить часы») меняется на ключ; можно ввести и сам ключ
+      var k=window.prompt('Код с телефона, 6 цифр («Я ЕМ» → Настройки → «Подключить часы»). Или ключ списка целиком'); if(!k) return; k=k.replace(/\s/g,'');
+      if(/^\d{6}$/.test(k)){
+        readPng(SHOPU+'/api/pair.png?code='+k, function(key){
+          if(!key){ window.alert('Код не подошёл или устарел. Получите новый код на телефоне и попробуйте ещё раз.'); return; }
+          SHOPK=key; try{ localStorage.setItem('clockShop',SHOPK); }catch(e){} kitLoad(); openShop();
+        });
+        return;
+      }
+      SHOPK=k; try{ localStorage.setItem('clockShop',SHOPK); }catch(e){}
+    }
+    var inp=$('sovIn'); inp.value=''; $('sovMsg').className=''; $('sovMsg').innerHTML='Нажмите &#127908; на клавиатуре и назовите продукты. Потом «В список».';
+    $('sov').className='on'; inp.focus();
+    if(sovT) clearTimeout(sovT); sovT=setTimeout(closeShop, 3*60*1000);
+  }
+  function sendShop(){
+    var txt=$('sovIn').value.replace(/^\s+|\s+$/g,''); if(!txt) return;
+    var im=new Image(), done=false, msg=$('sovMsg');
+    $('sovIn').blur(); msg.className=''; msg.innerHTML='Отправляю…';
+    var to=setTimeout(function(){ fail(); }, 8000);
+    // обрыв связи ключ не стирает; ключ стирается, только когда сервер ответил «ключ не тот» (картинка 2x1)
+    function fail(){ if(done) return; done=true; msg.className='err'; msg.innerHTML='Не отправилось: нет связи с домашним сервером (проверьте Wi-Fi). Нажмите «В список» ещё раз.'; }
+    im.onload=function(){ if(done) return; done=true; clearTimeout(to);
+      if(im.width===2){ SHOPK=null; try{ localStorage.removeItem('clockShop'); }catch(e){} msg.className='err'; msg.innerHTML='Ключ списка не подошёл. Закройте окно и нажмите «Купить» ещё раз, чтобы ввести код с телефона.'; return; }
+      msg.className='ok'; msg.innerHTML='&#10003; В списке: '+txt.replace(/</g,'&lt;'); $('sovIn').value=''; if(sovT) clearTimeout(sovT); sovT=setTimeout(closeShop, 2500); };
+    im.onerror=function(){ clearTimeout(to); fail(); };
+    im.src=SHOPU+'/api/add?key='+encodeURIComponent(SHOPK)+'&text='+encodeURIComponent(txt)+'&t='+new Date().getTime();
+  }
+  $('sovGo').addEventListener('click', sendShop, false);
+  $('sovNo').addEventListener('click', closeShop, false);
+  $('sovF').addEventListener('submit', function(e){ e.preventDefault(); sendShop(); }, false);
   function openOv(){
     if(timers.length>=3){ return; }
     unlockAudio(); tSet=300; $('ovt').innerHTML=fmt(tSet); $('ov').className='on';
   }
+  var lastSide='';
+  function esc(x){ return String(x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+  function startTimer(sec){
+    if(timers.length>=3) return false;
+    tCount++; timers.push({id:tCount, name:'Т'+tCount, end:new Date().getTime()+sec*1000, done:false});
+    drawTimers(); return true;
+  }
   function drawTimers(){
-    var now=new Date().getTime(), h='', anyDone=false;
+    var now=new Date().getTime(), h='', anyDone=false, kt='';
     for(var i=0;i<timers.length;i++){
       var t=timers[i], left=(t.end-now)/1000;
       if(left<=0){ t.done=true; anyDone=true; }
-      h += '<span class="tm'+(t.done?' done'+((Math.floor(now/500)%2)?' blink':''):'')+'" data-t="'+t.id+'"><small>'+t.name+'</small>'+
+      kt += (kt?' · ':'')+'&#9201; '+(t.done?'ГОТОВО':fmt(left));
+      // второй и третий таймер — мелко в одну строку, чтобы не залезать на строку инвертора
+      h += '<span class="tm'+(i?' mini':'')+(t.done?' done'+((Math.floor(now/500)%2)?' blink':''):'')+'" data-t="'+t.id+'">'+(i?'':'<small>'+t.name+'</small>')+
            (t.done?'ГОТОВО':fmt(left))+'</span>';
     }
-    if(timers.length<3) h += '<span class="tm add" data-add="1">&#9201; '+(timers.length?'+':'Таймер')+'</span>';
-    if(timers.length<2 || reading || radioOn>=0) h += '<span class="tm news" data-news="1">'+(reading||radioOn>=0?'&#9632; Выкл':'&#9654; Слушать')+'</span>';
-    $('timers').innerHTML = h;
+    // справа от часов: рецепт, «Таймер» и идущие таймеры; внизу: «Слушать» и «Купить»
+    h = (KIT?'<span class="tm rec" data-rec="1">&#128214; '+esc(KIT.name)+'</span>':'') +
+        (timers.length<3?'<span class="tm add" data-add="1">&#9201; Таймер</span>':'') + h;
+    var b = '<span class="tm news" data-news="1">'+(reading||radioOn>=0?'&#9632; Выкл':'&#9654; Слушать')+'</span>';
+    if(SHOPK!=='off') b += '<span class="tm shop" data-shop="1">&#128722; Купить</span>';
+    if(h!==lastSide){
+      $('side').innerHTML = h; lastSide=h;
+      // длинное название рецепта: уменьшаем шрифт, пока не поместится
+      var rb=$('side').firstChild;
+      if(KIT && rb){
+        var fs=100; while(rb.scrollWidth>rb.clientWidth && fs>60){ fs-=5; rb.style.fontSize=(3.7*fs/100)+'vw'; }
+        if(rb.scrollWidth>rb.clientWidth){ rb.style.whiteSpace='normal'; rb.style.lineHeight='1.15'; rb.style.fontSize='2vw'; }   // совсем длинное — в две строки
+      }
+    }
+    $('timers').innerHTML = b;
+    if($('kov').className==='on'){ var kh=$('khT'); if(kh) kh.innerHTML=kt; }
     beepOn = anyDone;
   }
   $('ov').addEventListener('click', function(e){
@@ -471,14 +608,15 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
     if(m){ tSet=+m*60; } else if(a){ tSet=Math.max(10, tSet + +a); }
     else if(x==='cancel'){ $('ov').className=''; return; }
     else if(x==='start'){
-      tCount++; timers.push({id:tCount, name:'Т'+tCount, end:new Date().getTime()+tSet*1000, done:false});
-      $('ov').className=''; drawTimers(); return;
+      $('ov').className=''; startTimer(tSet); return;
     }
     $('ovt').innerHTML=fmt(tSet);
   }, false);
-  $('timers').addEventListener('click', function(e){
-    var t=e.target; while(t && t.getAttribute && !t.getAttribute('data-t') && !t.getAttribute('data-add') && !t.getAttribute('data-news')) t=t.parentNode;
+  function tmClick(e){
+    var t=e.target; while(t && t.getAttribute && !t.getAttribute('data-t') && !t.getAttribute('data-add') && !t.getAttribute('data-news') && !t.getAttribute('data-shop') && !t.getAttribute('data-rec')) t=t.parentNode;
     if(!t || !t.getAttribute) return;
+    if(t.getAttribute('data-rec')){ openKit(); return; }
+    if(t.getAttribute('data-shop')){ openShop(); return; }
     if(t.getAttribute('data-news')){ if(reading) stopNews(); else if(radioOn>=0) stopRadio(); else openRadio(); return; }
     if(t.getAttribute('data-add')){ openOv(); return; }
     var id=+t.getAttribute('data-t');
@@ -490,6 +628,100 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
     }
     if(!timers.length) tCount=0;
     drawTimers();
+  }
+  $('timers').addEventListener('click', tmClick, false);
+  $('side').addEventListener('click', tmClick, false);
+  // ===== 📖 Кухонный режим: рецепт с телефона («📺 На iPad» в «Я ЕМ») через домашний сервер =====
+  // Сервер отдаёт рецепт картинкой PNG (байты в пикселях): со страницы https старый Safari грузит с http только картинки.
+  var KIT=null, kStep=0, kSay=0, kNo={};   // kNo: отмеченные продукты, которых нет
+  // байты из картинки PNG с домашнего сервера (3 байта на пиксель, первые 4 — длина) -> строка; null при ошибке
+  function readPng(url, cb){
+    var im=new Image(), done=false;
+    function fin(v){ if(done) return; done=true; cb(v); }
+    im.crossOrigin='anonymous';
+    im.onload=function(){
+      try{
+        var c=document.createElement('canvas'); c.width=im.width; c.height=im.height;
+        var x=c.getContext('2d'); x.drawImage(im,0,0);
+        var px=x.getImageData(0,0,im.width,im.height).data, by=[];
+        for(var i=0;i<px.length;i+=4){ by.push(px[i],px[i+1],px[i+2]); }
+        var n=((by[0]<<24)>>>0)+(by[1]<<16)+(by[2]<<8)+by[3], str='';
+        for(var j=4;j<4+n && j<by.length;j++) str+=String.fromCharCode(by[j]);
+        fin(decodeURIComponent(escape(str)));
+      }catch(e){ fin(null); }
+    };
+    im.onerror=function(){ fin(null); };
+    setTimeout(function(){ fin(null); }, 8000);
+    im.src=url+(url.indexOf('?')<0?'?':'&')+'t='+new Date().getTime();
+  }
+  function kitLoad(){
+    if(!SHOPK || SHOPK==='off') return;
+    readPng(SHOPU+'/api/kitchen.png?key='+encodeURIComponent(SHOPK), function(str){
+      if(str===null) return;
+      var k=null; try{ if(str) k=JSON.parse(str); }catch(e){ return; }
+      var was=KIT?KIT.id:'';
+      KIT = k && k.steps && k.steps.length ? k : null;
+      if(KIT && KIT.id!==was){
+        var sv=(localStorage.getItem('clockKit')||'').split(':');
+        kStep = sv[0]===KIT.id ? Math.min(+sv[1]||0, KIT.steps.length-1) : 0; kNo={};
+      }
+      if(!KIT && $('kov').className==='on') $('kov').className='';
+      lastSide=''; drawTimers();
+    });
+  }
+  kitLoad(); setInterval(kitLoad, 30*1000);
+  function fitKit(){
+    var el=$('kt'), port=window.innerHeight>window.innerWidth, f=port?7:6;
+    el.style.fontSize=f+'vw';
+    while(f>3 && el.scrollHeight>el.clientHeight+2){ f-=0.5; el.style.fontSize=f+'vw'; }
+  }
+  function drawKit(){
+    if(!KIT) return;
+    var st=KIT.steps[kStep], n=KIT.steps.length;
+    try{ localStorage.setItem('clockKit', KIT.id+':'+kStep); }catch(e){}
+    $('kh').innerHTML='&#128214; '+esc(KIT.name)+'<small>шаг '+(kStep+1)+' из '+n+'</small><span class="kt" id="khT"></span>';
+    var tb=$('kb').getElementsByTagName('span')[0];
+    if(st.ing){
+      // продукты: нажать на то, чего нет, и отправить в общий список
+      var h='<small>Нажмите на то, чего нет дома</small>', cnt=0;
+      for(var i=0;i<st.ing.length;i++){ if(kNo[i]) cnt++; h+='<div class="ki'+(kNo[i]?' no':'')+'" data-i="'+i+'">'+esc(st.ing[i].t)+'</div>'; }
+      $('kt').innerHTML=h;
+      tb.innerHTML = cnt ? 'В список: '+cnt : ''; tb.className = 'kb tmr'+(cnt?'':' off');
+    } else {
+      $('kt').innerHTML=esc(st.t);
+      tb.innerHTML = st.min ? '&#9201; '+st.min+' мин' : ''; tb.className = 'kb tmr'+(st.min?'':' off');
+    }
+    $('kb').getElementsByTagName('span')[3].className='kb'+(kStep>0?'':' off');
+    $('kb').getElementsByTagName('span')[4].innerHTML = kStep<n-1 ? 'Дальше &#9654;' : '&#10003; Готово';
+    fitKit(); drawTimers();
+  }
+  function kitStopSay(){ kSay++; try{ window.speechSynthesis.cancel(); }catch(e){} }
+  function openKit(){ if(!KIT) return; unlockAudio(); $('kov').className='on'; drawKit(); }
+  function closeKit(){ kitStopSay(); $('kov').className=''; }
+  $('kov').addEventListener('click', function(e){
+    var t=e.target; while(t && t.getAttribute && !t.getAttribute('data-k') && !t.getAttribute('data-i')) t=t.parentNode;
+    if(!t || !t.getAttribute || !KIT) return;
+    var a=t.getAttribute('data-k'), st=KIT.steps[kStep];
+    unlockAudio();
+    if(t.getAttribute('data-i')){ var ix=+t.getAttribute('data-i'); kNo[ix]=!kNo[ix]; drawKit(); return; }
+    if(a==='tmr' && st.ing){
+      var nm=[]; for(var q=0;q<st.ing.length;q++) if(kNo[q]) nm.push(st.ing[q].n);
+      if(!nm.length) return;
+      var im=new Image(), fin=false;
+      t.innerHTML='Отправляю…';
+      var res=function(ok){ if(fin) return; fin=true; if(ok) kNo={}; t.innerHTML = ok ? '&#10003; В списке' : 'Не отправилось'; setTimeout(function(){ if($('kov').className==='on') drawKit(); }, 2000); };
+      im.onload=function(){ res(im.width!==2); }; im.onerror=function(){ res(false); }; setTimeout(function(){ res(false); }, 8000);
+      im.src=SHOPU+'/api/add?key='+encodeURIComponent(SHOPK)+'&text='+encodeURIComponent(nm.join(', '))+'&t='+new Date().getTime();
+      return;
+    }
+    if(a==='home'){ closeKit(); return; }
+    if(a==='prev' && kStep>0){ kitStopSay(); kStep--; drawKit(); }
+    else if(a==='next'){ kitStopSay(); if(kStep<KIT.steps.length-1){ kStep++; drawKit(); } else { kStep=0; drawKit(); closeKit(); } }
+    else if(a==='say'){ kitStopSay(); say(st.t.replace(/\n/g,'. '), function(){}); }
+    else if(a==='tmr' && st.min){
+      if(startTimer(st.min*60)){ t.innerHTML='&#10003; запущен'; setTimeout(function(){ if($('kov').className==='on') drawKit(); }, 2000); }
+      else { t.innerHTML='уже 3 таймера'; setTimeout(function(){ if($('kov').className==='on') drawKit(); }, 2000); }
+    }
   }, false);
   $('left').addEventListener('click', openOv, false);
   drawTimers();
@@ -510,7 +742,7 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
     var night = NIGHT_FROM>NIGHT_TO ? (hr>=NIGHT_FROM||hr<NIGHT_TO) : (hr>=NIGHT_FROM&&hr<NIGHT_TO);
     document.body.className = night ? 'night' : '';
     // раз в 12 часов перезагружаемся днём, чтобы старый Safari не "уставал"
-    if(now.getTime()-startedAt > 12*3600*1000 && now.getMinutes()===0 && !night && !timers.length && !reading && radioOn<0){ location.reload(); }
+    if(now.getTime()-startedAt > 12*3600*1000 && now.getMinutes()===0 && !night && !timers.length && !reading && radioOn<0 && $('kov').className!=='on'){ location.reload(); }
     setTimeout(tick, 1000 - now.getMilliseconds() + 5);
   }
   tick();
@@ -575,7 +807,7 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
   }
   function dur(m){ var h=Math.floor(m/60), mm=m%60; return (h?h+' ч ':'')+(h&&!mm?'':mm+' мин'); }
   function drawPg2(){
-    $('pq').innerHTML = (PW&&PW.group)||'6.1';
+    $('pq').innerHTML = (PW&&PW.group)||'4.2';
     var u=PW&&PW.source_updated_at||PW&&PW.updated_at||'', m=/T(\d+:\d+)/.exec(u), dm=/^\d+-(\d+)-(\d+)/.exec(u);
     $('pupd').innerHTML = m ? 'данные от '+dm[2]+'.'+dm[1]+' '+m[1] : '';
     var now=new Date(), nm=now.getHours()*60+now.getMinutes(), h='';
@@ -616,12 +848,48 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
     x.open('GET','/obmer/clock/power.json?t='+new Date().getTime(),true);
     x.onreadystatechange=function(){
       if(x.readyState!==4) return;
-      if(x.status===200){ try{ PW=JSON.parse(x.responseText); }catch(e){} }
+      if(x.status===200){ try{ PW=JSON.parse(x.responseText); localStorage.setItem('clockPower',x.responseText); }catch(e){} }
+      else if(!PW){ try{ PW=JSON.parse(localStorage.getItem('clockPower')); }catch(e){} } // без интернета: последний график
       drawPower();
     };
     x.send();
   }
   loadPower(); setInterval(loadPower, 10*60*1000); setInterval(drawPower, 60*1000);
+
+  // ===== Офлайн (offline.appcache): страница хранится на iPad и открывается без интернета.
+  // Когда на сайте новая версия, iPad скачивает её сам и перезагружается, если ничего не идёт.
+  try{
+    var ac=window.applicationCache, updWait=false;
+    // новая версия скачана: перезагружаемся, как только ничего не идёт (таймер, чтение, радио, рецепт на экране)
+    var updIdle=function(){ return !timers.length && !reading && radioOn<0 && $('kov').className!=='on' && $('sov').className!=='on'; };
+    var updTry=function(){ if(updWait && updIdle()) location.reload(); };
+    // Запасной путь: приложение с экрана «Домой» на старом iPad не замечает новую версию через офлайн-кэш.
+    // Раз в 10 минут сверяем свою версию с version.txt на сайте. Если она другая и офлайн-кэш за 45 секунд
+    // не обновил часы сам, открываем их заново из сети по адресу с ?v=.
+    var verNew='', verAt=0;
+    var verChk=function(){
+      var mine=($('verV').innerHTML||'').replace(/^\s+|\s+$/g,''); if(!mine || mine==='dev') return;
+      var x=new XMLHttpRequest();
+      x.open('GET','version.txt?t='+new Date().getTime(),true);
+      x.onreadystatechange=function(){
+        if(x.readyState!==4 || !(x.status===200 || (x.status===0 && x.responseText))) return;
+        var v=(x.responseText||'').replace(/^\s+|\s+$/g,'');
+        if(!v || v===mine || v.length>20 || !/^[0-9. :]+$/.test(v)) return;
+        if(!verNew){ verNew=v; verAt=new Date().getTime(); try{ if(ac) ac.update(); }catch(e){} }
+      };
+      try{ x.send(); }catch(e){}
+    };
+    var verGo=function(){ if(verNew && new Date().getTime()-verAt>45*1000 && updIdle()) location.replace('index.html?v='+encodeURIComponent(verNew)+'&t='+new Date().getTime()); };
+    setTimeout(verChk, 15*1000); setInterval(verChk, 10*60*1000); setInterval(verGo, 15*1000);
+    if(ac){
+      ac.addEventListener('updateready', function(){
+        try{ ac.swapCache(); }catch(e){}
+        updWait=true; updTry();
+      }, false);
+      setInterval(updTry, 30*1000);
+      setInterval(function(){ try{ ac.update(); }catch(e){} }, 60*60*1000);
+    }
+  }catch(e){}
 
   // ===== Второй экран: смахнуть часы в сторону =====
   var pg2=$('pg2'), tx=0, ty=0, pgT=null;
@@ -633,7 +901,7 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
   document.addEventListener('touchstart', function(e){ var t=e.touches[0]; tx=t.clientX; ty=t.clientY; }, false);
   document.addEventListener('touchend', function(e){
     var t=e.changedTouches[0], dx=t.clientX-tx, dy=t.clientY-ty;
-    if(!(Math.abs(dx)>60 && Math.abs(dx)>Math.abs(dy)*1.5 && $('ov').className.indexOf('on')<0 && $('rov').className!=='on')) return;
+    if(!(Math.abs(dx)>60 && Math.abs(dx)>Math.abs(dy)*1.5 && $('ov').className.indexOf('on')<0 && $('rov').className!=='on' && $('sov').className!=='on' && $('kov').className!=='on')) return;
     // часы: влево — свет и тревоги, вправо — уроки; с любого экрана смахивание возвращает к часам
     if(pg2.className==='on') showPg2(false);
     else if(pg3.className==='on') showPg3(false);
@@ -697,6 +965,7 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
   setInterval(function(){ if(pg3.className==='on') drawPg3(); }, 20*1000);
   pg3.addEventListener('click', function(){ showPg3(false); }, false);
   $('power').addEventListener('click', function(e){ e.stopPropagation(); showPg2(true); }, false);
+  $('inv').addEventListener('click', function(e){ e.stopPropagation(); showPg2(true); }, false);
   $('alarm').addEventListener('click', function(e){ e.stopPropagation(); showPg2(true); }, false);
 
   // ===== Новости Винницы вслух =====
@@ -875,7 +1144,7 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
   if(!RELAY) RELAY=RDEF;
   if(RELAY==='off') RELAY=null;
   function noRelay(){ if(!RL){ RL={w:4,start:0,t:new Date().getTime()}; drawAlerts(); } }
-  function relayFail(){ if(RELAY===RDEF) rlAlt=!rlAlt; noRelay(); }   // по умолчанию пробуем по очереди имя и адрес
+  function relayFail(){ if(RELAY===RDEF) rlAlt=!rlAlt; noRelay(); rlTried=true; drawInv(); }   // по умолчанию пробуем по очереди имя и адрес
   function pollRelay(){
     var im=new Image(), done=false, base=(RELAY===RDEF && rlAlt) ? RALT : RELAY;
     var to=setTimeout(function(){ done=true; im.onload=im.onerror=null; relayFail(); }, 8000);
@@ -883,12 +1152,57 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
       if(done) return; done=true; clearTimeout(to);
       var w=im.naturalWidth||im.width, h=im.naturalHeight||im.height, t=new Date().getTime();
       RL={w:w, start:t-(h-1)*60000, t:t}; drawAlerts();
+      rlTried=true; rlOkAt=t; pollInv(base);
     };
     im.onerror=function(){ if(done) return; done=true; clearTimeout(to); relayFail(); };
     im.src=base.replace(/\/+$/,'')+'/s.bmp?t='+new Date().getTime();
   }
+  // инвертор: ноутбук читает Home Assistant и отдаёт /p.bmp (ширина 10+заряд%, +200 если есть сеть; высота 1+расход/10 Вт)
+  var INV=null, rlOkAt=0, rlTried=false;
+  function drawInv(){
+    var el=$('inv'), now=new Date().getTime(), ok=INV && now-INV.t<90*1000;
+    if(!ok){
+      // сервер (ноутбук) не отвечает дольше 40 с — так и пишем; отвечает, но инвертора нет — «нет данных»
+      if(!RELAY || !rlTried){ el.innerHTML=''; el.className=''; return; }   // (модуль инвертора, если отвечает, сюда не попадает)
+      var down = now-rlOkAt>40*1000;
+      el.innerHTML='\ud83d\udd0b '+(down?'сервер не работает':'нет данных инвертора')+'<small>'+(down?'заряд и время работы неизвестны':'сервер работает, инвертор не отвечает')+'</small>';
+      el.className='na'; return;
+    }
+    var left='';
+    if(INV.mins!=null){ var hh=Math.floor(INV.mins/60), mm=INV.mins%60; left='<span class="sep"> \u00b7 </span><span class="lf">хватит на '+(hh?hh+' ч ':'')+(hh>=10?'':mm+' мин')+'</span>'; }
+    el.innerHTML='\ud83d\udd0b '+INV.pct+'% \u00b7 '+INV.load+' Вт<small>'+(INV.grid?'от сети':'от аккумулятора')+left+'</small>';
+    el.className = INV.pct<20 ? 'low' : INV.pct<50 ? 'mid' : '';
+  }
+  // src: 'esp' — сам модуль инвертора (работает и без сервера), 'rl' — ноутбук. Модуль главнее.
+  function espFresh(){ return INV && INV.src==='esp' && new Date().getTime()-INV.t<30*1000; }
+  function pollInv(base, src){
+    src=src||'rl';
+    if(src==='rl' && espFresh()) return;
+    var im=new Image(), done=false;
+    var to=setTimeout(function(){ done=true; im.onload=im.onerror=null; if(src==='esp') espFail(); }, 8000);
+    im.onload=function(){
+      if(done) return; done=true; clearTimeout(to);
+      var w=im.naturalWidth||im.width, h=im.naturalHeight||im.height;
+      if(w<10){ if(src==='esp') return; if(!espFresh()){ INV=null; drawInv(); } return; }
+      if(src==='rl' && espFresh()) return;
+      var g=w>=200; if(g) w-=200;
+      var mins=INV&&INV.mins!=null&&INV.src===src?INV.mins:null;
+      INV={pct:w-10, load:(h-1)*10, grid:g, mins:mins, src:src, t:new Date().getTime()}; drawInv();
+      var ri=new Image();   // сколько хватит: ширина 2+минуты, 1 — неизвестно
+      ri.onload=function(){ var rw=ri.naturalWidth||ri.width; if(INV && INV.src===src){ INV.mins = rw>=2 ? rw-2 : null; drawInv(); } };
+      ri.src=base.replace(/\/+$/,'')+'/r.bmp?t='+new Date().getTime();
+    };
+    im.onerror=function(){ if(done) return; done=true; clearTimeout(to); if(src==='esp') espFail(); };
+    im.src=base.replace(/\/+$/,'')+'/p.bmp?t='+new Date().getTime();
+  }
+  // модуль инвертора: по имени, запасной — по адресу; опрос каждые 10 с, начиная после загрузки страницы
+  var ESP=['http://esp-inverter2.local','http://10.0.1.9'], espI=0;
+  function espFail(){ espI=(espI+1)%ESP.length; }
+  function startEsp(){ pollInv(ESP[espI],'esp'); setInterval(function(){ pollInv(ESP[espI],'esp'); }, 10*1000); }
+  if(document.readyState==='complete') setTimeout(startEsp, 3000);
+  else window.addEventListener('load', function(){ setTimeout(startEsp, 3000); }, false);
   var rlStarted=false;
-  function startRelay(){ if(rlStarted||!RELAY) return; rlStarted=true; pollRelay(); setInterval(function(){ if(RELAY) pollRelay(); }, 10*1000); setInterval(drawAlerts, 30*1000); }
+  function startRelay(){ if(rlStarted||!RELAY) return; rlStarted=true; pollRelay(); setInterval(function(){ if(RELAY) pollRelay(); }, 10*1000); setInterval(drawAlerts, 30*1000); setInterval(drawInv, 30*1000); }
   // запускаем после полной загрузки страницы: если ноутбук выключен, Safari не «висит» в загрузке
   if(document.readyState==='complete') setTimeout(startRelay, 2000);
   else window.addEventListener('load', function(){ setTimeout(startRelay, 2000); }, false);
@@ -928,7 +1242,8 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
     x.open('GET',url,true);
     x.onreadystatechange = function(){
       if(x.readyState!==4) return;
-      if(x.status!==200){ if(!$('weather').innerHTML) $('weather').innerHTML='<small>погода: нет связи ('+x.status+')</small>'; setTimeout(weather, 60000); return; }
+      // старый Safari в приложении с экрана «Домой» (appcache) иногда отдаёт статус 0 вместе с данными
+      if(x.status!==200 && !(x.status===0 && x.responseText)){ if(!$('weather').innerHTML) $('weather').innerHTML='<small>погода: нет связи ('+x.status+')</small>'; setTimeout(weather, 60000); return; }
       try{
         var j = JSON.parse(x.responseText), c = j.current_weather;
         // устаревшие данные (старше 4 часов) не показываем

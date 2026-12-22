@@ -11,15 +11,18 @@
 <title>ДомоПлан Обмер</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;font:16px/1.35 -apple-system,Segoe UI,Roboto,Arial,sans-serif;background:#f4f6f8;color:#1b1f23;padding-bottom:210px}
+body{margin:0;font:16px/1.35 -apple-system,Segoe UI,Roboto,Arial,sans-serif;background:#f4f6f8;color:#1b1f23;padding-bottom:225px}
 header{position:sticky;top:0;z-index:5;background:#1f3b57;color:#fff;display:flex;gap:6px;align-items:center;padding:8px 10px;padding-top:max(8px,env(safe-area-inset-top))}
 header input{flex:1;min-width:0;background:transparent;border:0;color:#fff;font-size:17px;font-weight:600}
-header button{background:#2f5578;color:#fff;border:0;border-radius:8px;padding:7px 10px;font-size:15px}
+header button{background:#2f5578;color:#fff;border:0;border-radius:8px;padding:7px 10px;font-size:15px;min-height:40px;min-width:40px}
+#unsaved{background:#c62828;font-size:11px;line-height:1.15;padding:4px 7px;font-weight:600;max-width:84px}
+#unsaved[hidden]{display:none}
 #menu{display:none;position:absolute;right:8px;top:52px;background:#fff;border-radius:10px;box-shadow:0 6px 24px #0003;z-index:9;overflow:hidden}
 #menu.open{display:block}
 #menu button{display:block;width:100%;text-align:left;border:0;background:#fff;padding:12px 18px;font-size:16px;border-bottom:1px solid #eee}
 #rooms{display:flex;gap:6px;overflow-x:auto;padding:8px 10px;background:#e6ebf0}
-.tab{flex:none;border:1px solid #c5ced8;background:#fff;border-radius:18px;padding:6px 12px;font-size:15px}
+.tab{flex:none;border:1px solid #c5ced8;background:#fff;border-radius:20px;padding:9px 14px;font-size:15px;min-height:40px}
+.tab .warn{color:#d9822b}.tab.on .warn{color:#ffd27a}
 .tab.on{background:#1f3b57;color:#fff;border-color:#1f3b57}
 .tab.add{color:#1f3b57;border-style:dashed}
 main{padding:8px 10px;display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
@@ -34,10 +37,18 @@ main{padding:8px 10px;display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
 .wn{min-width:78px;color:#667;font-size:14px}
 .orow .wn{min-width:70px}
 .t-window .wn{color:#2b7de9}.t-door .wn{color:#b5651d}.t-note{color:#776}
-.x{margin-left:auto;border:0;background:none;color:#b33;font-size:22px;padding:0 6px}
+.x{margin-left:auto;border:0;background:none;color:#b33;font-size:26px;line-height:1;padding:0 6px;min-width:44px;min-height:44px;flex:none}
 .tag{font-size:12px;background:#fde8c8;border-radius:6px;padding:2px 6px}.tag.auto{background:#e3eefb}
 .wall.cur{background:#fff8e1;border-left:4px solid #f0a500}
-.mini{font-size:12px;border:1px solid #ccd;background:#fff;border-radius:6px;padding:2px 6px}
+.mini{font-size:14px;border:1px solid #ccd;background:#fff;border-radius:8px;padding:8px 10px;min-height:36px}
+.issues{margin-top:8px;padding:8px 10px;border-radius:8px;background:#fff4d6;color:#6b4700;font-size:14px}
+.issues ul{margin:4px 0 0;padding-left:20px}.issues li{margin:2px 0}
+.issues.ok{background:#e3f6e8;color:#185c2c}
+.obj{display:flex;align-items:center;gap:8px;padding:10px 2px;border-bottom:1px solid #eee}
+.obj div{flex:1;min-width:0}.obj b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.obj span{display:block;color:#678;font-size:13px}
+.obj button{flex:none;border:0;border-radius:8px;background:#1f3b57;color:#fff;font-size:15px;padding:10px 12px;min-height:44px}
+.obj button.del{background:#f3dede;color:#a11}
+.obj.cur{background:#f1f5f9;border-radius:8px;padding:10px 8px}
 .closure{margin-top:8px;padding:8px;border-radius:8px;background:#f1f5f9;font-size:14px}
 .closure.ok{background:#e3f6e8;color:#185c2c}.closure.bad{background:#fde4e4;color:#8a1c1c}
 .empty{color:#889;padding:14px;text-align:center}
@@ -62,7 +73,7 @@ main{padding:8px 10px;display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
 .heard{color:#678}
 #interim{min-height:18px;color:#2b7de9;font-size:14px}
 .chips{display:flex;gap:6px;overflow-x:auto;margin:6px 0}
-.chips button{flex:none;border:1px solid #c5ced8;background:#f7f9fb;border-radius:16px;padding:6px 11px;font-size:14px}
+.chips button{flex:none;border:1px solid #c5ced8;background:#f7f9fb;border-radius:18px;padding:9px 12px;font-size:14px;min-height:40px}
 .row{display:flex;gap:6px}
 #cmd{flex:1;min-width:0;font-size:17px;padding:10px;border:1px solid #c5ced8;border-radius:10px}
 #mic{flex:none;border:0;border-radius:10px;background:#1f8a4c;color:#fff;font-size:17px;padding:0 16px;font-weight:600}
@@ -85,6 +96,7 @@ main{padding:8px 10px;display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
 #modal.top{align-items:flex-start}#modal.top .mbox{border-radius:0 0 14px 14px}
 .etitle{font-weight:600;font-size:17px;margin-bottom:8px}
 #etext{width:100%;font-size:20px;line-height:1.4;padding:12px;border:2px solid #2a6fb0;border-radius:12px;resize:vertical;min-height:130px;font-family:inherit}
+#etext.short{min-height:56px;resize:none}
 .ebtns{display:flex;gap:10px;margin-top:4px}.ebtns .mclose{flex:1}
 .esave{flex:2;margin-top:12px;padding:14px;border:0;border-radius:10px;background:#1f7a3a;color:#fff;font-size:18px;font-weight:600}
 #help{display:none}#help.open{display:block}
@@ -109,6 +121,7 @@ body.pc #skcard details{display:contents}
 <body>
 <header>
  <input id="pname" aria-label="Название объекта">
+ <button data-act="json" id="unsaved" title="Объект менялся после последнего сохранения в файл. Нажмите, чтобы сохранить" hidden>не сохранено</button>
  <button data-act="tts" id="tts" title="Озвучка">🔊</button>
  <button data-act="view" title="Телефон / ПК">⇆</button>
  <button data-act="menu">☰</button>
@@ -118,7 +131,9 @@ body.pc #skcard details{display:contents}
  <button data-act="csv">📊 Таблица для Excel (CSV)</button>
  <button data-act="print">🖨 Печать / PDF</button>
  <button data-act="open">📂 Открыть файл обмера</button>
+ <button data-act="objects">📁 Мои объекты</button>
  <button data-act="engine" id="engine">🎙 Голос</button>
+ <button data-act="getvoice" id="getvoice">⬇ Скачать голос для работы без сети (45 МБ)</button>
  <button data-act="help">❓ Какие фразы говорить</button>
  <button data-act="new">🆕 Новый объект</button>
 </div>
@@ -127,32 +142,39 @@ body.pc #skcard details{display:contents}
 <main>
  <section class="card" id="help">
   <b>Как мерить.</b> Встаньте в дверном проёме лицом в комнату. <b>Стена 1</b> — слева, <b>стена 2</b> — напротив, <b>стена 3</b> — справа, <b>стена 4</b> — та, где вы стоите (с дверью). Номера видны на схеме. Отступ проёма — от левого угла стены, если смотреть на неё изнутри комнаты.
-  <p><b>Порядок:</b> «комната один спальня» → «высота 2:70» → «стена 3:40» (стена 1) → «стена 2:80» (стена 2). Комната по умолчанию прямоугольная: после двух стен стены 3 и 4 достраиваются сами, контур сходится.<br>
-  Дальше проёмы: «<b>стена 1 окно</b> отступ 40 ширина 1:40 высота 1:50 откос 25 подоконник 85», «<b>стена 2 дверь</b> отступ 10 ширина 80 высота 2:10 откос 12». Можно сначала сказать «стена 3» (выбрать стену, она подсветится), а потом «окно …», «дверь …» — всё пойдёт на эту стену. Без слов по порядку: отступ, ширина, высота, откос, подоконник. Отступ всегда от левого угла стены. Если удобнее мерить от предыдущего окна или двери — скажите «<b>отступ от окна</b> 30» (или «от двери»), программа сама пересчитает от угла.<br>
-  Несколько окон или дверей на одной стене нумеруются по порядку: «стена 1 <b>окно 1</b> …», «<b>окно 2</b> …», «<b>дверь 1</b> …». По номеру можно дополнить или поправить: «окно 2 подоконник 85», «исправить окно 1 ширина 1,10». Исправить уже записанное: «<b>исправить дверь</b> отступ от окна 40», «<b>исправить окно</b> ширина 1,20», «исправить стена 3 дверь высота 2,10». Или «<b>отмена</b>» — убрать последнюю команду. Или нажмите на строку проёма в списке и поправьте фразу.<br>
-  <b>Комната не прямоугольная:</b> просто продиктуйте третью стену — авто-стены уберутся, диктуйте все по кругу. Или заранее скажите «сложная».</p>
+  <p><b>Порядок:</b> «комната один спальня» → «высота 2:70» → «стена 3:40» (стена 1) → «стена 2:80» (стена 2). Комната по умолчанию прямоугольная: после двух стен стены 3 и 4 достраиваются сами, контур сходится. Новое помещение берёт высоту предыдущего, программа об этом говорит.<br>
+  Дальше проёмы: «<b>стена 1 окно</b> отступ 40 ширина 1:40 высота 1:50 откос 25 подоконник 85», «<b>стена 2 дверь</b> отступ 10 ширина 80 высота 2:10 откос 12». Можно сначала сказать «стена 3» или «третья стена» (выбрать стену, она подсветится), а потом «окно …», «дверь …» — всё пойдёт на эту стену. Если стену не называть, проём встанет на выбранную; сразу после прямоугольника это стена 2. Без слов по порядку: отступ, ширина, высота, откос, подоконник. Коротко: «<b>окно 120 на 140</b>» — ширина на высоту. Отступ всегда от левого угла стены. Если удобнее мерить от предыдущего окна или двери — скажите «<b>отступ от окна</b> 30» (или «от двери»), программа сама пересчитает от угла. Откосов нет — «<b>без откосов</b>».<br>
+  Несколько окон или дверей на одной стене нумеруются по порядку: «стена 1 <b>окно 1</b> …», «<b>окно 2</b> …» или «<b>второе окно</b> …». По номеру можно дополнить или поправить: «окно 2 подоконник 85», «исправить окно 1 ширина 1,10».<br>
+  <b>Высота.</b> «Высота …» после окна или двери без высоты — это высота проёма. Чтобы не гадать: «<b>высота потолка</b> 2,70» — всегда помещение, «<b>высота окна</b> 1,40», «высота двери 2,05» — всегда проём. Ответ программы называет, что изменено.<br>
+  <b>Исправить:</b> «<b>исправить дверь</b> отступ от окна 40», «<b>исправить окно</b> ширина 1,20», «исправить стена 3 дверь высота 2,10», «<b>исправить стена 2</b> четыре сорок». «<b>Отмена</b>» убирает последнюю команду. Или нажмите на строку в списке и поправьте фразу.<br>
+  <b>Удалить по имени:</b> «<b>удалить окно 2</b>», «удалить дверь на стене 3», «удалить стену 3», «удалить работу 2», «удалить заметку», «удалить диагональ». Стену с проёмами и целое помещение программа удаляет после слова «<b>да</b>». «Отмена» возвращает удалённое.<br>
+  <b>Комната не прямоугольная:</b> скажите «<b>сложная комната</b>» и диктуйте все стены по кругу. Можно и без этого: третья стена с длиной убирает стены 3 и 4, достроенные программой. Но «стена 2» в готовом прямоугольнике — это выбор стены, поэтому длину называйте полностью: «стена два ноль ноль» или «стена 2 метра».<br>
+  <b>Проверка.</b> Под списком стен жёлтый блок «Проверить»: чего не хватает и что не сходится. То же в ответе на «готово», в печати, в таблице и в файле. Значок ⚠ на вкладке — в помещении есть замечания.<br>
+  <b>Сохранение.</b> Красная пометка «не сохранено» вверху горит, пока объект менялся после последнего сохранения в файл; нажмите на неё, чтобы сохранить. Прежние объекты лежат в меню «Мои объекты» (до 20). Файл — единственная надёжная копия: Safari может стереть память сайта, если долго его не открывать.</p>
   <table>
-   <tr><td>комната два спальня</td><td>новое помещение</td></tr>
-   <tr><td>высота два семьдесят пять</td><td>высота потолка</td></tr>
-   <tr><td>прямоугольник три сорок на два восемьдесят</td><td>сразу 4 стены прямоугольной комнаты</td></tr>
-   <tr><td>дверь стена три отступ десять ширина восемьдесят высота два десять откос двенадцать</td><td>дверь на стене 3 (без «стена N» — на последней продиктованной)</td></tr>
-   <tr><td>окно стена один отступ сорок ширина сто сорок высота сто пятьдесят подоконник восемьдесят пять откос двадцать пять</td><td>окно на стене 1; подоконник — высота от пола до низа окна</td></tr>
+   <tr><td>комната два спальня · кухня-гостиная · спальня два · санузел совмещённый</td><td>новое помещение или переход в уже записанное</td></tr>
+   <tr><td>комната 3 на 4 · прямоугольник три сорок на два восемьдесят</td><td>сразу 4 стены прямоугольной комнаты</td></tr>
+   <tr><td>высота два семьдесят пять · высота потолка 2,70</td><td>высота помещения</td></tr>
+   <tr><td>стена три сорок два · стена три с половиной · стена 12 метров</td><td>следующая стена. Целое число от 10 без слова «метров» читается как сантиметры: «стена десять» = 0,10</td></tr>
+   <tr><td>стена 3,40 внутренний угол</td><td>стена и угол после неё</td></tr>
+   <tr><td>окно отступ сорок ширина сто сорок высота сто пятьдесят подоконник восемьдесят пять откос двадцать пять</td><td>окно на выбранной стене. Можно частями с паузами: «окно отступ сорок», «ширина сто сорок», «высота сто пятьдесят», «подоконник восемьдесят пять», «откос двадцать»</td></tr>
+   <tr><td>дверь стена три отступ десять ширина восемьдесят высота два десять откос двенадцать в коридор</td><td>дверь на стене 3. «В коридор» — куда ведёт: дверь, записанная с обеих сторон, в общем итоге считается один раз</td></tr>
+   <tr><td>балконная дверь … · левое окно …</td><td>слово перед «окно» и «дверь» уходит в примечание</td></tr>
    <tr><td>на стене два</td><td>перенести последнее окно/дверь на стену 2</td></tr>
-   <tr><td>стена три сорок два</td><td>следующая стена 3,42 м</td></tr>
-   <tr><td>окно отступ сорок ширина сто сорок высота сто пятьдесят подоконник восемьдесят пять откос двадцать пять</td><td>окно на последней продиктованной стене. Можно частями с паузами: «окно отступ сорок», «ширина сто сорок», «высота сто пятьдесят», «подоконник восемьдесят пять», «откос двадцать»</td></tr>
-   <tr><td>дверь отступ десять ширина восемьдесят высота два десять откос двенадцать в коридор</td><td>дверь</td></tr>
-   <tr><td>проем … / ниша … глубина тридцать / короб …</td><td>проём, ниша, выступ</td></tr>
+   <tr><td>проем … / ниша … глубина тридцать / короб …</td><td>проём, ниша, выступ. Ниша от пола прибавляет площадь пола, короб убавляет</td></tr>
    <tr><td>внутренний угол / угол сто тридцать пять</td><td>угол после последней стены (по умолчанию прямой наружу)</td></tr>
-   <tr><td>диагональ пять двадцать</td><td>из угла 1 в угол 3, уточняет форму 4-стенной комнаты</td></tr>
-   <tr><td>радиатор / стояк / щиток / розетка отступ …</td><td>оборудование на последней стене</td></tr>
+   <tr><td>диагональ пять двадцать</td><td>из угла 1 в угол 3, уточняет форму 4-стенной комнаты. Если не подходит к стенам больше чем на 10 %, программа попросит перемерить</td></tr>
+   <tr><td>радиатор / стояк / щиток / розетка отступ … · пять розеток · розетки 5 штук · два радиатора на стене 3</td><td>оборудование на выбранной стене, с местом или просто количеством</td></tr>
    <tr><td>работа демонтаж простенка · работа грунтовка стен и потолка · работа замена электрики пять розеток, свет, выключатели</td><td>что сделать в помещении — записывается как сказано (можно начинать со слов «работа», «надо», «нужно»). Конкретные пункты и цены — потом в ДомоПлане. Нажмите на строку, чтобы поправить текст</td></tr>
-   <tr><td>работа → покраска стен → грунтовка → демонтаж → розетки → готово</td><td>список работ: скажите «работа» один раз, дальше каждая фраза — отдельная работа в этом помещении. Закончить — «готово» или выключить микрофон (или назвать другую команду: «комната…», «стена…»)</td></tr>
+   <tr><td>работа → покраска стен → грунтовка → окно заменить → готово</td><td>список работ: скажите «работа» один раз, дальше каждая фраза — отдельная работа в этом помещении, даже если в ней есть «окно» или «стена». Закончить — «готово» или выключить микрофон. Убрать — «удалить работу 2», «удалить последнюю»</td></tr>
    <tr><td>работа → грунтовка стен → покраска потолка → кухня → укладка плитки → замена смесителя → готово</td><td>работы сразу по нескольким помещениям: назовите помещение («кухня», «спальня», «комната два») — дальше работы пойдут туда. Если такого помещения нет, оно создастся. Можно и просто нажать на вкладку помещения</td></tr>
    <tr><td>заметка трещина на потолке</td><td>заметка</td></tr>
-   <tr><td>отмена · повтори · готово</td><td>отменить, повторить последнее, проверить контур</td></tr>
+   <tr><td>прочитай комнату</td><td>программа читает вслух всё записанное в помещении: высоту, стены, проёмы, замечания</td></tr>
+   <tr><td>отмена · повтори · готово</td><td>отменить последнюю команду, повторить последнюю стену, проверить помещение и услышать замечания</td></tr>
   </table>
   <b>Диктовка с клавиатуры iPhone</b> (микрофон на клавиатуре, потом ➤): числа вида «3:40» понимаются как 3,40 м, «запятая» говорить не нужно.<br>
-  Числа: «три сорок два», «триста сорок два», «3,42» — это 3,42 м; «восемьдесят пять» — 0,85 м; «три четыреста двадцать» — 3,420 м.
+  Числа: «три сорок два», «триста сорок два», «3,42» — это 3,42 м; «восемьдесят пять» — 0,85 м; «три четыреста двадцать» — 3,420 м; «полметра» — 0,50; «три с половиной» — 3,50. Несколько чисел подряд пишите через пробел или запятую с пробелом: «окно 50, 120, 140».<br>
+  <b>Голос без интернета.</b> В меню есть кнопка «Скачать голос для работы без сети» (45 МБ): нажмите её заранее, пока есть связь. Пока включён микрофон, экран не гаснет. Если вы заговорили поверх ответа программы, фраза всё равно записывается.
  </section>
  <section class="card" id="listcard"><div id="list"></div></section>
  <section class="card" id="skcard"><details open><summary>Схема и объёмы помещения</summary><div id="sk"></div><div id="tot"></div></details></section>
@@ -174,8 +196,6 @@ body.pc #skcard details{display:contents}
   <button id="mic">🎤 Говорить</button>
  </div>
 </div>
-<script>/*CATALOG*/</script>
-<script>/*WORKS*/</script>
 <script>/*CORE*/</script>
 <script>/*APP*/</script>
 </body>

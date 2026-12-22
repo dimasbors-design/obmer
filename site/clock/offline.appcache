@@ -1,0 +1,7 @@
+CACHE MANIFEST
+# Часы на iPad без интернета. Строку «версия» при публикации меняет GitHub
+# (.github/workflows/pages.yml), поэтому iPad сам скачивает новую версию часов.
+# версия: dev
+
+NETWORK:
+*

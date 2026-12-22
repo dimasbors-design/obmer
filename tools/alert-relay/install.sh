@@ -29,6 +29,7 @@ ExecStart=/usr/bin/python3 /opt/alert-relay/relay.py $PORT
 Restart=always
 RestartSec=5
 User=nobody
+StateDirectory=alert-relay
 
 [Install]
 WantedBy=multi-user.target

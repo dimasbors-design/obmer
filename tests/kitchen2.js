@@ -1,0 +1,32 @@
+const {chromium}=require('playwright'); const SHOTS=process.env.SHOTS||require('os').tmpdir();
+const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m); if(!c) process.exitCode=1;};
+(async()=>{const b=await chromium.launch();
+const ctx=await b.newContext({viewport:{width:768,height:1024},deviceScaleFactor:2});
+await ctx.addInitScript(()=>{localStorage.setItem('clockShop','k1');});
+const p=await ctx.newPage();
+p.on('pageerror',e=>console.log('ERR',e.message));
+await p.route('http://10.0.1.69:8091/**', r=>r.continue({url:r.request().url().replace('10.0.1.69','127.0.0.1')}));
+await p.goto('http://127.0.0.1:8765/clock/');await p.waitForTimeout(2000);
+await p.evaluate(()=>{document.getElementById('power').innerHTML='Свет есть<br><small>до 18:00</small>';document.getElementById('inv').innerHTML='Инвертор 85%';});
+ok(await p.isVisible('.tm.rec'),'recipe button: '+await p.textContent('.tm.rec'));
+const box=s=>p.$eval(s,e=>{const r=e.getBoundingClientRect();return [r.left,r.top,r.right,r.bottom].map(Math.round)});
+console.log('rec',await box('.tm.rec'),'add',await box('#side .tm.add'),'time',await box('#time'),'sec',await box('#sec'),'rc',await box('#rc'),'power',await box('#power'),'shop',await box('.tm.shop'));
+await p.screenshot({path:SHOTS+'/kitchen-3-clock.png'});
+await p.click('.tm.rec'); await p.waitForTimeout(300);
+ok((await p.textContent('#kh')).includes('шаг 1 из 5'),'overlay '+await p.textContent('#kh'));
+await p.screenshot({path:SHOTS+'/kitchen-4-step1.png'});
+await p.click('[data-k=next]'); await p.click('[data-k=next]'); await p.waitForTimeout(200);
+ok((await p.textContent('#kh')).includes('шаг 3'),'step3; timer btn: '+await p.textContent('[data-k=tmr]'));
+await p.click('[data-k=tmr]'); await p.waitForTimeout(1200);
+ok((await p.textContent('#kh')).includes('15:0')||(await p.textContent('#kh')).includes('14:5'),'timer in header: '+await p.textContent('#kh'));
+await p.screenshot({path:SHOTS+'/kitchen-5-step3.png'});
+await p.click('[data-k=home]'); await p.waitForTimeout(300);
+console.log('side after timer:',await p.$$eval('#side .tm',l=>l.map(x=>x.textContent)), 'last', await p.$eval('#side .tm:last-child',e=>Math.round(e.getBoundingClientRect().bottom)));
+await p.screenshot({path:SHOTS+'/kitchen-6-clock-timer.png'});
+// reload: resumes at step 3
+await p.reload(); await p.waitForTimeout(2000); await p.click('.tm.rec'); await p.waitForTimeout(200);
+ok((await p.textContent('#kh')).includes('шаг 3'),'resume after reload: '+await p.textContent('#kh'));
+// landscape quick look
+await p.setViewportSize({width:1024,height:768}); await p.click('[data-k=home]'); await p.waitForTimeout(300);
+await p.screenshot({path:SHOTS+'/land.png'}); 
+await b.close();})();
