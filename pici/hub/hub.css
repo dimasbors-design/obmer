@@ -130,6 +130,15 @@ code { background: rgba(0,0,0,.18); color: var(--head); padding: 1px 6px; border
 /* вкладки 1, 6, 7 */
 .grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; margin-bottom: 14px; }
 .grid3 .sect { margin: 0; }
+/* вкладка 1: карточки сети столбиком слева, устройства и браузеры справа */
+.netcols { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: 14px; align-items: start; }
+@media (max-width: 1350px) { .netcols { grid-template-columns: 300px minmax(0, 1fr); } }
+/* узкое окно: таблице справа тесно, карточки снова в ряд над ней */
+@media (max-width: 1180px) {
+  .netcols { grid-template-columns: minmax(0, 1fr); }
+  .netside { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+  .netside .sect { margin: 0; }
+}
 .kv { display: flex; align-items: center; gap: 10px; padding: 5px 0; border-bottom: 1px dashed var(--dash); font-size: 14px; }
 .kv span:first-child { color: var(--muted); flex: 1; }
 .kv b { text-align: right; font-weight: 700; }

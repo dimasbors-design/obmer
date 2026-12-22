@@ -47,7 +47,7 @@ const Net = {
     const pingCls = v => v < 0 ? 'bad' : v < 15 ? 'ok' : v < 60 ? 'wait' : 'bad';
     const pingTxt = v => v < 0 ? 'нет ответа' : v.toFixed(0) + ' мс';
     const sig = i.signal, sigCls = sig >= 60 ? 'ok' : sig >= 35 ? 'wait' : 'bad';
-    h += `<div class="grid3">
+    h += `<div class="netcols"><div class="netside">
       <div class="sect"><h3>📶 Подключение</h3>
         <div class="kv"><span>Сеть</span><b>${i.wifi ? 'Wi-Fi «' + esc(i.ssid) + '»' : esc(i.adapter || 'кабель')}</b></div>
         ${i.wifi ? `<div class="kv"><span>Сигнал</span><b>${lamp(sigCls, sig + '%')}</b></div><div class="meter"><i class="${sigCls}" style="width:${sig}%"></i></div>
@@ -62,7 +62,7 @@ const Net = {
         <div class="bignum">${this.speedBusy ? '<span class="spin">⚙</span>' : this.speed != null ? this.speed.toFixed(0) + '<small> Мбит/с</small>' : '—'}</div>
         <p class="note">${this.speed != null ? (this.speed >= 50 ? 'Хорошая скорость: хватит на игры и фильмы в 4K.' : this.speed >= 15 ? 'Нормально для видео в HD и игр.' : 'Медленно: возможны рывки видео.') : 'Скачаю тестовый файл примерно за 8 секунд.'}</p>
         <button class="btn or" data-n="speed" ${this.speedBusy ? 'disabled' : ''}>Проверить скорость</button></div>
-    </div>`;
+    </div><div class="netmain">`;
     // устройства
     const d = this.dev || {};
     const devs = d.devices || [];
@@ -95,7 +95,7 @@ const Net = {
         <td>${b.pwPage ? `<button class="btn small" data-n="pw" data-key="${b.key}" title="Откроется страница паролей браузера — там кнопка «Экспорт паролей»">Выгрузить пароли</button>` : ''}</td></tr>`;
       h += `</table><p class="note">«Выгрузить пароли» открывает страницу паролей самого браузера: там есть кнопка «Экспорт» в файл. Такой файл подойдёт для переезда на другой ПК — храните его в надёжном месте.</p>`;
     } else if (this.br) h += `<p class="note">Браузеры не найдены.</p>`;
-    h += `</div>`;
+    h += `</div></div></div>`;
     $('#page').innerHTML = h;
   },
 };
