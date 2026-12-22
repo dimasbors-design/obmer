@@ -37,7 +37,7 @@ BOX = [float(v) for v in sys.argv[5:9]] if len(sys.argv) > 8 else (0.0, 0.0, 0.5
 selftest.make_samples(work)
 HERE = os.path.dirname(os.path.abspath(__file__))
 shutil.copy(os.path.join(HERE, 'sample.mp4'), os.path.join(work, 'z_video.mp4'))
-os.environ['XDG_CONFIG_HOME'] = tempfile.mkdtemp()      # настройки проверки не трогают настоящие
+os.environ['XDG_CONFIG_HOME'] = os.environ['XDG_DATA_HOME'] = tempfile.mkdtemp()     # настройки проверки не трогают настоящие
 
 app = QApplication(sys.argv[:1])
 app.setStyle('Fusion')
@@ -292,7 +292,7 @@ check(same(w.folder, pap[0]) and forward.isEnabled(), 'стрелка «Наза
 QTest.mouseClick(forward, Qt.LeftButton)
 check(same(w.folder, pap[1]) and not forward.isEnabled(), 'стрелка «Вперёд» снова открывает следующую')
 QTest.mouseClick(up, Qt.LeftButton)
-check(same(w.folder, root) and len(w.view) == 3, 'стрелка «Вверх» открывает папку уровнем выше')
+check(same(w.folder, root) and len(w.view) == 6, 'стрелка «Вверх» открывает папку уровнем выше, вместе с вложенными')
 QTest.mouseClick(back, Qt.LeftButton)
 check(same(w.folder, pap[1]), '«Назад» после «Вверх» возвращает во вложенную папку')
 QTest.keyClick(w, Qt.Key_Right)

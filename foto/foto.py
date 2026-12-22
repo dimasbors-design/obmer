@@ -5,15 +5,17 @@ import re
 import shutil
 import sys
 import tempfile
+import threading
 
 from PIL import Image, ImageChops, ImageFilter
-from PySide6.QtCore import (QDir, QModelIndex, QObject, QPointF, QProcess, QRectF, QRunnable, QSettings, QSize, Qt, QThread,
-                            QThreadPool, QTimer, QUrl, Signal)
+from PySide6.QtCore import (QDir, QModelIndex, QObject, QPointF, QProcess, QRectF, QRunnable, QSettings, QSize,
+                            QStandardPaths, Qt, QThread, QThreadPool, QTimer, QUrl, Signal)
 from PySide6.QtGui import QAction, QColor, QDesktopServices, QIcon, QImage, QPainter, QPixmap
-from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QFileSystemModel, QFrame, QHBoxLayout, QHeaderView,
-                               QInputDialog, QLabel, QLineEdit, QListView, QListWidget, QListWidgetItem, QMainWindow,
+from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QFileSystemModel, QFrame, QHBoxLayout,
+                               QHeaderView, QInputDialog, QLabel, QLineEdit, QListView, QListWidget, QListWidgetItem, QMainWindow,
                                QMenu, QMessageBox, QProgressDialog, QPushButton, QSizePolicy, QSlider, QSplitter,
-                               QStackedWidget, QToolBar, QToolButton, QTreeView, QVBoxLayout, QWidget)
+                               QStackedWidget, QToolBar, QToolButton, QTreeView, QVBoxLayout, QWidget,
+                               QWidgetAction)
 
 try:                                   # видео: если модуля нет, программа работает только с фото
     from PySide6.QtMultimedia import QAudioOutput, QMediaMetaData, QMediaPlayer
@@ -25,8 +27,10 @@ except Exception:
 import cutout
 import loader
 import ops
+import scan
 from canvas import Canvas
 from dialogs import ButtonsDialog, CombineDialog, ConvertDialog, PlaceDialog, PuzzleDialog, free_name, qimage
+from icons import TickBox, icon
 from legodialog import LegoDialog
 
 APP = 'Просмотр фото'
@@ -101,6 +105,7 @@ QMenu::item:selected { background: #3b82f6; }
 QLabel#status, QLabel#zoom { background: #1f1f23; color: #a1a1aa; padding: 4px 10px; }
 QFrame#side { background: #1f1f23; }
 QFrame#folders, QTreeView { background: #1f1f23; border: 0; outline: 0; }
+QFrame#folders QCheckBox { background: transparent; padding: 4px 2px; }
 QTreeView::item { padding: 3px 2px; }
 QTreeView::item:selected { background: #3b82f6; color: white; }
 QSplitter::handle { background: #2c2c31; }
@@ -165,6 +170,13 @@ class ThumbJob(QRunnable):
             pass
 
 
+class ScanSignal(QObject):
+    """Вести от фонового чтения папки: собран список, сколько дат осталось, всё готово."""
+    listed = Signal(object)
+    progress = Signal(object, int)
+    done = Signal(object)
+
+
 class Window(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -173,8 +185,16 @@ class Window(QMainWindow):
         self.setAcceptDrops(True)
         self.settings = QSettings('DomoPlan', 'Foto')
         self.folder = ''
-        self.deep = True        # снимки искали и во вложенных папках
-        self.hist = []          # открытые по очереди папки: (папка, deep), как в Проводнике
+        self.scan = None        # чтение открытой папки, см. scan.py
+        self.scan_left = 0      # сколько дат съёмки ещё не прочитано
+        self.scan_sig = ScanSignal()
+        self.scan_sig.listed.connect(self.scan_listed)
+        self.scan_sig.progress.connect(self.scan_progress)
+        self.scan_sig.done.connect(self.scan_done)
+        self.dates = scan.Dates(os.path.join(
+            QStandardPaths.writableLocation(QStandardPaths.GenericDataLocation), 'DomoPlan', 'Foto', 'даты.json'))
+        self.fresh = True       # папку только открыли, снимок сам человек ещё не выбирал
+        self.hist = []          # открытые по очереди папки, как в Проводнике
         self.hist_i = -1        # где мы сейчас в этом списке
         self.files = []         # все снимки папки
         self.meta = {}          # путь -> (дата, размер файла)
@@ -287,10 +307,11 @@ class Window(QMainWindow):
             a = QAction(text, self)
             a.setToolTip(tip)
             a.setCheckable(checkable)
+            a.setIcon(icon(tid))
             a.triggered.connect(getattr(self, 'do_' + tid))
             self.act[tid] = a
         self.act['lens'].setChecked(self.canvas.lens)
-        self.folders_act = QAction('Папки', self)
+        self.folders_act = QAction(icon('folders'), 'Папки', self)
         self.folders_act.setToolTip('Показать или убрать папки слева')
         self.folders_act.setCheckable(True)
         self.folders_act.setChecked(self.settings.value('folders', 'true') == 'true')
@@ -298,6 +319,7 @@ class Window(QMainWindow):
         self.folders.setVisible(self.folders_act.isChecked())
         self.bar = QToolBar()
         self.bar.setMovable(False)
+        self.bar.setIconSize(QSize(20, 20))
         self.bar.setContextMenuPolicy(Qt.PreventContextMenu)
         self.addToolBar(self.bar)
         self.sort = QComboBox()
@@ -311,6 +333,11 @@ class Window(QMainWindow):
         self.search.setFixedWidth(170)
         self.search.textChanged.connect(lambda *_: self.refill(self.path()))
         self.search.returnPressed.connect(self.canvas.setFocus)
+        self.bar_fields = []                   # одни и те же на всё время: полосу собирают заново много раз
+        for field in (self.sort, self.search):
+            a = QWidgetAction(self)
+            a.setDefaultWidget(field)
+            self.bar_fields.append(a)
         self.build_bar()
 
         self.render_timer = QTimer(self, singleShot=True, timeout=self.render)
@@ -469,6 +496,12 @@ class Window(QMainWindow):
             row.addWidget(b)
             self.dir_btns.append(b)
         lay.addLayout(row)
+        self.nested = TickBox('Со вложенными папками')
+        self.nested.setToolTip('Показывать снимки из папки и из всех папок внутри неё')
+        self.nested.setFocusPolicy(Qt.NoFocus)
+        self.nested.setChecked(self.settings.value('nested', 'true') == 'true')
+        self.nested.toggled.connect(self.nested_toggled)
+        lay.addWidget(self.nested)
         self.dir_model = QFileSystemModel(self)
         self.dir_model.setFilter(QDir.AllDirs | QDir.NoDotAndDotDot | QDir.Drives)
         self.dir_model.setRootPath('')
@@ -492,11 +525,19 @@ class Window(QMainWindow):
         self.folders.setVisible(on)
         self.settings.setValue('folders', 'true' if on else 'false')
 
+    def nested_toggled(self, on):
+        if self.folder and not self.open_folder(self.folder, self.path()):
+            self.nested.blockSignals(True)     # человек передумал уходить от правок
+            self.nested.setChecked(not on)
+            self.nested.blockSignals(False)
+            return
+        self.settings.setValue('nested', 'true' if on else 'false')
+
     def tree_clicked(self, index):
         path = os.path.normpath(self.dir_model.filePath(index))
         self.tree.expand(index)
         if not self.folder or not same_folder(path, self.folder):
-            self.open_folder(path, deep=False)
+            self.open_folder(path)
         self.show_folder()                     # если переход отменён, отметка остаётся на открытой папке
 
     def reveal_folder(self):
@@ -517,11 +558,11 @@ class Window(QMainWindow):
     def folder_step(self, d):
         """Стрелки над папками, как в Проводнике: -1 назад, 1 вперёд, 0 на уровень выше."""
         if d == 0:
-            self.open_folder(os.path.dirname(self.folder), deep=False)
+            self.open_folder(os.path.dirname(self.folder))
         elif 0 <= self.hist_i + d < len(self.hist):
             was, self.hist_i = self.hist_i, self.hist_i + d
-            folder, deep = self.hist[self.hist_i]
-            self.open_folder(folder, deep=deep)
+            folder = self.hist[self.hist_i]
+            self.open_folder(folder)
             if self.folder != folder:          # переход не состоялся: папки уже нет или его отменили
                 self.hist_i = was
                 self.show_folder()
@@ -544,15 +585,43 @@ class Window(QMainWindow):
 
     # ---------- верхняя полоса ----------
     def build_bar(self):
+        """Прикинуть, сколько места займёт полоса с надписями, со значками и с убранными в «Ещё» кнопками."""
         shown = self.settings.value('bar')
-        shown = shown.split(',') if isinstance(shown, str) else DEFAULT_BAR
+        self.shown = shown.split(',') if isinstance(shown, str) else DEFAULT_BAR
+        self.bar_levels = []                   # (нужная ширина, с надписями ли, какие кнопки на виду)
+        self.bar_now = None
+        tools = [t[0] for t in TOOLS if t[0] in self.shown]
+        self.bar_levels.append((self.fill_bar(True, tools), True, tools))
+        while True:
+            self.bar_levels.append((self.fill_bar(False, tools), False, tools))
+            extra = [t for t in tools if t not in ('save', 'delete')]     # эти две уходят последними
+            if not tools:
+                break
+            tools = [t for t in tools if t != (extra or tools)[-1]]
+        self.fit_bar()
+
+    def fit_bar(self):
+        """Окно стало уже: сначала у кнопок остаются одни значки, потом лишние переходят в «Ещё»."""
+        room = self.width()
+        level = next((lv for lv in self.bar_levels if lv[0] <= room), self.bar_levels[-1])
+        if level is not self.bar_now:
+            self.bar_now = level
+            self.fill_bar(level[1], level[2])
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self.fit_bar()
+
+    def fill_bar(self, text, shown):
+        """Собрать полосу заново. Возвращает ширину, которая ей нужна."""
         self.bar.clear()
+        self.bar.setToolButtonStyle(Qt.ToolButtonTextOnly if text else Qt.ToolButtonIconOnly)
+        self.search.setFixedWidth(170 if text else 130)
         self.bar.addAction(self.folders_act)
-        a = self.bar.addAction('Открыть')
+        a = self.bar.addAction(icon('open'), 'Открыть')
         a.setToolTip('Выбрать снимок: вместе с ним откроются все снимки его папки (Ctrl+O)')
         a.triggered.connect(self.open_dialog)
-        self.bar.addWidget(self.sort)
-        self.bar.addWidget(self.search)
+        self.bar.addActions(self.bar_fields)
         gap = QWidget()
         gap.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         gap.setStyleSheet('background: transparent')
@@ -572,7 +641,10 @@ class Window(QMainWindow):
         more.setPopupMode(QToolButton.InstantPopup)
         more.setMenu(menu)
         self.bar.addWidget(more)
-        self.shown = shown
+        for w in self.bar.findChildren(QWidget):
+            w.ensurePolished()                 # без этого ширина считается без отступов
+        self.bar.layout().invalidate()
+        return self.bar.sizeHint().width()
 
     def choose_buttons(self):
         d = ButtonsDialog(self, TOOLS, self.shown)
@@ -777,35 +849,32 @@ class Window(QMainWindow):
         elif os.path.isfile(path):
             self.open_folder(os.path.dirname(path), path)
 
-    def open_folder(self, folder, select=None, deep=True):
+    def open_folder(self, folder, select=None):
+        """Открыть папку. Возвращает False, если переход не состоялся."""
         if not self.leave_ok():
-            return
-        try:
-            names = [e.path for e in os.scandir(folder) if e.is_file() and self.is_media(e.name)]
-            if not names and deep:            # снимки лежат глубже: берём их из вложенных папок
-                for root, dirs, fs in os.walk(folder):
-                    dirs[:] = [d for d in dirs if d[:1] not in '.$']
-                    names += [os.path.join(root, f) for f in fs if self.is_media(f)]
-                    if len(names) > 20000:
-                        break
-        except OSError as err:
-            QMessageBox.warning(self, APP, 'Не удалось открыть папку: %s' % err)
-            return
+            return False
+        job = scan.Scan(folder, self.nested.isChecked(), self.is_media, self.dates)
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
-            use_exif = len(names) <= 3000     # в очень больших папках берём дату файла: так быстрее
-            self.meta = {p: self.meta_of(p, use_exif) for p in names}
+            job.open()
+        except OSError as err:
+            job = err
         finally:
             QApplication.restoreOverrideCursor()
+        if isinstance(job, OSError):
+            QMessageBox.warning(self, APP, 'Не удалось открыть папку: %s' % job)
+            return False
+        self.stop_scan()
+        self.scan = job
+        self.scan_left = len(job.wait)
+        self.fresh = select is None
+        self.meta = job.meta
         self.folder = folder
-        self.deep = deep
-        if self.hist and self.hist[self.hist_i][0] == folder:
-            self.hist[self.hist_i] = (folder, deep)
-        else:                                 # новая папка: «вперёд» больше некуда
+        if not self.hist or self.hist[self.hist_i] != folder:      # новая папка: «вперёд» больше некуда
             del self.hist[self.hist_i + 1:]
-            self.hist.append((folder, deep))
+            self.hist.append(folder)
             self.hist_i = len(self.hist) - 1
-        self.files = names
+        self.files = list(job.meta)
         self.gen += 1
         self.thumbs = {}
         self.thumb_asked = set()
@@ -815,18 +884,55 @@ class Window(QMainWindow):
         self.search.blockSignals(False)
         self.refill(select)
         self.show_folder()
+        threading.Thread(target=self.scan_run, args=(job,), daemon=True).start()
+        return True
+
+    # ---------- дочитывание папки в фоне ----------
+    def scan_run(self, job):
+        """Идёт в отдельном потоке: окна не касается, только шлёт вести."""
+        try:
+            job.run(lambda: self.scan_sig.listed.emit(job), lambda left: self.scan_sig.progress.emit(job, left))
+            self.scan_sig.done.emit(job)
+        except RuntimeError:                   # окно уже закрыто
+            pass
+
+    def stop_scan(self):
+        if self.scan:
+            self.scan.stopped = True
+
+    def scan_listed(self, job):
+        if job is self.scan:
+            self.files = list(job.meta)
+            self.scan_left = len(job.wait)
+            self.resort()
+
+    def scan_progress(self, job, left):
+        if job is self.scan:
+            self.scan_left = left
+            self.show_status()
+
+    def scan_done(self, job):
+        if job is not self.scan:
+            return
+        changed, self.scan_left = self.scan_left, 0
+        if changed and self.sort.currentIndex() in (0, 1):
+            self.resort()
+        else:
+            self.show_status()
+
+    def resort(self):
+        """Порядок уточнился. Если человек уже смотрит снимок, он остаётся на экране."""
+        untouched = self.fresh and self.canvas.fit and not self.dirty()
+        self.refill(None if untouched else self.path())
 
     @staticmethod
     def is_media(name):
         return loader.is_image(name) or (VIDEO and loader.is_video(name))
 
-    @staticmethod
-    def meta_of(p, use_exif=True):
-        try:
-            size = os.path.getsize(p)
-        except OSError:
-            size = 0
-        return loader.date_taken(p, use_exif), size
+    def add_copy(self, out, src):
+        """Новый файл с правками встаёт в ленту рядом с исходным снимком."""
+        self.files.append(out)
+        self.meta[out] = (self.meta[src][0] if src in self.meta else loader.date_taken(out), os.path.getsize(out))
 
     def refill(self, select=None):
         """Собрать ленту заново: поиск и порядок. select — какой снимок показать."""
@@ -853,10 +959,14 @@ class Window(QMainWindow):
         self.canvas.can_step = len(files) > 1
         if not files and self.folder:
             name = os.path.basename(self.folder) or self.folder
-            self.canvas.hint = ('Ничего не найдено' if q else
-                                'В папке %s и в её вложенных папках снимков нет.\n\nНажмите здесь и выберите снимок.' % name
-                                if self.deep else 'В папке %s снимков нет.\n\nВыберите другую папку слева.' % name)
-        if select and select == current and select in self.row_of and self.base is not None:
+            self.canvas.hint = (
+                'Ничего не найдено' if q else
+                'Ищу снимки в папке %s…' % name if self.scan and not self.scan.listed else
+                'Выберите папку слева.\n\nНа диске %s снимков без папки нет.' % name if scan.is_root(self.folder) else
+                'В папке %s и в её вложенных папках снимков нет.\n\nВыберите другую папку слева.' % name
+                if self.nested.isChecked() else
+                'В самой папке %s снимков нет.\n\nВключите слева «Со вложенными папками» или выберите другую папку.' % name)
+        if select and select == current and select in self.row_of and (self.base is not None or self.video):
             self.idx = self.row_of[select]          # тот же снимок: заново не читаем, правки целы
             self.select_row(self.idx)
             self.show_status()
@@ -906,6 +1016,7 @@ class Window(QMainWindow):
     def row_changed(self, row):
         if row == self.idx or row < 0:
             return
+        self.fresh = False
         if self.leave_ok():
             self.load(row)
         else:
@@ -926,6 +1037,7 @@ class Window(QMainWindow):
         if wrap:
             new %= len(self.view)
         new = min(max(new, 0), len(self.view) - 1)
+        self.fresh = False
         if new != self.idx and self.leave_ok():
             self.load(new)
 
@@ -1046,6 +1158,12 @@ class Window(QMainWindow):
             parts.append('правки: %s' % SCOPES[self.scope].lower())
         if self.dirty():
             parts.append('есть несохранённые правки')
+        if self.scan and not self.scan.listed:
+            parts.append('ищу остальные снимки…')
+        elif self.scan_left:
+            parts.append('дочитываю даты съёмки: %d' % self.scan_left)
+        elif self.scan and self.scan.cut:
+            parts.append('показаны первые %d' % scan.LIMIT)
         self.status.setText('   ·   '.join(parts))
         self.setWindowTitle('%s — %s' % (os.path.basename(p), APP))
         if not self.video:
@@ -1343,8 +1461,7 @@ class Window(QMainWindow):
         except Exception as err:
             QMessageBox.warning(self, APP, 'Не удалось сохранить: %s' % err)
             return
-        self.files.append(out)
-        self.meta[out] = (self.meta.get(src, self.meta_of(out))[0], os.path.getsize(out))
+        self.add_copy(out, src)
         self.refill(src)
         self.say('Предмет сохранён без фона: %s' % os.path.basename(out))
 
@@ -1486,8 +1603,7 @@ class Window(QMainWindow):
         except Exception as err:
             QMessageBox.warning(self, APP, 'Не удалось сохранить: %s' % err)
             return False
-        self.files.append(out)
-        self.meta[out] = (self.meta.get(src, self.meta_of(out))[0], os.path.getsize(out))
+        self.add_copy(out, src)
         self.base = self.orig          # правки сохранены: уходить можно без вопроса
         self.fx = None
         self.reset_sliders()
@@ -1693,6 +1809,7 @@ class Window(QMainWindow):
         if self.leave_ok():
             self.settings.setValue('split', self.split.saveState())
             self.gen += 1
+            self.stop_scan()
             self.stop_sam()
             if VIDEO:
                 self.stop_video()
