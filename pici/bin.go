@@ -47,7 +47,7 @@ func restoreFromBinDir(dir string, paths []string) map[string]error {
 	errs := map[string]error{}
 	want := map[string]string{}
 	for _, p := range paths {
-		want[pathKey(p)] = p
+		want[pathKey(longPath(p))] = p
 		errs[p] = errors.New("в Корзине не найден")
 	}
 	ents, err := os.ReadDir(dir)
@@ -81,11 +81,12 @@ func restoreFromBinDir(dir string, paths []string) map[string]error {
 		if !ok {
 			continue
 		}
-		p, ok := want[pathKey(orig)]
+		k := pathKey(longPath(orig))
+		p, ok := want[k]
 		if !ok {
 			continue
 		}
-		delete(want, pathKey(orig))
+		delete(want, k)
 		if err := moveFile(filepath.Join(dir, "$R"+it.name[2:]), p); err != nil {
 			errs[p] = err
 			continue

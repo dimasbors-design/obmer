@@ -39,6 +39,8 @@ func diskFree(dir string) (uint64, error) {
 	return st.Bavail * uint64(st.Bsize), nil
 }
 
+func longPath(p string) string { return p }
+
 func openPath(p string)               { exec.Command("xdg-open", p).Start() }
 func showInFolder(p string)           { exec.Command("xdg-open", filepath.Dir(p)).Start() }
 func browseFolder(title string) string { return os.Getenv("PICI_TEST_DIR") }

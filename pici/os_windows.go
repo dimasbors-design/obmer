@@ -29,6 +29,7 @@ var (
 	pGetForegroundWindow   = user32.NewProc("GetForegroundWindow")
 	pGetDriveTypeW         = kernel32.NewProc("GetDriveTypeW")
 	pGetVolumePathNameW    = kernel32.NewProc("GetVolumePathNameW")
+	pGetLongPathNameW      = kernel32.NewProc("GetLongPathNameW")
 	pGetDiskFreeSpaceExW   = kernel32.NewProc("GetDiskFreeSpaceExW")
 )
 
@@ -144,6 +145,20 @@ func restoreFromBin(paths []string) map[string]error {
 		}
 	}
 	return errs
+}
+
+// longPath разворачивает короткие имена папок (RUNNER~1 → runneradmin): в корзине путь записан полностью.
+func longPath(p string) string {
+	dir, err := syscall.UTF16PtrFromString(filepath.Dir(p))
+	if err != nil {
+		return p
+	}
+	buf := make([]uint16, 32768)
+	n, _, _ := pGetLongPathNameW.Call(uintptr(unsafe.Pointer(dir)), uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
+	if n == 0 || int(n) >= len(buf) {
+		return p
+	}
+	return filepath.Join(syscall.UTF16ToString(buf[:n]), filepath.Base(p))
 }
 
 func currentSID() (string, error) {

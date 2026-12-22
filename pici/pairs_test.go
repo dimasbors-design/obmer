@@ -29,6 +29,13 @@ func testApp(t *testing.T, files ...string) (*App, string) {
 		must(t, os.Chtimes(p, mt, mt))
 	}
 	logDir = filepath.Join(root, "журналы")
+	t.Cleanup(func() {
+		if t.Failed() {
+			for _, f := range ls(logDir) {
+				t.Log(readText(t, filepath.Join(logDir, f)))
+			}
+		}
+	})
 	data := filepath.Join(root, "данные")
 	must(t, os.MkdirAll(data, 0o755))
 	a := &App{dataDir: data, token: "t", marks: map[string]bool{}}
