@@ -93,6 +93,15 @@ SAVE_FORMATS = {'.jpg': 'JPEG', '.jpeg': 'JPEG', '.png': 'PNG', '.webp': 'WEBP',
                 '.tif': 'TIFF', '.tiff': 'TIFF', '.bmp': 'BMP'}
 
 
+def flat(im):
+    """Снимок без прозрачности: прозрачное становится белым."""
+    if im.mode != 'RGBA':
+        return im.convert('RGB')
+    bg = Image.new('RGB', im.size, (255, 255, 255))
+    bg.paste(im, mask=im.getchannel('A'))
+    return bg
+
+
 def save(im, path, quality=92, exif=None):
     fmt = SAVE_FORMATS[path[path.rfind('.'):].lower()]
     kw = {}
@@ -223,6 +232,11 @@ def fx_pixel(rgb):
     return s.resize(rgb.size, Image.NEAREST)
 
 
+def fx_lego(rgb):
+    import lego
+    return lego.picture(rgb)
+
+
 def fx_negative(rgb):
     from PIL import ImageOps
     return ImageOps.invert(rgb)
@@ -233,7 +247,7 @@ EFFECTS = [
     ('Тушь', fx_ink), ('Живопись', fx_paint), ('Чёрно-белое', fx_bw), ('Сепия', fx_sepia),
     ('Старое фото', fx_vintage), ('Тёплый', fx_warm), ('Холодный', fx_cold), ('Сочный', fx_vivid),
     ('Драма', fx_drama), ('Мягкий свет', fx_glow), ('Виньетка', fx_vignette), ('Плакат', fx_poster),
-    ('Пиксели', fx_pixel), ('Негатив', fx_negative),
+    ('Пиксели', fx_pixel), ('Лего', fx_lego), ('Негатив', fx_negative),
 ]
 
 

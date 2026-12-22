@@ -27,6 +27,7 @@ import loader
 import ops
 from canvas import Canvas
 from dialogs import ButtonsDialog, CombineDialog, ConvertDialog, PlaceDialog, PuzzleDialog, free_name, qimage
+from legodialog import LegoDialog
 
 APP = 'Просмотр фото'
 VERSION = '0.3'
@@ -47,6 +48,7 @@ TOOLS = [
     ('lens', 'Лупа', 'Увеличение под курсором (L)', True),
     ('pick', 'Пипетка', 'Узнать цвет точки', True),
     ('puzzle', 'Пазл', 'Разрезать снимок на кусочки и собрать', False),
+    ('lego', 'Собрать из кубиков', 'Картина из лего: список деталей и схема сборки', False),
     ('info', 'Сведения', 'Сведения о снимке (I)', True),
     ('save', 'Сохранить копию', 'Сохранить правки отдельным файлом рядом с исходным (Ctrl+S)', False),
     ('undo', 'Отменить правки', 'Вернуть снимок как был', False),
@@ -1446,6 +1448,11 @@ class Window(QMainWindow):
 
     def do_puzzle(self, *_):
         PuzzleDialog(self, self.result(), self.path()).exec()
+
+    def do_lego(self, *_):
+        # кубики подбираются по самому снимку, а не по картинке с эффектом «Лего»
+        im = ops.adjust(self.base, **self.adj) if self.fx == 'Лего' else self.result()
+        LegoDialog(self, im, self.path(), self.settings).exec()
 
     # ----- файлы -----
     def leave_ok(self):

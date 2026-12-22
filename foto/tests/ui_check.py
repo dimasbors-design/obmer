@@ -19,6 +19,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 import foto
 import selftest
 from dialogs import CombineDialog, ConvertDialog, PlaceDialog, PuzzleDialog
+from legodialog import LegoDialog
 
 src, out = sys.argv[1], sys.argv[2]
 os.makedirs(out, exist_ok=True)
@@ -146,6 +147,20 @@ d.board.order[0], d.board.order[1] = d.board.order[1], d.board.order[0]
 QTest.mouseClick(d.board, Qt.LeftButton, Qt.NoModifier, QPoint(10, 10))
 QTest.mouseClick(d.board, Qt.LeftButton, Qt.NoModifier, QPoint(d.board.width() // 3 + 10, 10))
 check(d.board.done(), 'пазл собирается перестановкой кусочков')
+d.close()
+d = LegoDialog(w, w.base, w.path(), w.settings)
+d.show()
+shot('iz_kubikov', d)
+check(sum(h * k for _, _, h, k, _ in d.bricks) == d.n ** 2, 'кубики закрывают всё поле, деталей: %d' % len(d.bricks))
+check(d.rows()[-1][-1] == len(d.bricks), 'список деталей сходится со схемой')
+d.boxes['Бежевый'].setChecked(False)
+wait(400)
+check('Бежевый' not in d.names, 'снятый цвет не используется')
+d.part.setCurrentIndex(1)
+shot('iz_kubikov_chast', d)
+pdf = os.path.join(out, 'shema_iz_kubikov.pdf')
+d.write_pdf(pdf)
+check(os.path.getsize(pdf) > 10000, 'схема сохраняется в PDF')
 d.close()
 d = ConvertDialog(w, len(w.view))
 d.show()
