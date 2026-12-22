@@ -284,7 +284,7 @@
     if (k === 'eye') return eyeRun(MZT.EYES.map(function (x) { return x.id; }));
     if (k === 'att') return schulteStart('s', p.att.size);
     if (k === 'math') { var nl = nextLesson(p); if (nl) return lessonOpen(nl.id); var done = LESSONS.filter(function (l) { return p.math.done[l.id]; }); return lessonOpen(done[Math.floor(Math.random() * done.length)].id, 'review'); }
-    if (k === 'read') return openBook(p.read.last || MZT.SAMPLES[0].id);
+    if (k === 'read') return openBook(p.read.last || 's-oz-' + S.lang);
     if (k === 'mem') { var m = memOfDay(); return ({span: spanStart, words: wordsStart, corsi: corsiStart, cards: function () { tab = 'mem'; render(); }, nback: nbackStart})[m](); }
   };
 

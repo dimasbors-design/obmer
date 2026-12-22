@@ -122,4 +122,7 @@ ok(MZT.TESTS.every(t => t.qs.length === 3 && t.qs.every(q => q.o.length === 3 &&
 ok(MZT.TESTS.every(t => t.text.ru.split('\n').length === t.text.uk.split('\n').length), 'замер скорости: абзацы совпадают в переводе');
 eq([MZT.WORDS.ru.split(',').length, MZT.WORDS.uk.split(',').length], [48, 48], 'слова для памяти на двух языках');
 ok(MZT.EN.split('|').every(x => x.split(' ').length === 3), 'английские карточки: слово, рус, укр');
+const OZ = require(path.join(DIR, 'books.js')).map(b => MZ.tokenize(b.text));
+ok(OZ.every(b => b.words.length > 2000) && OZ[0].paraStart.length === OZ[1].paraStart.length, 'книга «Оз»: ' + OZ.map(b => b.words.length).join(' и ') + ' слов, абзацы рус и укр совпадают');
+ok(!/[ыэъё]/i.test(require(path.join(DIR, 'books.js'))[1].text) && !/[іїєґ]/i.test(require(path.join(DIR, 'books.js'))[0].text), 'книга «Оз»: языки не перемешаны');
 ok(MZT.EYES.every(e => e.t.uk && e.d.uk && e.sec >= 20), 'упражнения для глаз');

@@ -98,6 +98,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       await p.click('[data-act="ovClose"]');
     }
   }
+  for (const [id, w] of [['s-oz-ru', 'Дороти жила'], ['s-oz-uk', 'Дороті жила']]) {
+    await p.click('[data-act="openBook"][data-v="' + id + '"]'); await p.click('[data-act="rMode"][data-v="text"]');
+    ok((await p.textContent('#rView')).includes(w), 'книга для пробы открывается: ' + w);
+    await p.click('[data-act="ovClose"]');
+  }
   await p.setInputFiles('#file', {name: 'pic.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgo=', 'base64')});
   await sleep(500);
   ok((await p.textContent('#toastEl')).includes('Не получилось') && (await p.evaluate(() => window.__mozg.books().length)) === 5, 'картинка не добавляется как книга, понятное сообщение');
