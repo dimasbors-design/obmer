@@ -1,0 +1,8 @@
+PySide6-Essentials>=6.7
+PySide6-Addons>=6.7
+Pillow>=11.3
+pillow-heif>=1.0
+rawpy>=0.24
+numpy>=2.0
+Send2Trash>=1.8
+onnxruntime>=1.17
