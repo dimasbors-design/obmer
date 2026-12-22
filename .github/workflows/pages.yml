@@ -11,7 +11,8 @@ permissions:
   id-token: write
 concurrency:
   group: pages
-  cancel-in-progress: true
+  # запуск по расписанию ждёт, а не обрывает публикацию нового кода с проверками
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 jobs:
   build:
     runs-on: ubuntu-latest
