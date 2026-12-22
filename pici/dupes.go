@@ -141,6 +141,13 @@ func (c ruleCtx) better(a, b *Rec) bool {
 			}
 			return -1
 		}
+		// пересохранённая копия часто тяжелее оригинала, но без даты съёмки: оставляем ту, где дата цела
+		if da, db := a.DateSrc == SrcExif, b.DateSrc == SrcExif; da != db {
+			if da {
+				return 1
+			}
+			return -1
+		}
 		if a.Size != b.Size {
 			if a.Size > b.Size {
 				return 1

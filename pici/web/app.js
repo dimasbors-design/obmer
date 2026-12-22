@@ -347,7 +347,7 @@ function renderPreview() {
   const it = pv.items[pv.i]; if (!it) return;
   const name = it.name || it.n, path = it.path || it.p;
   $('#pvName').textContent = name;
-  $('#pvInfo').textContent = [it.rel || it.f, it.w ? it.w + '×' + it.h : '', it.size, it.date || it.d, `${pv.i + 1} из ${pv.items.length}`].filter(Boolean).join(' · ');
+  $('#pvInfo').textContent = [it.rel || it.f, it.c ? 'вместе с ним: ' + it.c : '', it.w ? it.w + '×' + it.h : '', it.size, it.date || it.d, `${pv.i + 1} из ${pv.items.length}`].filter(Boolean).join(' · ');
   const ext = (it.ext || it.e || '').toLowerCase();
   const isVideo = it.video || it.v;
   let html;
@@ -410,7 +410,8 @@ async function showPlan(kind) {
     ${kind === 'sync' ? `<div class="muted">Совпадает: ${fmtN(c.same)}</div>` : ''}${p.danger ? '<div class="hint" style="border-color:#dc2626;color:#ef4444"><b>Внимание:</b> из копии уйдёт в корзину много файлов. Проверьте, что главный архив выбран правильно и полностью доступен.</div>' : ''}
     <div class="muted">${kinds}${c.filedate ? ` · по дате файла (ненадёжно): ${fmtN(c.filedate)}` : ''}${c.newfolder ? ` · новых папок событий: ${fmtN(c.newfolder)}` : ''}${c.renamed ? ` · получат новое имя: ${fmtN(c.renamed)}` : ''}</div>
     ${todo ? `<div class="applyRow"><span>${kind === 'sync' ? 'Изменений в копии' : kind === 'sort' ? (p.move ? 'Будет перемещено или переименовано' : 'Будет скопировано') : 'Будет скопировано в архив'}: <b>${fmtN(todo)}</b> файлов (${fmtB(p.bytes)}).</span>
-      <button class="btn primary" id="applyBtn">Выполнить</button></div>` : `<div class="hint">Делать ничего не нужно — всё уже на месте.${kind === 'sort' && p.move ? ' Если нужна копия в другую папку — отметьте «Скопировать в другую папку».' : ''}</div>`}
+      ${p.space ? `<span class="space${p.lack ? ' bad' : ''}">Нужно ${fmtB(p.need)} · свободно ${fmtB(p.free)}</span>` : ''}
+      <button class="btn primary" id="applyBtn"${p.lack ? ' disabled' : ''}>Выполнить</button></div>${p.lack ? `<div class="hint" style="border-color:#dc2626;color:#ef4444">${esc(p.lack)}</div>` : ''}` : `<div class="hint">Делать ничего не нужно — всё уже на месте.${kind === 'sort' && p.move ? ' Если нужна копия в другую папку — отметьте «Скопировать в другую папку».' : ''}</div>`}
     <table class="plan"><thead><tr><th>Состояние</th><th>Файл (было)</th><th>${kind === 'sort' ? 'Станет' : kind === 'sync' ? 'Куда в копии' : 'Куда / где уже есть'}</th><th>Дата</th><th>Откуда дата</th><th>Примечание</th></tr></thead><tbody></tbody></table>
     <div class="center"><button class="btn hidden" id="planMore">Показать ещё</button></div>`;
   planFilter = ''; planOffset = 0;
@@ -562,7 +563,7 @@ async function sendToBox(i, paths, after) {
   const r = await safe(() => api('/api/boxes/move', { paths, dir: b.dir }));
   if (!r) return;
   const k = normP(b.dir); boxCounts[k] = (boxCounts[k] || 0) + r.moved; if (r.moved) boxHist.push([k, r.moved]);
-  toast(`В «${b.name || b.dir}»: ${r.moved}${r.failed ? ', не удалось: ' + r.failed : ''}. Ctrl+Z — вернуть.`, !!r.failed);
+  toast(`В «${b.name || b.dir}»: ${r.moved}${mateText(r)}${r.failed ? ', не удалось: ' + r.failed : ''}. Ctrl+Z — вернуть.`, !!r.failed);
   viewSel.clear();
   await loadView(); renderBoxes();
   const el = $(`#boxbar .box[data-box="${i}"]`); if (el) { el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 600); }
@@ -571,16 +572,25 @@ async function sendToBox(i, paths, after) {
 async function boxUndo() {
   const r = await safe(() => api('/api/boxes/undo', {}));
   if (!r) return;
-  const h = boxHist.pop(); if (h) boxCounts[h[0]] = Math.max(0, (boxCounts[h[0]] || 0) - h[1]);
+  if (r.kind === 'move') { const h = boxHist.pop(); if (h) boxCounts[h[0]] = Math.max(0, (boxCounts[h[0]] || 0) - h[1]); }
   renderBoxes();
-  toast(`Возвращено на место: ${r.back}${r.failed ? ', не удалось: ' + r.failed : ''}.`, !!r.failed);
+  const what = r.kind === 'trash' ? 'Возвращено из Корзины' : 'Возвращено из ящика';
+  toast(`${what}: ${r.back === 1 ? baseName(r.paths[0]) : r.back}.${r.failed ? ` Не удалось: ${r.failed}${r.kind === 'trash' ? ' (поищите в Корзине Windows)' : ''}.` : ''}`, !!r.failed);
   await loadView();
+  // показать возвращённое: открыть его месяц и выделить
+  const at = viewItems.find(it => r.paths.includes(it.p));
+  if (at && at.m !== curMonth) { curMonth = at.m; await loadView(); }
+  viewSel = new Set(r.paths.filter(p => monthItems.some(it => it.p === p))); markSel();
+  const el = $('#grid .tile.sel'); if (el) el.scrollIntoView({ block: 'nearest' });
+  return r;
 }
+const baseName = p => (p || '').split(/[\\/]/).pop();
+const mateText = r => r.mates ? ` вместе с парными файлами (${r.mates})` : '';
 async function trashSel(paths, after) {
   if (!paths.length) return;
   const r = await safe(() => api('/api/boxes/trash', { paths }));
   if (!r) return;
-  toast(`В Корзину: ${r.deleted}${r.failed ? ', не удалось: ' + r.failed : ''}. Вернуть можно из Корзины Windows.`, !!r.failed);
+  toast(`В Корзину: ${r.deleted}${mateText(r)}${r.failed ? ', не удалось: ' + r.failed : ''}. Ctrl+Z — вернуть.`, !!r.failed);
   viewSel.clear(); await loadView(); if (after) after();
 }
 async function loadView(force) {
@@ -591,9 +601,11 @@ async function loadView(force) {
   if (!r.scanned || force) { startJob('/api/view/scan', {}, j => { if (!j.err) loadView(); }); return; }
   const fsel = $('#viewFolder'), cur = fsel.value;
   fsel.innerHTML = '<option value="">Все</option>' + r.folders.map(f => `<option${f === cur ? ' selected' : ''}>${esc(f)}</option>`).join('');
-  let items = r.items;
-  if ($('#viewHideBoxed').checked) { const dirs = allBoxDirs(); if (dirs.length) items = items.filter(it => { const p = normP(it.p); return !dirs.some(d => p.startsWith(d)); }); }
-  viewItems = items; viewLoaded = true;
+  const dirs = allBoxDirs();
+  const left = r.items.filter(it => { const p = normP(it.p); return !dirs.some(d => p.startsWith(d)); });
+  if (!viewMode) viewMode = left.length ? 'left' : 'all'; // всё разложено — сразу показать архив, а не пустоту
+  $$('#viewMode button').forEach(b => { b.classList.toggle('active', b.dataset.vm === viewMode); $('b', b).textContent = fmtN(b.dataset.vm === 'left' ? left.length : r.items.length); });
+  viewItems = viewMode === 'left' ? left : r.items; viewLoaded = true;
   const byMonth = new Map();
   for (const it of viewItems) { if (!byMonth.has(it.m)) byMonth.set(it.m, []); byMonth.get(it.m).push(it); }
   const months = [...byMonth.keys()];
@@ -605,12 +617,18 @@ async function loadView(force) {
     else if (y !== lastY) { html += `<div class="yr">${y}</div>`; lastY = y; }
     html += `<div class="mo${m === curMonth ? ' active' : ''}" data-m="${m}"><span>${m === 'Без даты' ? 'все' : mn[+m.slice(5)]}</span><span>${byMonth.get(m).length}</span></div>`;
   }
-  $('#months').innerHTML = html || '<div class="muted">Пусто — всё разложено 👍</div>';
+  $('#months').innerHTML = html;
   if (!byMonth.has(curMonth)) curMonth = months[0];
   $$('#months .mo').forEach(el => el.onclick = () => { curMonth = el.dataset.m; viewSel.clear(); $$('#months .mo').forEach(x => x.classList.toggle('active', x === el)); showMonth(byMonth.get(curMonth)); });
   const a = $(`#months .mo[data-m="${curMonth}"]`); if (a) a.classList.add('active');
   showMonth(byMonth.get(curMonth) || []);
+  if (!months.length) {
+    const all = viewMode === 'left' && r.items.length;
+    $('#grid').innerHTML = `<div class="gridempty">${all ? 'Всё разобрано: каждое фото лежит в своём ящике. <button class="btn" data-vm="all">Показать весь архив</button>' : 'Здесь нет фото и видео.'}</div>`;
+  }
 }
+let viewMode = '';
+document.addEventListener('click', e => { const b = e.target.closest('[data-vm]'); if (!b || b.dataset.vm === viewMode && b.closest('#viewMode')) return; viewMode = b.dataset.vm; viewSel.clear(); loadView(); });
 function refreshMonth() { if (viewLoaded) loadView(); }
 const fmtEv = s => { const d = new Date(s * 1000); return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', timeZone: 'UTC' }) + ' ' + d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }); };
 function showMonth(items) {
@@ -640,7 +658,7 @@ function showMonth(items) {
       const d = document.createElement('div');
       d.className = 'tile' + (viewSel.has(it.p) ? ' sel' : '');
       d.dataset.i = i; d.draggable = true;
-      d.innerHTML = `<div class="img">${it.t ? `<img loading="lazy" src="${thumbURL(it.p)}" alt="" draggable="false">` : (it.v ? '🎬 ' : '') + esc(it.e.toUpperCase())}</div><div class="cap" title="${esc(it.f + ' / ' + it.n)}">${esc(it.d)}</div>`;
+      d.innerHTML = `<div class="img">${it.t ? `<img loading="lazy" src="${thumbURL(it.p)}" alt="" draggable="false">` : (it.v ? '🎬 ' : '') + esc(it.e.toUpperCase())}${it.c ? `<span class="pairtag" title="Рядом лежит второй файл этого снимка. Он переезжает и удаляется вместе с фото">+ ${esc(it.c)}</span>` : ''}</div><div class="cap" title="${esc(it.f + ' / ' + it.n)}">${esc(it.d)}</div>`;
       d.onclick = e => {
         if (e.shiftKey && lastClick >= 0) { const [x, y] = [Math.min(lastClick, i), Math.max(lastClick, i)]; for (let k = x; k <= y; k++) viewSel.add(monthItems[k].p); }
         else if (e.ctrlKey || e.metaKey) { viewSel.has(it.p) ? viewSel.delete(it.p) : viewSel.add(it.p); }
@@ -689,7 +707,7 @@ document.addEventListener('keydown', e => {
   if (pk && (e.ctrlKey || e.altKey) && !e.shiftKey) { e.preventDefault(); setBoxPage(+pk[1] - 1); return; }
   const k = boxKey(e);
   if (k >= 0) { e.preventDefault(); inPv ? pvToBox(k) : sendToBox(k, [...viewSel]); return; }
-  if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'я' || e.code === 'KeyZ')) { e.preventDefault(); boxUndo().then(() => { if (inPv) { pv.items = monthItems; renderPreview(); } }); return; }
+  if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'я' || e.code === 'KeyZ')) { e.preventDefault(); boxUndo().then(r => { if (!inPv || !monthItems.length) return; pv.items = monthItems; const at = r ? monthItems.findIndex(it => r.paths.includes(it.p)) : -1; pv.i = at >= 0 ? at : Math.min(pv.i, monthItems.length - 1); renderPreview(); }); return; }
   if (inPv) {
     if (e.key === ' ' || e.code === 'Digit0' || e.code === 'Numpad0') { e.preventDefault(); $('#pvNext').click(); }
     if (e.key === 'Backspace') { e.preventDefault(); $('#pvPrev').click(); }
@@ -701,9 +719,8 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Delete' && viewSel.size) { e.preventDefault(); trashSel([...viewSel]); }
   if (e.key === 'Enter' && viewSel.size) { const i = monthItems.findIndex(it => viewSel.has(it.p)); if (i >= 0) openPreview(monthItems, i, null); }
 });
-$('#viewFolder').onchange = () => loadView();
+$('#viewFolder').onchange = () => { viewMode = ''; loadView(); };
 $('#viewKind').onchange = () => loadView();
-$('#viewHideBoxed').onchange = () => loadView();
 $('#viewScan').onclick = () => loadView(true);
 // серии похожих: лучший кадр — ★, остальные выделяются (Delete — в корзину)
 let seriesBest = new Set();

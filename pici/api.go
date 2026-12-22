@@ -214,7 +214,12 @@ func (a *App) hState(w http.ResponseWriter, r *http.Request) {
 		out["dupes"] = a.dupesSummary()
 	}
 	if a.plan != nil {
-		out["plan"] = map[string]any{"kind": a.plan.Kind, "counts": a.plan.Counts, "bytes": a.plan.Bytes, "move": a.plan.Move, "dest": a.plan.Dest, "root": a.plan.Root, "danger": a.plan.Kind == "sync" && tooManyDeletes(a.plan)}
+		need, free, known := planSpace(a.plan)
+		lack := ""
+		if err := spaceError(a.plan); err != nil {
+			lack = err.Error()
+		}
+		out["plan"] = map[string]any{"need": need, "free": free, "space": known, "lack": lack, "kind": a.plan.Kind, "counts": a.plan.Counts, "bytes": a.plan.Bytes, "move": a.plan.Move, "dest": a.plan.Dest, "root": a.plan.Root, "danger": a.plan.Kind == "sync" && tooManyDeletes(a.plan)}
 	}
 	a.mu.Unlock()
 	writeJSON(w, out)
@@ -745,6 +750,10 @@ func (a *App) hPlanApply(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, "план устарел, составьте его заново")
 		return
 	}
+	if err := spaceError(pl); err != nil {
+		writeErr(w, err.Error())
+		return
+	}
 	name := map[string]string{"sort": "Раскладка по датам", "add": "Добавление в архив", "sync": "Сверка архивов"}[pl.Kind]
 	if pl.Kind == "sync" {
 		err := a.jobs.Start(name, func(j *Job) (string, error) {
@@ -858,12 +867,22 @@ func (a *App) hViewList(w http.ResponseWriter, r *http.Request) {
 		T    bool   `json:"t"`
 		Ext  string `json:"e"`
 		Ts   int64  `json:"s"`
+		C    string `json:"c,omitempty"` // второй файл пары: он ездит вместе со снимком и отдельной плиткой не показан
 		sort int64
 	}
 	out := []vi{}
 	folders := map[string]bool{}
+	mates := pairMates(recs)
+	label := map[*Rec]string{}
+	for r, l := range mates {
+		if label[l] != "" {
+			label[l] = "RAW + живое фото"
+		} else {
+			label[l] = pairLabel(r.Ext)
+		}
+	}
 	for _, rec := range recs {
-		if !isUnder(rec.Path, s.Archive) {
+		if mates[rec] != nil || !isUnder(rec.Path, s.Archive) {
 			continue
 		}
 		tf := topFolder(s.Archive, rec.Path)
@@ -881,7 +900,7 @@ func (a *App) hViewList(w http.ResponseWriter, r *http.Request) {
 			m = t.Format("2006-01")
 			key = t.Unix()
 		}
-		out = append(out, vi{P: rec.Path, N: filepath.Base(rec.Path), F: tf, M: m, D: fmtDate(rec), V: rec.Kind == KindVideo, T: decodableExt[rec.Ext], Ext: strings.TrimPrefix(rec.Ext, "."), sort: key, Ts: key})
+		out = append(out, vi{P: rec.Path, N: filepath.Base(rec.Path), F: tf, M: m, D: fmtDate(rec), V: rec.Kind == KindVideo, T: decodableExt[rec.Ext], C: label[rec], Ext: strings.TrimPrefix(rec.Ext, "."), sort: key, Ts: key})
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].sort > out[j].sort })
 	fl := []string{}

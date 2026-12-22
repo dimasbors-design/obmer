@@ -14,8 +14,32 @@ import (
 
 var (
 	boxMu   sync.Mutex
-	boxUndo [][]Op // стек действий для Ctrl+Z (в памяти; журнал — в папке «операции»)
+	boxUndo [][]Op // стек действий для Ctrl+Z: переносы и удаления подряд (в памяти; журнал — в папке «операции»)
 )
+
+func pushUndo(ops []Op) {
+	boxUndo = append(boxUndo, ops)
+	if len(boxUndo) > 200 {
+		boxUndo = boxUndo[len(boxUndo)-200:]
+	}
+}
+
+// backToView: файл вернулся на диск — снова показать его в просмотре.
+func (a *App) backToView(p string) {
+	st, err := os.Stat(p)
+	if err != nil || kindOf(filepathExtLower(p)) == KindOther {
+		return
+	}
+	rec := a.ix.Refresh(p, st)
+	if !rec.MetaDone {
+		readMeta(rec)
+	}
+	viewMu.Lock()
+	if viewRecs != nil {
+		viewRecs = append(viewRecs, rec)
+	}
+	viewMu.Unlock()
+}
 
 // boxTarget: куда переедет файл в ящике: «год» или «год\месяц» — смотря сколько там фото.
 func (a *App) boxTarget(rec *Rec, dir string, lay *dateLayout) string {
@@ -88,7 +112,7 @@ func (a *App) boxRoutes(api func(string, http.HandlerFunc)) {
 		boxMu.Lock()
 		defer boxMu.Unlock()
 		var all []Op
-		failed := 0
+		moved, mates, failed := 0, 0, 0
 		reserved := map[string]bool{}
 		var incoming []*Rec
 		for _, p := range req.Paths {
@@ -101,7 +125,11 @@ func (a *App) boxRoutes(api func(string, http.HandlerFunc)) {
 			}
 		}
 		lay := a.layoutUnder(req.Dir, incoming)
+		gone := map[string]bool{} // уже уехали вторым файлом пары
 		for _, p := range req.Paths {
+			if gone[pathKey(p)] {
+				continue
+			}
 			if !isUnder(p, s.Archive) {
 				failed++
 				continue
@@ -118,31 +146,38 @@ func (a *App) boxRoutes(api func(string, http.HandlerFunc)) {
 			if !rec.MetaDone {
 				readMeta(rec)
 			}
-			dst := uniqueTarget(a.boxTarget(rec, req.Dir, lay), reserved)
+			pair := matesOnDisk(p)
+			dst := uniquePair(a.boxTarget(rec, req.Dir, lay), extsOf(pair), reserved)
 			reserved[pathKey(dst)] = true
 			ops, err := a.moveInView(p, dst)
 			if err != nil {
 				failed++
 				continue
 			}
+			moved++
 			all = append(all, ops...)
+			for _, m := range pair {
+				to := stem(dst) + filepath.Ext(m)
+				reserved[pathKey(to)] = true
+				ops, err := a.moveInView(m, to)
+				if err != nil {
+					failed++
+					continue
+				}
+				ops[0].Main = false
+				gone[pathKey(m)] = true
+				mates++
+				all = append(all, ops...)
+			}
 		}
 		if len(all) > 0 {
-			boxUndo = append(boxUndo, all)
-			if len(boxUndo) > 200 {
-				boxUndo = boxUndo[len(boxUndo)-200:]
-			}
+			pushUndo(all)
 			saveOps(a.dataDir, "ящики", all)
 		}
 		a.ix.Save()
-		moved := 0
-		for _, op := range all {
-			if kindOf(filepathExtLower(op.From)) != KindOther {
-				moved++
-			}
-		}
-		writeJSON(w, map[string]any{"moved": moved, "failed": failed, "undo": len(boxUndo)})
+		writeJSON(w, map[string]any{"moved": moved, "mates": mates, "failed": failed, "undo": len(boxUndo)})
 	})
+	// Ctrl+Z: отменяет последнее действие, каким бы оно ни было — перенос в ящик или удаление
 	api("/api/boxes/undo", func(w http.ResponseWriter, r *http.Request) {
 		boxMu.Lock()
 		defer boxMu.Unlock()
@@ -152,24 +187,44 @@ func (a *App) boxRoutes(api func(string, http.HandlerFunc)) {
 		}
 		ops := boxUndo[len(boxUndo)-1]
 		boxUndo = boxUndo[:len(boxUndo)-1]
-		back, failed := 0, 0
-		for i := len(ops) - 1; i >= 0; i-- {
-			op := ops[i]
-			if _, err := os.Lstat(op.From); err == nil {
-				failed++ // на старом месте уже что-то лежит — не затираем
-				continue
-			}
-			if _, err := a.moveInView(op.To, op.From); err != nil {
-				failed++
-				continue
-			}
-			if kindOf(filepathExtLower(op.From)) != KindOther {
+		kind, back, failed := "move", 0, 0
+		if ops[0].Action == "trash" {
+			kind = "trash"
+		}
+		paths := []string{}
+		done := func(op Op) {
+			if op.Main {
 				back++
+				paths = append(paths, op.From)
+			}
+		}
+		if kind == "trash" {
+			errs := restoreTrash(ops)
+			for _, op := range ops {
+				if errs[op.From] != nil {
+					failed++
+					continue
+				}
+				a.backToView(op.From)
+				done(op)
+			}
+		} else {
+			for i := len(ops) - 1; i >= 0; i-- {
+				op := ops[i]
+				if _, err := os.Lstat(op.From); err == nil {
+					failed++ // на старом месте уже что-то лежит — не затираем
+					continue
+				}
+				if _, err := a.moveInView(op.To, op.From); err != nil {
+					failed++
+					continue
+				}
+				done(op)
 			}
 		}
 		a.ix.Save()
-		logLine("ОТМЕНА", fmt.Sprintf("ящики: возвращено %d", back))
-		writeJSON(w, map[string]any{"back": back, "failed": failed, "undo": len(boxUndo)})
+		logLine("ОТМЕНА", fmt.Sprintf("%s: возвращено %d", map[string]string{"move": "ящики", "trash": "удаление"}[kind], back))
+		writeJSON(w, map[string]any{"kind": kind, "back": back, "failed": failed, "paths": paths, "undo": len(boxUndo)})
 	})
 	// новая папка-ящик в архиве (встанет в список папок архива)
 	api("/api/boxes/mkdir", func(w http.ResponseWriter, r *http.Request) {
@@ -259,20 +314,42 @@ func (a *App) boxRoutes(api func(string, http.HandlerFunc)) {
 		}
 		writeJSON(w, map[string]any{"groups": out})
 	})
-	// Delete в просмотре: в Корзину Windows (вернуть — из Корзины)
+	// Delete в просмотре: в Корзину, вместе со вторым файлом пары. Ctrl+Z возвращает.
 	api("/api/boxes/trash", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			Paths []string `json:"paths"`
 		}
 		readBody(r, &req)
 		s := a.getSettings()
+		boxMu.Lock()
+		defer boxMu.Unlock()
 		var ok []string
+		main := map[string]bool{}
 		for _, p := range req.Paths {
 			if s.Archive != "" && isUnder(p, s.Archive) {
 				ok = append(ok, p)
+				main[p] = true
+				ok = append(ok, matesOnDisk(p)...)
 			}
 		}
-		deleted, failed := toTrash(ok, s.Archive)
+		ops, failed := toTrashOps(ok, s.Archive)
+		var deleted []string
+		count, mates := 0, 0
+		for i := range ops {
+			if !ops[i].Main {
+				continue // спутник .xmp
+			}
+			deleted = append(deleted, ops[i].From)
+			if ops[i].Main = main[ops[i].From]; ops[i].Main {
+				count++
+			} else {
+				mates++
+			}
+		}
+		if len(ops) > 0 {
+			pushUndo(ops)
+			saveOps(a.dataDir, "удаление", ops)
+		}
 		gone := map[string]bool{}
 		for _, p := range deleted {
 			gone[pathKey(p)] = true
@@ -293,7 +370,7 @@ func (a *App) boxRoutes(api func(string, http.HandlerFunc)) {
 		}
 		viewMu.Unlock()
 		a.ix.Save()
-		writeJSON(w, map[string]any{"deleted": len(deleted), "failed": len(failed)})
+		writeJSON(w, map[string]any{"deleted": count, "mates": mates, "failed": len(failed), "undo": len(boxUndo)})
 	})
 }
 

@@ -428,6 +428,11 @@ func runScheduledSync(dataDir string) {
 		saveSyncStatus(dataDir, SyncStatus{Time: now, OK: false, Message: err.Error(), Auto: true})
 		return
 	}
+	if err := spaceError(pl); err != nil {
+		logLine("СВЕРКА", "по расписанию не выполнена: "+err.Error())
+		saveSyncStatus(dataDir, SyncStatus{Time: now, OK: false, Message: err.Error(), Auto: true})
+		return
+	}
 	// По расписанию, без человека, из копии ничего не удаляется: лишнее ждёт подтверждения в программе.
 	_, fails := applyMirror(a, j, pl, false)
 	extra := pl.Counts["sdel"]

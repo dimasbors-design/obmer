@@ -78,13 +78,27 @@ func planSort(root, dest string, move, fileDate bool, recs []*Rec, ro renameOpts
 	pl := &Plan{Kind: "sort", Root: root, Dest: dest, Move: move, Counts: map[string]int{}, Created: time.Now()}
 	var reqs []nameReq
 	lay := newLayout(monthMin)
+	// второй файл пары (RAW, ролик «живого» фото) едет туда же и под тем же именем, что и снимок
+	mates := pairMates(recs)
+	exts := mateExts(mates)
+	recs = leadsFirst(recs, mates)
+	type place struct{ dir, stem string }
+	places := map[*Rec]place{}
+	dateOf := func(r *Rec) (time.Time, string) {
+		if l := mates[r]; l != nil {
+			if t, src := l.EffectiveDate(fileDate); !t.IsZero() {
+				return t, src
+			}
+		}
+		return r.EffectiveDate(fileDate)
+	}
 	for _, r := range recs {
-		t, _ := r.EffectiveDate(fileDate)
+		t, _ := dateOf(r)
 		ev, y, m, ok := fileYM(filepath.Dir(r.Path), t)
 		if ok {
 			lay.add(ev, y, m)
 		}
-		if wantRename(r, t, ro) {
+		if mates[r] == nil && wantRename(r, t, ro) {
 			reqs = append(reqs, nameReq{r.Path, t, filepath.Base(ev), r.Ext})
 		}
 	}
@@ -94,7 +108,7 @@ func planSort(root, dest string, move, fileDate bool, recs []*Rec, ro renameOpts
 	for _, r := range recs {
 		dir := filepath.Dir(r.Path)
 		row := PlanRow{From: r.Path, Kind: kindName(r), Size: r.Size}
-		t, src := r.EffectiveDate(fileDate)
+		t, src := dateOf(r)
 		row.DateSrc = src
 		if !t.IsZero() {
 			row.Date = t.Format("02.01.2006")
@@ -123,6 +137,16 @@ func planSort(root, dest string, move, fileDate bool, recs []*Rec, ro renameOpts
 			name = filepath.Base(r.Path)
 			ren = false
 		}
+		lead := mates[r]
+		if lead != nil {
+			pc := places[lead]
+			tdir, name = pc.dir, pc.stem+filepath.Ext(r.Path)
+			ren = name != filepath.Base(r.Path)
+			ok = !strings.EqualFold(filepath.Base(tdir), noDateFolder)
+			row.Note = "вместе с " + filepath.Base(lead.Path)
+		} else {
+			places[r] = place{dir, stem(filepath.Base(r.Path))} // если останется на месте
+		}
 		target := filepath.Join(tdir, name)
 		switch {
 		case pathKey(tdir) == pathKey(dir) && !ren:
@@ -135,7 +159,10 @@ func planSort(root, dest string, move, fileDate bool, recs []*Rec, ro renameOpts
 		default:
 			row.Status = "move"
 			if inDate {
-				row.Note = "папка проще: " + relPath(ev, tdir)
+				if row.Note != "" {
+					row.Note += "; "
+				}
+				row.Note += "папка проще: " + relPath(ev, tdir)
 				pl.Counts["simpler"]++
 			}
 		}
@@ -173,7 +200,10 @@ func planSort(root, dest string, move, fileDate bool, recs []*Rec, ro renameOpts
 		}
 		if target != "" {
 			byTarget[pathKey(target)] = r
-			u := uniqueTarget(target, reserved)
+			u := uniquePair(target, exts[r], reserved)
+			if lead == nil {
+				places[r] = place{tdir, stem(filepath.Base(u))}
+			}
 			if u != target {
 				row.Note = "имя занято, будет " + filepath.Base(u)
 			}
@@ -207,6 +237,7 @@ func planAdd(a *App, j *Job, src, archive string, fileDate bool, srcRecs, arcRec
 	type pend struct {
 		i, y, m int
 		ev      string
+		exts    []string
 	}
 	var pends []pend
 	pl := &Plan{Kind: "add", Root: src, Dest: archive, Counts: map[string]int{}, Created: time.Now()}
@@ -225,6 +256,16 @@ func planAdd(a *App, j *Job, src, archive string, fileDate bool, srcRecs, arcRec
 	}
 	reserved := map[string]bool{}
 	seenSrc := map[string]string{}
+	// второй файл пары (RAW, ролик «живого» фото) ложится рядом со своим снимком под тем же именем
+	mates := pairMates(srcRecs)
+	exts := mateExts(mates)
+	srcRecs = leadsFirst(srcRecs, mates)
+	leadRow := map[*Rec]int{}
+	type follow struct {
+		row, lead int
+		ext       string
+	}
+	var follows []follow
 	for i, r := range srcRecs {
 		if j.Cancelled() {
 			break
@@ -265,6 +306,7 @@ func planAdd(a *App, j *Job, src, archive string, fileDate bool, srcRecs, arcRec
 				}
 			}
 		}
+		leadRow[r] = len(pl.Rows)
 		if found != "" {
 			row.Status = "exists"
 			row.To = found
@@ -285,6 +327,21 @@ func planAdd(a *App, j *Job, src, archive string, fileDate bool, srcRecs, arcRec
 				}
 			}
 			seenSrc[k] = r.Path
+		}
+		if lead := mates[r]; lead != nil {
+			if li := leadRow[lead]; pl.Rows[li].To != "" {
+				row.Status = "new"
+				if pl.Rows[li].Status == "nodate" {
+					row.Status = "nodate"
+				}
+				row.Note = "вместе с " + filepath.Base(lead.Path)
+				follows = append(follows, follow{len(pl.Rows), li, filepath.Ext(r.Path)})
+				pl.Counts[row.Status]++
+				pl.Counts["k:"+row.Kind]++
+				pl.Bytes += r.Size
+				pl.Rows = append(pl.Rows, row)
+				continue
+			}
 		}
 		ev, _ := eventDir(filepath.Dir(r.Path))
 		rel := relPath(src, ev)
@@ -310,9 +367,9 @@ func planAdd(a *App, j *Job, src, archive string, fileDate bool, srcRecs, arcRec
 				}
 			}
 			target = filepath.Join(archive, rel, dateFolders(t), name)
-			pends = append(pends, pend{len(pl.Rows), t.Year(), int(t.Month()), filepath.Join(archive, rel)})
+			pends = append(pends, pend{len(pl.Rows), t.Year(), int(t.Month()), filepath.Join(archive, rel), exts[r]})
 		}
-		u := uniqueTarget(target, reserved)
+		u := uniquePair(target, exts[r], reserved)
 		if u != target {
 			row.Note = "имя занято, будет " + filepath.Base(u)
 		}
@@ -358,10 +415,16 @@ func planAdd(a *App, j *Job, src, archive string, fileDate bool, srcRecs, arcRec
 				continue
 			}
 			delete(res, pathKey(row.To))
-			u := uniqueTarget(nt, res)
+			u := uniquePair(nt, p.exts, res)
 			res[pathKey(u)] = true
 			row.To = u
 		}
+	}
+	taken := map[string]bool{}
+	for _, f := range follows {
+		u := uniqueTarget(stem(pl.Rows[f.lead].To)+f.ext, taken)
+		taken[pathKey(u)] = true
+		pl.Rows[f.row].To = u
 	}
 	sortRows(pl.Rows)
 	return pl
@@ -492,7 +555,7 @@ func undoLast(a *App, j *Job, kind string) (string, error) {
 }
 
 func recycleRaw(paths []string, root string) (int, map[string]string) {
-	errs := recycle(paths, root)
+	errs, _ := recycle(paths, root)
 	n := 0
 	for _, p := range paths {
 		if _, bad := errs[p]; !bad {
