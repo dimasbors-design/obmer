@@ -6,6 +6,7 @@ on:
   schedule:
     - cron: '*/10 * * * *'   # каждые 10 минут: тревоги, свет и погода для часов (site/clock/*.json)
 permissions:
+  actions: read   # чтобы узнать, какой код последним прошёл проверки
   contents: read
   pages: write
   id-token: write
@@ -17,8 +18,25 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      - name: Последний проверенный код (по расписанию публикуем только его)
+        id: ok
+        if: github.event_name != 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in 1 2 3 4 5 6; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/pages.yml/runs?event=push&branch=main&per_page=50" > runs.json
+            # публикация кода только что закончилась, а GitHub ещё не записал итог: подождать
+            [ "$(jq -r '.workflow_runs[0].status' runs.json)" = completed ] && break
+            sleep 10
+          done
+          SHA=$(jq -r '[.workflow_runs[] | select(.conclusion == "success")][0].head_sha // empty' runs.json)
+          if [ -z "$SHA" ]; then echo "Не найден код, прошедший проверки"; exit 1; fi
+          echo "Публикуем $SHA"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
+          ref: ${{ steps.ok.outputs.sha || github.sha }}
           fetch-depth: 0   # нужна история: дата последней правки часов
       - name: Проверки перед публикацией (только при изменении кода, не по расписанию)
         if: github.event_name == 'push'
