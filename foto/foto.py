@@ -44,7 +44,7 @@ from theme import Stripes, Theme
 from tiles import Tiles, play_mark
 
 APP = 'Просмотр фото'
-VERSION = '0.4'
+VERSION = '0.5'
 MAX_THUMBS = 1500       # сколько миниатюр держать в памяти (около 35 МБ)
 
 PREVIEW = 1800          # пока двигают ползунок, считаем снимок с такой длинной стороной
