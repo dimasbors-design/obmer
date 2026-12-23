@@ -8,7 +8,7 @@ const ps = s => execFileSync('powershell', ['-NoProfile', '-Command', '[Console]
 const desktop = () => { const f = path.join(__dirname, 'exe-desktop.jpg'); ps(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing;$s=[Windows.Forms.Screen]::PrimaryScreen.Bounds;$i=New-Object Drawing.Bitmap $s.Width,$s.Height;[Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size);$i.Save('${f}', [Drawing.Imaging.ImageFormat]::Jpeg)`); console.log('SNIMOK ' + fs.readFileSync(f).toString('base64')); }; // снимок экрана в журнал: файлы проверки без входа в GitHub не скачать
 (async () => {
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'vito-'));
-  ps(`$k='HKCU:\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments'; New-Item $k -Force | Out-Null; Set-ItemProperty $k '*' '--remote-debugging-port=9333'`);   // подключение проверки к окну программы
+  ps(`Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction SilentlyContinue | Out-Null; $k='HKLM:\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments'; New-Item $k -Force | Out-Null; Set-ItemProperty $k '*' '--remote-debugging-port=9333'`);   // сервер GitHub работает от администратора, другие способы WebView2 там не слушает
   const app = spawn(EXE, [], {env: {...process.env, WEBVIEW2_USER_DATA_FOLDER: data}, stdio: 'inherit'});
   let code = null; app.on('exit', c => { code = c; });
   let b;
