@@ -40,6 +40,7 @@ type Hub struct {
 	health   healthState
 	sec      secState
 	space    spaceState
+	oldDrv   oldDrvState
 	move     moveJob
 	master   masterState
 
@@ -357,6 +358,7 @@ func (h *Hub) routes() http.Handler {
 	h.moveRoutes(api)
 	h.secRoutes(api)
 	h.spaceRoutes(api)
+	h.oldDrvRoutes(api)
 	return mux
 }
 

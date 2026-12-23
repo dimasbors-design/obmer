@@ -10,7 +10,7 @@ async function api(path, body) {
   if (!r.ok) throw new Error(j.error || ('ошибка ' + r.status));
   return j;
 }
-function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.remove('hidden'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.add('hidden'), 7000); }
+function toast(t) { if (!t) return; const e = $('#toast'); e.textContent = t; e.classList.remove('hidden'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.add('hidden'), 7000); }
 
 // Порядок вкладок — просто порядок в этом списке.
 const TABS = [

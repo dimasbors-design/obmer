@@ -164,15 +164,21 @@ Net.who = function (x) {
 
 // ================= 6. Здоровье и драйверы =================
 const Health = {
-  st: null,
+  st: null, view: 'temp',
+  chips() {
+    const c = (v, t) => `<button class="chip ${this.view === v ? 'on' : ''}" data-hv="${v}">${t}</button>`;
+    return `<div class="chips hchips">${c('temp', 'Температура и диски')}${c('drv', 'Драйверы')}${c('old', 'Старые копии драйверов')}</div>`;
+  },
   async render() {
-    $('#page').innerHTML = pageHead('Здоровье и драйверы') + '<div class="empty"><span class="spin big">⚙</span><p>Осматриваю компьютер… это около минуты.</p></div>';
+    if (this.view === 'old') { OldDrv.render(); return; }
+    if (this.st && this.st.data) this.draw();
+    else $('#page').innerHTML = pageHead('Здоровье и драйверы', this.chips()) + '<div class="empty"><span class="spin big">⚙</span><p>Осматриваю компьютер… это около минуты.</p></div>';
     this.poll();
   },
   async poll() {
     clearInterval(show.poll);
     const tick = async () => {
-      if (current !== 'health') return;
+      if (current !== 'health' || this.view === 'old') return;
       this.st = await api('/api/health').catch(e => ({ err: e.message }));
       const busy = this.st.running || (this.st.chk && this.st.chk.running);
       if (!busy) clearInterval(show.poll);
@@ -182,11 +188,12 @@ const Health = {
     if (this.st && (this.st.running || (this.st.chk && this.st.chk.running))) show.poll = setInterval(tick, 1500);
   },
   draw() {
-    const s = this.st; if (!s || current !== 'health') return;
-    let h = pageHead('Здоровье и драйверы', `${s.running ? '<span class="note"><span class="spin">⚙</span> проверяю…</span>' : ''}<button class="btn" data-h="refresh">⟳ Проверить заново</button>`);
+    const s = this.st; if (!s || current !== 'health' || this.view === 'old') return;
+    let h = pageHead('Здоровье и драйверы', `${s.running ? '<span class="note"><span class="spin">⚙</span> проверяю…</span>' : ''}${this.chips()}<button class="btn" data-h="refresh">⟳ Проверить заново</button>`);
     if (s.err) h += `<div class="sect"><p class="tmsg bad">${esc(s.err)}</p></div>`;
     const d = s.data;
     if (!d) { $('#page').innerHTML = h + (s.running ? '<div class="empty"><span class="spin big">⚙</span><p>Осматриваю компьютер… это около минуты.</p></div>' : ''); return; }
+    if (this.view === 'temp') {
     if (!d.admin) h += `<div class="banner2">Часть сведений (температура дисков и процессора, износ SSD) Windows показывает только с правами администратора. <button class="btn small or" data-h="admin">Подробная проверка</button></div>`;
     // сводка
     const tCls = t => t == null ? 'offline' : t < 60 ? 'ok' : t < 80 ? 'wait' : 'bad';
@@ -210,6 +217,9 @@ const Health = {
         <td>${lamp(hc[0], hc[1])}</td><td>${k.temp ? lamp(tCls(k.temp), k.temp + ' °C') : '<span class="note">—</span>'}</td><td>${wear}</td><td>${k.hours ? Math.round(k.hours / 24) + ' дн.' : '<span class="note">—</span>'}</td></tr>`;
     }
     h += `</table>${(d.disks || []).some(k => k.health && k.health !== 'Healthy') ? '<p class="tmsg bad">Диск с признаками износа: сделайте копию важных файлов (вкладка 4 «Мои файлы») и подумайте о замене.</p>' : ''}</div>`;
+    if (s.at) h += `<p class="note">Проверка в ${s.at}</p>`;
+    $('#page').innerHTML = h; return;
+    }
     // драйверы
     const now = Date.now(), yr = 365 * 24 * 3600 * 1000;
     const drv = (d.drivers || []).slice().sort((a, b) => (a.date || '').localeCompare(b.date || ''));
@@ -245,6 +255,76 @@ const Health = {
     $('#page').innerHTML = h;
   },
 };
+// ---------- старые копии драйверов ----------
+const OldDrv = {
+  st: null, sel: null, all: false,
+  async render() {
+    $('#page').innerHTML = pageHead('Здоровье и драйверы', Health.chips()) + '<div class="empty"><span class="spin big">⚙</span><p>Читаю список драйверов…</p></div>';
+    clearInterval(show.poll);
+    await this.tick();
+    show.poll = setInterval(() => { if (current === 'health' && Health.view === 'old' && this.st && (this.st.running || this.st.fixBusy)) this.tick(); }, 1500);
+  },
+  async tick() {
+    const was = this.st;
+    this.st = await api('/api/olddrv').catch(e => ({ err: e.message }));
+    if (current !== 'health' || Health.view !== 'old') return;
+    const l = this.st.list || [];
+    if (!this.sel || (was && was.work && !this.st.work) || (was && was.running && !this.st.running)) this.sel = new Set(l.filter(d => d.state === 'old').map(d => d.oem));
+    this.draw();
+  },
+  STATE: { used: ['ok', 'работает сейчас'], old: ['wait', 'старая копия'], off: ['offline', 'устройство не подключено'], spare: ['offline', 'без устройства'] },
+  draw() {
+    const s = this.st, l = s.list || [];
+    let h = pageHead('Здоровье и драйверы', Health.chips() + (s.running || s.fixBusy ? '' : '<button class="btn" data-od="refresh">⟳ Обновить список</button>'));
+    h += '<p class="note">После каждого обновления Windows оставляет прежний драйвер на диске. Работающие драйверы отметить нельзя, удаляются только старые копии.</p>';
+    if (s.err) h += `<div class="sect"><p class="tmsg bad">${esc(s.err)}</p></div>`;
+    if (!l.length) { $('#page').innerHTML = h + (s.running ? '<div class="empty"><span class="spin big">⚙</span><p>Читаю список драйверов…</p></div>' : s.err ? '' : '<div class="empty">Драйверов сторонних производителей не найдено.</div>'); return; }
+    const sum = a => a.reduce((x, d) => x + d.size, 0), of = (...k) => l.filter(d => k.includes(d.state)), old = of('old'), spare = of('off', 'spare');
+    h += `<div class="disks"><div class="disk"><b>Драйверов: ${l.length}</b><span class="note">всего на диске</span><span class="lamp ok">${sz(sum(l))}</span></div>
+      <div class="disk ${old.length ? 'on' : ''}"><b>Старых копий: ${old.length}</b><span class="note">${old.length ? 'можно удалить' : 'убирать нечего'}</span><span class="lamp ${old.length ? 'wait' : 'ok'}">${sz(sum(old))}</span></div>
+      <div class="disk"><b>Без устройства: ${spare.length}</b><span class="note">флешки, старый принтер</span><span class="lamp offline">${sz(sum(spare))}, пусть лежат</span></div></div>`;
+    if (s.work) h += `<div class="banner2"><span class="spin">⚙</span><b>${s.undoing ? 'Возвращаю драйвер' : s.step ? `Драйвер ${s.step} из ${s.total}` : 'Начинаю'}</b><span>${esc(s.now || 'Если Windows спрашивает разрешение, нажмите «Да».')}</span><span class="note" style="margin:0">Большой драйвер копируется на флешку несколько минут. Не вынимайте её.</span></div>`;
+    else if (s.fixMsg) h += `<div class="banner2">${esc(s.fixMsg)}</div>`;
+    // сначала семьи, где есть старые копии, и отключённые; остальные работающие — по кнопке
+    const fam = new Set(old.map(d => d.inf + d.prov + d.cls)), main = l.filter(d => d.state !== 'used' || fam.has(d.inf + d.prov + d.cls)), rest = l.filter(d => !main.includes(d));
+    const row = d => { const st = this.STATE[d.state], on = this.sel.has(d.oem);
+      return `<tr class="${on ? 'sel' : ''}"><td>${d.state === 'used' || s.fixBusy ? '' : `<input type="checkbox" data-odck="${esc(d.oem)}" ${on ? 'checked' : ''}>`}</td><td><b>${esc(d.dev)}</b><div class="note">${esc(d.cls)}</div></td><td>${esc(d.prov)}</td><td class="mono" title="${esc(d.inf)} · ${esc(d.oem)}">${esc(d.ver)}</td><td class="nw">${esc(d.date.split('-').reverse().join('.'))}</td><td class="r">${sz(d.size)}</td><td class="nw">${lamp(st[0], st[1])}</td></tr>`; };
+    h += `<div class="sect sptbl"><table class="tbl"><tr><th style="width:34px"></th><th>Устройство</th><th>Производитель</th><th>Версия</th><th>Дата</th><th class="r">Размер</th><th>Состояние</th></tr>${main.map(row).join('')}${this.all ? rest.map(row).join('') : ''}</table>
+      ${rest.length ? `<p style="margin:10px 0 0"><button class="link" data-od="all">${this.all ? 'Спрятать работающие драйверы ▴' : `Показать остальные работающие драйверы: ${rest.length} ▾`}</button></p>` : ''}</div>`;
+    const sel = l.filter(d => this.sel.has(d.oem) && d.state !== 'used');
+    if (!s.fixBusy && (old.length || sel.length)) h += `<div class="spact"><b>Отмечено: ${sel.length}, ${sz(sum(sel))}</b><span class="note">Перед удалением сохраню их на другой диск или флешку, оттуда можно вернуть</span><span class="sp"></span>
+      <button class="btn" data-od="old">Отметить все старые</button><button class="btn or big" data-od="del" ${sel.length ? '' : 'disabled'}>Сохранить копию и удалить</button></div>`;
+    h += workJournal(s, 'Что уже убирали');
+    $('#page').innerHTML = h;
+  },
+};
+// Журнал своих действий вкладки: с кнопкой отмены, как в «Безопасности».
+function workJournal(s, title) {
+  const j = s.journal || []; if (!j.length) return '';
+  const ST = { run: ['wait', 'выполняется…'], done: ['ok', 'сделано'], part: ['wait', 'сделано частично'], fail: ['bad', 'не получилось'], undoing: ['wait', 'возвращаю…'], undone: ['offline', 'возвращено'], undofail: ['bad', 'вернуть не получилось'] };
+  return `<div class="sect" style="margin-top:14px"><h3>📒 ${esc(title)}</h3><table class="tbl"><tr><th>Когда</th><th>Что</th><th>Итог</th><th></th></tr>${j.slice(0, 30).map(e => { const st = ST[e.state] || ST.fail, can = /^(done|part|undofail)$/.test(e.state) && (e.undo || []).length && !s.fixBusy;
+    return `<tr><td class="mono nw">${esc(e.time)}</td><td><b>${esc(e.title)}</b><div class="note" style="margin:0">${esc(e.what || '')}</div>${e.msg ? `<div class="tmsg ${/fail/.test(e.state) ? 'bad' : ''}">${esc(e.msg)}</div>` : ''}</td><td class="nw">${lamp(st[0], st[1])}</td><td>${can ? `<button class="btn small" data-undo="${esc(e.id)}">↩ Вернуть</button>` : ''}</td></tr>`; }).join('')}</table></div>`;
+}
+document.addEventListener('click', async e => {
+  const u = e.target.closest('[data-undo]');
+  if (u) { if (await act('/api/sec/undo', { id: u.dataset.undo }, 'Windows спросит разрешение — нажмите «Да».')) { if (current === 'health') OldDrv.tick(); if (current === 'progs') Progs.tick(); } return; }
+  if (current !== 'health') return;
+  const v = e.target.closest('[data-hv]');
+  if (v) { Health.view = v.dataset.hv; Health.render(); return; }
+  const b = e.target.closest('[data-od]'); if (!b) return;
+  if (b.dataset.od === 'refresh') { OldDrv.sel = null; await act('/api/olddrv/refresh', {}); setTimeout(() => OldDrv.tick(), 200); }
+  if (b.dataset.od === 'all') { OldDrv.all = !OldDrv.all; OldDrv.draw(); }
+  if (b.dataset.od === 'old') { for (const d of OldDrv.st.list) if (d.state === 'old') OldDrv.sel.add(d.oem); OldDrv.draw(); }
+  if (b.dataset.od === 'del') {
+    const r = await act('/api/olddrv/delete', { oems: [...OldDrv.sel] }, r => r.cancel ? '' : (r.note || 'Windows спросит разрешение — нажмите «Да».'));
+    if (r && !r.cancel) OldDrv.tick();
+  }
+});
+document.addEventListener('change', e => {
+  const c = e.target.closest('[data-odck]'); if (!c || current !== 'health') return;
+  if (c.checked) OldDrv.sel.add(c.dataset.odck); else OldDrv.sel.delete(c.dataset.odck);
+  OldDrv.draw();
+});
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-h]'); if (!b || current !== 'health') return;
   const w = b.dataset.h;

@@ -284,13 +284,15 @@ $q = [IO.File]::ReadAllText($In, [Text.Encoding]::UTF8) | ConvertFrom-Json
 $qdir = [string]$q.qdir
 New-Item -ItemType Directory -Path $qdir -Force | Out-Null
 $rp = ''
+function Step($t) { if ($q.prog) { try { [IO.File]::WriteAllText([string]$q.prog, $t) } catch { } } }
 if ($q.restore) {
+  Step 'restore'
   $k = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore'
   $old = $null
   try { $old = (Get-ItemProperty $k -ErrorAction Stop).SystemRestorePointCreationFrequency } catch { }
   try {
     Set-ItemProperty $k SystemRestorePointCreationFrequency 0 -Type DWord
-    Checkpoint-Computer -Description 'Чистка PiCi: перед исправлениями (Безопасность)' -RestorePointType MODIFY_SETTINGS
+    Checkpoint-Computer -Description ('Чистка PiCi: ' + $q.what) -RestorePointType MODIFY_SETTINGS
     $rp = 'ok'
   } catch { $rp = $_.Exception.Message }
   try { if ($null -eq $old) { Remove-ItemProperty $k SystemRestorePointCreationFrequency } else { Set-ItemProperty $k SystemRestorePointCreationFrequency $old -Type DWord } } catch { }
@@ -313,8 +315,34 @@ $res = @()
 foreach ($a in @($q.acts)) {
   $r = [ordered]@{ id = [string]$a.id; ok = $true; msg = ''; undo = $null }
   $g = $a.args
+  Step ([string]$a.id)
   try {
     switch ([string]$a.kind) {
+      'drvdel' {
+        if ([string]$g.oem -notmatch '^oem\d+\.inf$') { throw 'Неверное имя драйвера.' }
+        New-Item -ItemType Directory -Path $g.dst -Force | Out-Null
+        $o = & "$env:SystemRoot\System32\pnputil.exe" /export-driver $g.oem $g.dst | Out-String
+        $inf = Get-ChildItem -LiteralPath $g.dst -Recurse -File | Where-Object { $_.Name -ieq $g.inf } | Select-Object -First 1
+        if (-not $inf) { throw ('Копию сохранить не удалось, поэтому драйвер не тронут. ' + $o.Trim()) }
+        # копия полная? сверяем каждый файл хранилища с копией по размеру
+        $src = [string]$g.dir
+        foreach ($f in (Get-ChildItem -LiteralPath $src -Recurse -File -Force | Where-Object { $_.Extension -ne '.pnf' })) {
+          $c = Join-Path $inf.DirectoryName $f.FullName.Substring($src.Length).TrimStart('\')
+          if (-not (Test-Path -LiteralPath $c -PathType Leaf) -or (Get-Item -LiteralPath $c -Force).Length -ne $f.Length) { throw ('Копия неполная (' + $f.Name + '), поэтому драйвер не тронут. Проверьте место на диске, куда сохраняется копия.') }
+        }
+        $o = & "$env:SystemRoot\System32\pnputil.exe" /delete-driver $g.oem | Out-String
+        $code = $LASTEXITCODE
+        if (Test-Path -LiteralPath (Join-Path $env:SystemRoot ('INF\' + $g.oem))) { throw ('Windows не дала удалить: драйвером ещё пользуется устройство. Копия осталась в папке ' + $inf.DirectoryName + '. ' + $o.Trim()) }
+        $r.undo = @{ kind = 'drvadd'; from = $inf.FullName }
+        $r.msg = 'Копия сохранена, старый драйвер удалён.'
+        if ($code -eq 3010) { $r.msg += ' Место освободится после перезагрузки.' }
+      }
+      'drvadd' {
+        if (-not (Test-Path -LiteralPath $g.from)) { throw ('Копия драйвера не найдена: ' + $g.from + '. Подключите диск или флешку, где она лежит.') }
+        $o = & "$env:SystemRoot\System32\pnputil.exe" /add-driver $g.from | Out-String
+        if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne 3010) { throw ('Windows не приняла драйвер обратно. ' + $o.Trim()) }
+        $r.msg = 'Драйвер возвращён в хранилище Windows.'
+      }
       'regoff' {
         $it = Get-Item -LiteralPath $g.key
         if (-not ($it.GetValueNames() -contains $g.name)) { throw 'Записи уже нет.' }

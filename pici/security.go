@@ -28,6 +28,8 @@ type secJournal struct {
 	State string   `json:"state"` // run | done | part | fail | undoing | undone | undofail
 	Msg   string   `json:"msg"`
 	Undo  []secAct `json:"undo,omitempty"`
+	Src   string   `json:"src,omitempty"` // пусто — «Безопасность», drv — старые драйверы, prog — «Программы»
+	acts  []secAct
 }
 
 type secScanState struct {
@@ -74,6 +76,9 @@ type secState struct {
 	fixIDs  []string
 	fixUndo bool
 	fixMsg  string
+	fixSrc  string // чьё это задание: как Src в журнале
+	fixProg string // сюда сценарий пишет, какое действие выполняет
+	fixDone func() // что сделать, когда сценарий закончил
 	eicar   string
 
 	journal []secJournal
@@ -391,10 +396,8 @@ func (h *Hub) secPoll() {
 			default:
 				s.fixMsg = ""
 			}
-			s.fixOut, s.fixIDs = "", nil
-			h.secSave()
-			go h.secDefRefresh()
-		} else if time.Since(s.fixAt) > 6*time.Minute {
+			h.secFinish()
+		} else if time.Since(s.fixAt) > h.secPatience() {
 			for _, id := range s.fixIDs {
 				if j := h.secJ(id); j != nil {
 					if s.fixUndo {
@@ -404,10 +407,116 @@ func (h *Hub) secPoll() {
 					}
 				}
 			}
-			s.fixOut, s.fixIDs = "", nil
-			h.secSave()
+			h.secFinish()
 		}
 	}
+}
+
+// secFinish: сценарий закончил или не ответил. Вызывать под замком.
+func (h *Hub) secFinish() {
+	s := &h.sec
+	os.Remove(s.fixProg)
+	done := s.fixDone
+	s.fixOut, s.fixIDs, s.fixDone = "", nil, nil
+	h.secSave()
+	if s.fixSrc == "" {
+		go h.secDefRefresh()
+	}
+	if done != nil {
+		go done()
+	}
+}
+
+// secPatience — сколько ждать ответа. Большой драйвер на медленную флешку копируется долго,
+// поэтому для него отсчёт идёт от последнего шага сценария.
+func (h *Hub) secPatience() time.Duration {
+	s := &h.sec
+	if s.fixSrc == "" {
+		return 6 * time.Minute
+	}
+	wait := 6 * time.Minute // пока человек не ответил на вопрос Windows, шагов нет
+	if st, err := os.Stat(s.fixProg); err == nil {
+		wait = st.ModTime().Sub(s.fixAt) + 25*time.Minute
+	}
+	return wait
+}
+
+// secStart выполняет подготовленные действия с точкой восстановления и записывает их в общий журнал.
+func (h *Hub) secStart(js []secJournal, what string, done func()) error {
+	s := &h.sec
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	h.secLoad()
+	h.secPoll()
+	if s.fixOut != "" {
+		return fmt.Errorf("Предыдущее действие ещё выполняется. Подождите минуту.")
+	}
+	var ids []string
+	var acts []secAct
+	for i := range js {
+		j := &js[i]
+		j.ID, j.Time, j.State = fmt.Sprintf("%s%d", secNewID(), i), time.Now().Format("02.01.2006 15:04"), "run"
+		ids = append(ids, j.ID)
+		for n, a := range j.acts {
+			a.ID = fmt.Sprintf("%s.%d", j.ID, n)
+			acts = append(acts, a)
+		}
+	}
+	s.fixSrc = ""
+	if len(js) > 0 {
+		s.fixSrc = js[0].Src
+	}
+	if err := h.secRunAs(ids, acts, true, false, what); err != nil {
+		return err
+	}
+	s.fixDone = done
+	s.journal = append(s.journal, js...)
+	h.secSave()
+	return nil
+}
+
+// secWork — для вкладок с собственными действиями: идёт ли задание, на каком шаге, что сделано раньше.
+func (h *Hub) secWork(src string) map[string]any {
+	s := &h.sec
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	h.secLoad()
+	h.secPoll()
+	js := []secJournal{}
+	for i := len(s.journal) - 1; i >= 0 && len(js) < 60; i-- {
+		if s.journal[i].Src == src {
+			js = append(js, s.journal[i])
+		}
+	}
+	v := map[string]any{"fixBusy": s.fixOut != "", "journal": js}
+	if s.fixSrc == src {
+		v["fixMsg"] = s.fixMsg
+		if s.fixOut != "" {
+			v["work"], v["total"], v["undoing"] = true, len(s.fixIDs), s.fixUndo
+			b, _ := os.ReadFile(s.fixProg)
+			step := strings.TrimSpace(string(b))
+			for i, id := range s.fixIDs {
+				if strings.HasPrefix(step, id+".") {
+					v["step"] = i + 1
+					if j := h.secJ(id); j != nil {
+						v["now"] = j.Title
+					}
+				}
+			}
+			if step == "restore" {
+				v["now"] = "Создаю точку восстановления Windows"
+			}
+		}
+	}
+	return v
+}
+
+func (h *Hub) secBusy() bool {
+	s := &h.sec
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	h.secPoll()
+	return s.fixOut != "" && s.fixSrc != ""
 }
 
 func (h *Hub) secJ(id string) *secJournal {
@@ -421,12 +530,19 @@ func (h *Hub) secJ(id string) *secJournal {
 
 // secRun выполняет действия в скрипте с правами администратора. Вызывать под замком.
 func (h *Hub) secRun(ids []string, acts []secAct, restore, undo bool) error {
+	h.sec.fixSrc = ""
+	return h.secRunAs(ids, acts, restore, undo, "исправления (Безопасность)")
+}
+
+func (h *Hub) secRunAs(ids []string, acts []secAct, restore, undo bool, what string) error {
 	s := &h.sec
+	s.fixProg = filepath.Join(h.dataDir, "безопасность-ход.txt")
+	os.Remove(s.fixProg)
 	in := filepath.Join(h.dataDir, "безопасность-задание.json")
 	out := filepath.Join(h.dataDir, "безопасность-итог.json")
 	os.Remove(out)
 	os.MkdirAll(h.secQDir(), 0o755)
-	b, _ := json.Marshal(map[string]any{"qdir": h.secQDir(), "restore": restore, "acts": acts})
+	b, _ := json.Marshal(map[string]any{"qdir": h.secQDir(), "restore": restore, "acts": acts, "prog": s.fixProg, "what": what})
 	if err := os.WriteFile(in, b, 0o644); err != nil {
 		return err
 	}
@@ -527,8 +643,12 @@ func (h *Hub) secUndo(id string) error {
 		a.ID = fmt.Sprintf("%s.%d", id, i)
 		acts[i] = a
 	}
-	if err := h.secRun([]string{id}, acts, false, true); err != nil {
+	s.fixSrc = j.Src
+	if err := h.secRunAs([]string{id}, acts, false, true, ""); err != nil {
 		return err
+	}
+	if j.Src == "drv" {
+		s.fixDone = h.oldDrvScan
 	}
 	j.State = "undoing"
 	h.secSave()
