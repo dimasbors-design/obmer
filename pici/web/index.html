@@ -19,24 +19,18 @@
 <div class="shell">
 <aside id="tabs">
   <div class="navgroup">ФОТО-укладчик</div>
-  <button data-tab="dupes" class="tab active">1. Убрать дубликаты</button>
-  <button data-tab="sort" class="tab">2. Разложить по датам</button>
-  <button data-tab="add" class="tab">3. Добавить новое</button>
-  <button data-tab="view" class="tab">4. Просмотр</button>
-  <button data-tab="sync" class="tab">5. Сверка архивов</button>
+  <button data-tab="home" class="tab active" title="Что в архиве требует внимания">Обзор</button>
+  <button data-tab="view" class="tab" title="Разобрать фото по папкам архива: цифра отправляет фото в свой ящик">Разбор <b class="nb" id="nb-view"></b></button>
+  <button data-tab="dupes" class="tab" title="Найти одинаковые и похожие фото">Дубликаты <b class="nb" id="nb-dupes"></b></button>
+  <button data-tab="sort" class="tab" title="Разложить файлы внутри папок по годам и месяцам">По датам</button>
+  <button data-tab="dates" class="tab" title="Фото без даты съёмки и те, у которых дата не совпадает с папкой">Дата под вопросом <b class="nb" id="nb-dates"></b></button>
+  <button data-tab="add" class="tab" title="Добавить фото с телефона, флешки или другой папки">Добавить новое</button>
+  <button data-tab="sync" class="tab" title="Держать вторую копию архива такой же, как главный">Копия архива</button>
   <div class="navspace"></div>
-  <button id="openLogs" class="tab small" title="Открыть папку с журналами изменений">Журнал изменений</button>
+  <button data-tab="history" class="tab" title="Что программа сделала с файлами. Любое действие можно отменить">История и отмена</button>
 </aside>
 
 <div class="content">
-<div class="toolbar">
-  <label for="archive">Папка архива</label>
-  <input id="archive" type="text" placeholder="например, D:\Фото_Архив" spellcheck="false">
-  <button id="archiveBrowse" class="btn">Обзор…</button>
-</div>
-
-
-
 <div id="jobbar" class="jobbar hidden">
   <div class="jobtext"><b id="jobName"></b> <span id="jobPhase"></span> <span id="jobCount"></span></div>
   <div class="bar"><div id="jobFill"></div></div>
@@ -44,15 +38,17 @@
 </div>
 
 <main>
-  <!-- папки архива: общий блок для шагов 1 и 2 -->
+  <section id="tab-home" class="home"></section>
+
+  <!-- папки архива: общий блок для «Дубликатов» и «По датам» -->
   <template id="foldersTpl">
     <details class="folders" open>
-      <summary>Папки архива <span class="muted">(галочка — обрабатывать; порядок — перетащите мышкой или стрелками: при одинаковом качестве остаётся копия из папки выше; с галочкой — ящики в «Просмотре»: 1–9, 10–18, 19–27)</span></summary>
+      <summary>Папки архива <span class="muted">(галочка — обрабатывать; порядок — перетащите мышкой или стрелками: при одинаковом качестве остаётся копия из папки выше)</span></summary>
       <div class="folderList"></div>
     </details>
   </template>
 
-  <section id="tab-dupes" class="pane">
+  <section id="tab-dupes" class="pane hidden">
     <h2>Найти и убрать дубликаты</h2>
     <div class="foldersSlot"></div>
     <div class="row">
@@ -76,6 +72,11 @@
         <button data-kind="bad" class="subtab">Плохие кадры <span class="cnt" id="c-bad">0</span></button>
       </div>
       <div id="kindHelp" class="hint"></div>
+      <div id="pairs"></div>
+      <div id="simRow" class="row hidden">
+        <button id="simSmall" class="btn"></button>
+        <span class="muted" id="simText"></span>
+      </div>
       <div id="sensRow" class="row hidden">
         <label class="field">Строгость:
           <select id="sens">
@@ -110,8 +111,8 @@
       <input id="sortDest" type="text" class="path" placeholder="куда копировать" spellcheck="false">
       <button id="sortDestBrowse" class="btn small">Обзор…</button>
     </div>
-    <label class="check"><input type="checkbox" id="sortFileDate" checked> Если даты нет ни в снимке, ни в имени файла — брать дату изменения файла
-      <span class="muted">(без галочки такие файлы уйдут в папку «Без даты»)</span></label>
+    <p class="hint">Фото, у которых даты нет ни внутри, ни в имени файла, сами никуда не переезжают. Они ждут в
+      <button class="link" data-go="dates" title="Открыть список таких фото">«Дата под вопросом»</button>: там дату можно поставить сразу нескольким.</p>
 <div class="opts">
       <label class="field">Имена файлов:
         <select class="renMode">
@@ -123,7 +124,7 @@
       <label class="check" style="margin:0"><input type="checkbox" class="renAll"> переименовать все, а не только длинные непонятные имена</label>
     </div>
     <div class="row"><button id="sortPlan" class="btn primary big">Показать план</button>
-      <button id="sortUndo" class="btn ghost">Отменить последнюю раскладку</button></div>
+      <button id="sortUndo" class="btn ghost" title="Вернуть файлы последней раскладки на старые места">Отменить последнюю раскладку</button></div>
     <div id="sortResult" class="planBox hidden"></div>
   </section>
 
@@ -149,29 +150,85 @@
       <label class="check" style="margin:0"><input type="checkbox" class="renAll"> переименовать все, а не только длинные непонятные имена</label>
     </div>
     <div class="row"><button id="addPlan" class="btn primary big">Сравнить с архивом</button>
-      <button id="addUndo" class="btn ghost">Убрать последнее добавленное</button></div>
+      <button id="addUndo" class="btn ghost" title="Файлы, добавленные в прошлый раз, уйдут из архива в Корзину">Убрать последнее добавленное</button></div>
     <div id="addResult" class="planBox hidden"></div>
   </section>
 
   <section id="tab-view" class="pane hidden">
-    <h2>Просмотр архива</h2>
-    <div class="row">
-      <label class="field">Папка: <select id="viewFolder"><option value="">Все</option></select></label>
-      <label class="field">Тип: <select id="viewKind"><option value="">Фото и видео</option><option value="photo">Только фото</option><option value="video">Только видео</option></select></label>
-      <button id="viewScan" class="btn">Обновить</button>
-      <button id="viewSeries" class="btn" title="Подряд снятые почти одинаковые кадры: самый резкий отмечается ★, остальные выделяются — Delete отправит их в корзину">Серии похожих</button>
-      <label class="field" title="Не показывать фото, которые уже лежат в папках ящиков"><input type="checkbox" id="viewHideBoxed" checked> Скрыть уже разложенные</label>
-      <span class="muted">Щелчок — выбрать (Ctrl/Shift — несколько), двойной щелчок — крупно. Цифра 1–9 — в ящик, Ctrl+Z — отменить. Крупно: 0 — оставить и дальше, Backspace — назад</span>
+    <div class="vhead">
+      <div class="seg" id="viewMode">
+        <button data-vm="left" title="Фото, которые ещё не лежат ни в одном ящике">Не разобрано <b>…</b></button>
+        <button data-vm="all" title="Все фото архива, вместе с уже разобранными">Весь архив <b>…</b></button>
+      </div>
+      <div class="seg" id="viewAs">
+        <button data-as="grid" title="Много маленьких фото сразу, можно выбрать несколько (клавиша T)">Плитка</button>
+        <button data-as="one" title="Одно крупное фото: цифра отправляет его в ящик и показывает следующее">По одному</button>
+      </div>
+      <select id="viewFolder" title="Показать только одну папку архива"></select>
+      <select id="viewKind" title="Фото, видео или всё вместе"><option value="">Фото и видео</option><option value="photo">Только фото</option><option value="video">Только видео</option></select>
+      <select id="viewMonth" class="onlyOne" title="Показать только один месяц"></select>
+      <button id="viewSeries" class="btn onlyGrid" title="Подряд снятые почти одинаковые кадры: самый резкий отмечается ★, остальные выделяются, Delete отправит их в Корзину">Серии похожих</button>
+      <button id="viewDuo" class="btn onlyGrid" title="Два кадра рядом с общим приближением: сразу видно, где моргнул или смазано. Работает для найденных серий и для выбранных фото">Сравнить рядом</button>
+      <button id="viewScan" class="btn" title="Прочитать папку архива заново: пригодится, если файлы меняли в Проводнике">⟳</button>
+      <div class="vleft"><span id="vleftText"></span><div class="vbar"><div id="vleftFill"></div></div></div>
+    </div>
+    <div class="shot onlyOne">
+      <div class="stage" id="stage">
+        <div id="shotMedia"></div>
+        <button class="pvNav" id="shotPrev" title="Предыдущее фото (стрелка влево или Backspace)">‹</button>
+        <button class="pvNav" id="shotNext" title="Следующее фото (стрелка вправо)">›</button>
+        <span class="zoomtip" id="zoomTip"></span>
+      </div>
+      <div class="shotside">
+        <div class="shotinfo" id="shotInfo"></div>
+        <button class="btn" id="shotSkip" title="Ничего не делать с этим фото и показать следующее">Оставить, дальше <kbd>0</kbd></button>
+        <button class="btn danger" id="shotTrash" title="Отправить фото в Корзину. Ctrl+Z вернёт">В Корзину <kbd>Del</kbd></button>
+        <button class="btn" id="shotEdit" title="Открыть снимок в Просмотре фото сразу с инструментами правки. Исходный файл не меняется, копия с правками ляжет рядом">Править <kbd>E</kbd></button>
+        <button class="btn" id="shotOpen" title="Открыть в программе, которая назначена в Windows">Открыть</button>
+        <button class="btn" id="shotFolder" title="Показать этот файл в Проводнике">Показать в папке</button>
+      </div>
     </div>
     <div id="boxbar" class="boxbar"></div>
-    <div class="viewer">
+    <div id="film" class="film onlyOne"></div>
+    <div class="viewer onlyGrid">
       <div id="months" class="months"></div>
       <div id="grid" class="grid"></div>
     </div>
   </section>
 
+  <section id="tab-dates" class="pane hidden">
+    <h2>Дата под вопросом</h2>
+    <div class="seg" id="dateGroup">
+      <button data-dg="none" title="Даты нет ни в снимке, ни в имени файла">Нет даты <b>…</b></button>
+      <button data-dg="mismatch" title="В снимке записан один год, а лежит он в папке другого года">Дата не совпадает с папкой <b>…</b></button>
+      <button data-dg="placed" title="Даты нет, но фото уже лежит в папке года или в «Без даты»">Нет даты, но уже разложены <b>…</b></button>
+    </div>
+    <p class="hint" id="dateHelp"></p>
+    <div class="datebar" id="dateBar">
+      <b id="dateSel"></b>
+      <button class="btn" id="dateAll" title="Выбрать все фото списка (Ctrl+A)">Выбрать все</button>
+      <span class="datepick"><input type="date" id="dateDay" title="День съёмки"><input type="time" id="dateTime" title="Время можно не ставить: будет полдень">
+      <button class="btn primary" id="dateSet" title="Записать эту дату в имя выбранных файлов и положить их в папку этого года">Поставить дату</button></span>
+      <button class="btn" id="dateFile" title="Взять у каждого выбранного фото дату изменения файла">Взять дату файла</button>
+      <button class="btn" id="dateMove" title="Переложить выбранные фото в папку того года, который записан в снимке">Переложить по дате снимка</button>
+      <button class="btn" id="dateKeep" title="Ничего не менять и больше не спрашивать про эти фото">Оставить как есть</button>
+    </div>
+    <div class="grid" id="dateGrid"></div>
+    <div class="center"><button id="dateMore" class="btn hidden">Показать ещё</button></div>
+  </section>
+
+  <section id="tab-history" class="pane hidden">
+    <h2>История и отмена</h2>
+    <div class="row">
+      <span class="muted big">Здесь всё, что программа сделала с файлами. Любое действие можно отменить, даже после перезапуска программы.</span>
+      <button id="openLogs" class="btn" title="Открыть папку с подробными журналами: каждая строка, каждый файл">Открыть журнал</button>
+    </div>
+    <div id="histList"></div>
+    <div class="center"><button id="histMore" class="btn hidden">Показать ещё</button></div>
+  </section>
+
   <section id="tab-sync" class="pane hidden">
-    <h2>Сверка архивов: главный и копия</h2>
+    <h2>Копия архива</h2>
     <p class="hint">Копия становится <b>такой же, как главный</b>: чего в копии нет — дописывается, что лежит не в той папке —
       перекладывается как в главном, чего в главном нет (удалили) — уходит из копии в корзину. Главный архив только читается.
       Сравнение по содержимому, а не по именам.</p>
@@ -186,7 +243,7 @@
       <button id="syncBBrowse" class="btn small">Обзор…</button>
     </div>
     <div class="row"><button id="syncPlan" class="btn primary big" title="Сравнить главный архив с копией и показать, что будет дописано, переложено и убрано из копии. Сам ничего не меняет — изменения только после кнопки «Выполнить».">Сверить</button>
-      <button id="syncSwap" class="btn" title="Поменять главный архив и копию ролями: копия станет главным (с ним будут работать пункты 1–4 и расписание), а главный — копией.&#10;Сначала кнопка сама проверяет, что архивы одинаковые. Если они ещё отличаются — ничего не меняет и показывает, что осталось сверить.&#10;Файлы при этом не копируются и не удаляются, меняются только настройки.">⇄ Поменять местами</button>
+      <button id="syncSwap" class="btn" title="Поменять главный архив и копию ролями: копия станет главным (с ним будет работать вся программа и расписание), а главный — копией.&#10;Сначала кнопка сама проверяет, что архивы одинаковые. Если они ещё отличаются — ничего не меняет и показывает, что осталось сверить.&#10;Файлы при этом не копируются и не удаляются, меняются только настройки.">⇄ Поменять местами</button>
       <span id="syncStatus" class="muted"></span></div>
     <div id="syncResult" class="planBox hidden"></div>
     <details class="folders" open style="margin-top:16px">
@@ -216,10 +273,26 @@
     <button id="pvOpen" class="btn small">Открыть</button>
     <button id="pvFolder" class="btn small">Показать в папке</button>
     <button id="pvClose" class="btn small">Закрыть (Esc)</button></div>
-  <div id="pvBoxes" class="pvBoxes"></div>
   <div class="pvBody"><button class="pvNav" id="pvPrev">‹</button><div id="pvMedia"></div><button class="pvNav" id="pvNext">›</button></div>
 </div>
+<div id="duo" class="preview hidden">
+  <div class="pvTop"><b id="duoTitle"></b><span class="muted" id="duoTip"></span>
+    <button id="duoSwap" class="btn small" title="Поменять кадры местами: левый остаётся на месте, правый меняется стрелками">⇄ Местами</button>
+    <button id="duoPrevG" class="btn small" title="Предыдущая группа (PageUp)">‹ Назад</button>
+    <button id="duoNextG" class="btn small" title="Следующая группа (PageDown)">Дальше ›</button>
+    <button id="duoClose" class="btn small">Закрыть (Esc)</button></div>
+  <div class="duoBody">
+    <div class="duoSide"><div class="duoPane"></div><div class="duoBar"><div class="duoName"></div><button class="btn duoDel"></button></div></div>
+    <div class="duoSide"><div class="duoPane"></div><div class="duoBar"><div class="duoName"></div><button class="btn duoDel"></button></div></div>
+  </div>
+  <div class="film hidden" id="duoFilm"></div>
+</div>
+<button id="toTop" class="btn hidden" title="Наверх страницы">▲ Наверх</button>
 <div id="toasts"></div>
 <script src="app.js"></script>
+<script src="duo.js"></script>
+<script src="view.js"></script>
+<script src="home.js"></script>
+<script>start();</script>
 </body>
 </html>

@@ -1,0 +1,64 @@
+name: Проверка программ для фото на Windows
+# Только проверяет: ничего не собирает для скачивания и не выкладывает в Releases.
+# Запуск: поменять номер в .github/foto-proverka.txt и отправить эту правку отдельно, без [skip ci].
+on:
+  push:
+    paths: ['.github/foto-proverka.txt']
+permissions:
+  contents: read
+jobs:
+  ukladchik:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: pici/go.mod
+          cache: false
+      - name: Проверки Чистки PiCi (Корзина, свободное место, пути Windows)
+        working-directory: pici
+        env:
+          SHOTS: ${{ github.workspace }}/shots
+        run: go test -v -skip TestSecFolderWalk .   # эта проверка не про фото и на сервере GitHub не проходит
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: miniatyury
+          path: shots
+          if-no-files-found: ignore
+  prosmotr:
+    runs-on: windows-latest
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Библиотеки
+        run: pip install -r foto/requirements.txt
+      - name: Кэш нейросети
+        uses: actions/cache@v4
+        with:
+          path: foto/models
+          key: sam-vit-b-quant-v1
+      - name: Нейросеть для выделения предметов (110 МБ)
+        run: python foto/cutout.py
+      - name: Проверка форматов и правок
+        run: python foto/foto.py --selftest
+      - name: Папки, даты и верхняя полоса
+        run: python foto/tests/folder_check.py shots
+      - name: Шаги правки, плитка, Корзина Windows
+        run: python foto/tests/edit_check.py shots
+      - name: Связка с укладчиком, даты, ящики
+        run: python foto/tests/link_check.py shots
+      - name: Следующий снимок заранее, кадры из видео
+        run: python foto/tests/ahead_check.py shots
+      - name: Проверка окна
+        run: python foto/tests/ui_check.py - shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: snimki-okna
+          path: shots
+          if-no-files-found: ignore

@@ -109,14 +109,16 @@ func (a *App) routes() http.Handler {
 	api("/api/dupes/scan", a.hDupesScan)
 	api("/api/dupes/groups", a.hDupesGroups)
 	api("/api/dupes/mark", a.hDupesMark)
+	api("/api/dupes/small", a.hDupesSmall)
 	api("/api/dupes/rule", a.hDupesRule)
 	api("/api/dupes/marked", a.hDupesMarked)
 	api("/api/dupes/delete", a.hDupesDelete)
 	api("/api/sort/plan", a.hSortPlan)
 	api("/api/add/plan", a.hAddPlan)
+	api("/api/plan/folders", a.hPlanFolders)
 	api("/api/plan/rows", a.hPlanRows)
 	api("/api/plan/apply", a.hPlanApply)
-	api("/api/undo", a.hUndo)
+	api("/api/overview", a.hOverview)
 	api("/api/sync/plan", a.hSyncPlan)
 	api("/api/sync/schedule", a.hSyncSchedule)
 	api("/api/view/scan", a.hViewScan)
@@ -125,6 +127,10 @@ func (a *App) routes() http.Handler {
 	api("/api/file", a.hFile)
 	api("/api/open", a.hOpen)
 	a.boxRoutes(api)
+	a.dateRoutes(api)
+	a.dupeRoutes(api)
+	a.histRoutes(api)
+	a.linkRoutes(api)
 	api("/api/openlogs", func(w http.ResponseWriter, r *http.Request) {
 		os.MkdirAll(logDir, 0o755)
 		openPath(logDir)
@@ -206,6 +212,7 @@ func (a *App) hState(w http.ResponseWriter, r *http.Request) {
 		"version":  appVersion,
 		"settings": s,
 		"folders":  a.topFolders(),
+		"boxes":    a.boxList(),
 		"job":      a.jobView(),
 		"dataDir":  a.dataDir,
 		"sync":     loadSyncStatus(a.dataDir),
@@ -215,7 +222,12 @@ func (a *App) hState(w http.ResponseWriter, r *http.Request) {
 		out["dupes"] = a.dupesSummary()
 	}
 	if a.plan != nil {
-		out["plan"] = map[string]any{"kind": a.plan.Kind, "counts": a.plan.Counts, "bytes": a.plan.Bytes, "move": a.plan.Move, "dest": a.plan.Dest, "root": a.plan.Root, "danger": a.plan.Kind == "sync" && tooManyDeletes(a.plan)}
+		need, free, known := planSpace(a.plan)
+		lack := ""
+		if err := spaceError(a.plan); err != nil {
+			lack = err.Error()
+		}
+		out["plan"] = map[string]any{"need": need, "free": free, "space": known, "lack": lack, "kind": a.plan.Kind, "counts": a.plan.Counts, "bytes": a.plan.Bytes, "move": a.plan.Move, "dest": a.plan.Dest, "root": a.plan.Root, "danger": a.plan.Kind == "sync" && tooManyDeletes(a.plan)}
 	}
 	a.mu.Unlock()
 	writeJSON(w, out)
@@ -235,11 +247,14 @@ func (a *App) hSettings(w http.ResponseWriter, r *http.Request) {
 		a.dupes = nil
 		a.marks = map[string]bool{}
 		a.plan = nil
+		os.Remove(filepath.Join(a.dataDir, dupesNoteFile))
+		a.filesChanged()
 	}
 	a.settings = s
 	a.mu.Unlock()
 	saveSettings(a.dataDir, s)
-	writeJSON(w, map[string]any{"folders": a.topFolders()})
+	a.writeLink()
+	writeJSON(w, map[string]any{"folders": a.topFolders(), "boxes": a.boxList()})
 }
 
 func (a *App) hBrowse(w http.ResponseWriter, r *http.Request) {
@@ -311,6 +326,7 @@ func (a *App) hDupesScan(w http.ResponseWriter, r *http.Request) {
 		a.mu.Lock()
 		a.dupes = res
 		a.marks = autoMarks(res, c)
+		a.saveDupesNote(res)
 		a.mu.Unlock()
 		a.ix.Save()
 		return fmt.Sprintf("Проверено файлов: %d. Точных копий: %d групп, похожих: %d, серий: %d.", len(recs), len(res.Exact), len(res.Similar), len(res.Series)), nil
@@ -338,7 +354,6 @@ type itemView struct {
 	Best   bool     `json:"best"`
 	Video  bool     `json:"video"`
 	Ext    string   `json:"ext"`
-	Thumb  bool     `json:"thumb"`
 	Why    []string `json:"why,omitempty"`
 }
 
@@ -348,13 +363,12 @@ func (a *App) item(root string, r *Rec) itemView {
 		Path: r.Path, Rel: rel, Folder: filepath.Dir(rel), Name: filepath.Base(r.Path),
 		Size: humanSize(r.Size), Bytes: r.Size, W: r.W, H: r.H, Date: fmtDate(r), Sharp: r.Sharp,
 		Del: a.marks[r.Path], Video: r.Kind == KindVideo, Ext: strings.TrimPrefix(r.Ext, "."),
-		Thumb: decodableExt[r.Ext],
 	}
 }
 
 func (a *App) hDupesGroups(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	kind := q.Get("kind")
+	kind, pair := q.Get("kind"), q.Get("pair") // pair — только группы этой пары папок
 	off, _ := strconv.Atoi(q.Get("offset"))
 	lim, _ := strconv.Atoi(q.Get("limit"))
 	if lim <= 0 {
@@ -395,6 +409,9 @@ func (a *App) hDupesGroups(w http.ResponseWriter, r *http.Request) {
 			gs = d.Series
 		}
 		for _, g := range gs {
+			if pair != "" && dupKey(d.Root, g.Paths) != pair {
+				continue
+			}
 			var rs []*Rec
 			for _, p := range g.Paths {
 				if rec := d.Recs[p]; rec != nil {
@@ -442,6 +459,32 @@ func (a *App) hDupesMark(w http.ResponseWriter, r *http.Request) {
 	}
 	a.mu.Unlock()
 	a.hDupesMarked(w, r)
+}
+
+// hDupesSmall: одной кнопкой отметить (или снова оставить) уменьшенные копии во всех группах «Похожих».
+func (a *App) hDupesSmall(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Set bool `json:"set"`
+		Del bool `json:"del"`
+	}
+	readBody(r, &req)
+	a.mu.Lock()
+	n, marked := 0, 0
+	if a.dupes != nil {
+		for _, p := range smallCopies(a.dupes) {
+			if req.Set && req.Del {
+				a.marks[p] = true
+			} else if req.Set {
+				delete(a.marks, p)
+			}
+			n++
+			if a.marks[p] {
+				marked++
+			}
+		}
+	}
+	a.mu.Unlock()
+	writeJSON(w, map[string]int{"n": n, "marked": marked})
 }
 
 func (a *App) hDupesRule(w http.ResponseWriter, r *http.Request) {
@@ -538,6 +581,7 @@ func (a *App) hDupesDelete(w http.ResponseWriter, r *http.Request) {
 	sort.Strings(paths)
 	err := a.jobs.Start("Удаление в корзину", func(j *Job) (string, error) {
 		logLine("НАЧАЛО", fmt.Sprintf("Удаление отмеченных дубликатов: %d файлов", len(paths)))
+		rec := a.hist.Begin(histDupes, "Удалены дубликаты")
 		var deleted []string
 		failed := map[string]string{}
 		for i := 0; i < len(paths); i += 20 {
@@ -546,46 +590,21 @@ func (a *App) hDupesDelete(w http.ResponseWriter, r *http.Request) {
 			}
 			j.SetPhase("Отправляю в корзину", i, len(paths))
 			end := min(len(paths), i+20)
-			del, f := toTrash(paths[i:end], root)
-			deleted = append(deleted, del...)
+			ops, f := toTrashOps(paths[i:end], root)
+			rec.Add(ops...)
+			for _, o := range ops {
+				if o.Main {
+					deleted = append(deleted, o.From)
+				}
+			}
 			for k, v := range f {
 				failed[k] = v
 			}
 		}
-		gone := map[string]bool{}
-		for _, p := range deleted {
-			gone[p] = true
-			a.ix.Remove(p)
-		}
+		rec.Done()
+		a.dropFromView(deleted)
 		a.mu.Lock()
-		for p := range gone {
-			delete(a.marks, p)
-			delete(d.Recs, p)
-		}
-		prune := func(gs []*Group) []*Group {
-			var out []*Group
-			for _, g := range gs {
-				var keep []string
-				for _, p := range g.Paths {
-					if !gone[p] {
-						keep = append(keep, p)
-					}
-				}
-				g.Paths = keep
-				if len(keep) > 1 {
-					out = append(out, g)
-				}
-			}
-			return out
-		}
-		d.Exact, d.Similar, d.Series = prune(d.Exact), prune(d.Similar), prune(d.Series)
-		var ph []*Rec
-		for _, rec := range d.Photos {
-			if !gone[rec.Path] {
-				ph = append(ph, rec)
-			}
-		}
-		d.Photos = ph
+		a.saveDupesNote(d)
 		a.mu.Unlock()
 		a.ix.Save()
 		logLine("КОНЕЦ", fmt.Sprintf("в корзину: %d, ошибок: %d", len(deleted), len(failed)))
@@ -614,7 +633,6 @@ func (a *App) hSortPlan(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Move     bool   `json:"move"`
 		Dest     string `json:"dest"`
-		FileDate bool   `json:"fileDate"`
 		Rename   string `json:"rename"`
 		RenAll   bool   `json:"renAll"`
 		Simplify bool   `json:"simplify"`
@@ -652,12 +670,12 @@ func (a *App) hSortPlan(w http.ResponseWriter, r *http.Request) {
 			return "", err
 		}
 		j.SetPhase("Составляю план", 0, 0)
-		pl := planSort(s.Archive, req.Dest, req.Move, req.FileDate, recs, renameOpts{req.Rename, req.RenAll}, s.MonthMin, req.Simplify)
+		pl := planSort(s.Archive, req.Dest, req.Move, recs, renameOpts{req.Rename, req.RenAll}, s.MonthMin, req.Simplify)
 		a.mu.Lock()
 		a.plan = pl
 		a.mu.Unlock()
 		a.ix.Save()
-		return "План готов. Проверьте таблицу и нажмите «Выполнить».", nil
+		return "План готов. Посмотрите папки ниже и нажмите «Выполнить».", nil
 	})
 	if err != nil {
 		writeErr(w, err.Error())
@@ -723,7 +741,7 @@ func (a *App) hAddPlan(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) hPlanRows(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	st := q.Get("status")
+	st, folder := q.Get("status"), q.Get("folder")
 	off, _ := strconv.Atoi(q.Get("offset"))
 	lim, _ := strconv.Atoi(q.Get("limit"))
 	if lim <= 0 {
@@ -737,7 +755,7 @@ func (a *App) hPlanRows(w http.ResponseWriter, r *http.Request) {
 	}
 	rows := []PlanRow{}
 	for _, row := range a.plan.Rows {
-		if st == "" || row.Status == st {
+		if (st == "" || row.Status == st) && (folder == "" || pathKey(planFolder(&row)) == folder) {
 			rows = append(rows, row)
 		}
 	}
@@ -759,10 +777,15 @@ func (a *App) hPlanApply(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, "план устарел, составьте его заново")
 		return
 	}
+	if err := spaceError(pl); err != nil {
+		writeErr(w, err.Error())
+		return
+	}
 	name := map[string]string{"sort": "Раскладка по датам", "add": "Добавление в архив", "sync": "Сверка архивов"}[pl.Kind]
 	if pl.Kind == "sync" {
 		err := a.jobs.Start(name, func(j *Job) (string, error) {
 			done, fails := applyMirror(a, j, pl, true)
+			a.noteSync(done)
 			a.mu.Lock()
 			a.plan, a.dupes = nil, nil
 			a.marks = map[string]bool{}
@@ -782,7 +805,7 @@ func (a *App) hPlanApply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err := a.jobs.Start(name, func(j *Job) (string, error) {
-		done, fails, _ := applyPlan(a, j, pl)
+		done, fails := applyPlan(a, j, pl)
 		a.mu.Lock()
 		a.plan = nil
 		a.dupes = nil // пути изменились — дубликаты нужно искать заново
@@ -792,29 +815,7 @@ func (a *App) hPlanApply(w http.ResponseWriter, r *http.Request) {
 		if fails > 0 {
 			msg += fmt.Sprintf(" Ошибок: %d (подробности в журнале).", fails)
 		}
-				return msg, nil
-	})
-	if err != nil {
-		writeErr(w, err.Error())
-		return
-	}
-	writeJSON(w, "ok")
-}
-
-func (a *App) hUndo(w http.ResponseWriter, r *http.Request) {
-	var req struct{ Kind string }
-	readBody(r, &req)
-	if req.Kind != "sort" && req.Kind != "add" {
-		writeErr(w, "неизвестно, что отменять")
-		return
-	}
-	err := a.jobs.Start("Отмена", func(j *Job) (string, error) {
-		msg, err := undoLast(a, j, req.Kind)
-		a.mu.Lock()
-		a.dupes, a.plan = nil, nil
-		a.marks = map[string]bool{}
-		a.mu.Unlock()
-		return msg, err
+		return msg, nil
 	})
 	if err != nil {
 		writeErr(w, err.Error())
@@ -856,8 +857,6 @@ func (a *App) hViewScan(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) hViewList(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
-	folder, kind := q.Get("folder"), q.Get("kind")
 	s := a.getSettings()
 	viewMu.Lock()
 	recs := viewRecs
@@ -869,25 +868,30 @@ func (a *App) hViewList(w http.ResponseWriter, r *http.Request) {
 		M    string `json:"m"`
 		D    string `json:"d"`
 		V    bool   `json:"v"`
-		T    bool   `json:"t"`
 		Ext  string `json:"e"`
 		Ts   int64  `json:"s"`
+		W    int    `json:"w,omitempty"`
+		H    int    `json:"h,omitempty"`
+		B    string `json:"b"`
+		Q    string `json:"q,omitempty"` // чем дата под вопросом
+		C    string `json:"c,omitempty"` // второй файл пары: он ездит вместе со снимком и отдельной плиткой не показан
 		sort int64
 	}
 	out := []vi{}
-	folders := map[string]bool{}
+	mates := pairMates(recs)
+	label := map[*Rec]string{}
+	for r, l := range mates {
+		if label[l] != "" {
+			label[l] = "RAW + живое фото"
+		} else {
+			label[l] = pairLabel(r.Ext)
+		}
+	}
 	for _, rec := range recs {
-		if !isUnder(rec.Path, s.Archive) {
+		if mates[rec] != nil || !isUnder(rec.Path, s.Archive) {
 			continue
 		}
 		tf := topFolder(s.Archive, rec.Path)
-		folders[tf] = true
-		if folder != "" && tf != folder {
-			continue
-		}
-		if kind == "photo" && rec.Kind != KindPhoto || kind == "video" && rec.Kind != KindVideo {
-			continue
-		}
 		t, _ := rec.EffectiveDate(true)
 		m := "Без даты"
 		var key int64
@@ -895,17 +899,10 @@ func (a *App) hViewList(w http.ResponseWriter, r *http.Request) {
 			m = t.Format("2006-01")
 			key = t.Unix()
 		}
-		out = append(out, vi{P: rec.Path, N: filepath.Base(rec.Path), F: tf, M: m, D: fmtDate(rec), V: rec.Kind == KindVideo, T: decodableExt[rec.Ext], Ext: strings.TrimPrefix(rec.Ext, "."), sort: key, Ts: key})
+		out = append(out, vi{P: rec.Path, N: filepath.Base(rec.Path), F: tf, M: m, D: fmtDate(rec), V: rec.Kind == KindVideo, W: rec.W, H: rec.H, B: humanSize(rec.Size), C: label[rec], Q: dateQuestion(rec), Ext: strings.TrimPrefix(rec.Ext, "."), sort: key, Ts: key})
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].sort > out[j].sort })
-	fl := []string{}
-	for f := range folders {
-		if f != "" {
-			fl = append(fl, f)
-		}
-	}
-	sort.Strings(fl)
-	writeJSON(w, map[string]any{"items": out, "folders": fl, "scanned": recs != nil})
+	writeJSON(w, map[string]any{"items": out, "scanned": recs != nil})
 }
 
 var thumbSem = make(chan struct{}, 3)
@@ -922,8 +919,16 @@ func (a *App) hThumb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rec := a.ix.Refresh(p, st)
-	if !decodableExt[rec.Ext] {
-		http.NotFound(w, r)
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	big := r.URL.Query().Get("big") != ""
+	if big || !decodableExt[rec.Ext] {
+		tp, ok := a.otherThumb(rec, big)
+		if !ok {
+			w.Header().Set("Cache-Control", "no-store")
+			http.NotFound(w, r)
+			return
+		}
+		http.ServeFile(w, r, tp)
 		return
 	}
 	tp := thumbFile(a.dataDir, rec)
@@ -940,7 +945,6 @@ func (a *App) hThumb(w http.ResponseWriter, r *http.Request) {
 		un()
 		<-thumbSem
 	}
-	w.Header().Set("Cache-Control", "private, max-age=86400")
 	http.ServeFile(w, r, tp)
 }
 

@@ -29,6 +29,8 @@ var (
 	pGetForegroundWindow   = user32.NewProc("GetForegroundWindow")
 	pGetDriveTypeW         = kernel32.NewProc("GetDriveTypeW")
 	pGetVolumePathNameW    = kernel32.NewProc("GetVolumePathNameW")
+	pGetLongPathNameW      = kernel32.NewProc("GetLongPathNameW")
+	pFreeSpace   = kernel32.NewProc("GetDiskFreeSpaceExW")
 )
 
 type shFileOpStruct struct {
@@ -97,16 +99,19 @@ func (e errText) Error() string { return string(e) }
 
 // recycle — удаление только в корзину Windows. Если у диска нет корзины (сеть, флешка),
 // файл переносится в папку «_Корзина ФОТО-укладчика» рядом с архивом.
-func recycle(paths []string, archiveRoot string) map[string]string {
-	errs := map[string]string{}
+// kept — куда попали такие файлы (для отмены); остальные лежат в корзине Windows.
+func recycle(paths []string, archiveRoot string) (errs, kept map[string]string) {
+	errs, kept = map[string]string{}, map[string]string{}
 	for _, p := range paths {
 		if _, err := os.Lstat(p); err != nil {
 			errs[p] = "файл не найден"
 			continue
 		}
 		if !hasRecycleBin(p) {
-			if err := quarantine(p, archiveRoot); err != nil {
+			if to, err := quarantine(p, archiveRoot); err != nil {
 				errs[p] = err.Error()
+			} else {
+				kept[p] = to
 			}
 			continue
 		}
@@ -118,7 +123,69 @@ func recycle(paths []string, archiveRoot string) map[string]string {
 			errs[p] = "файл остался на месте"
 		}
 	}
+	return errs, kept
+}
+
+// restoreFromBin возвращает файлы из корзины Windows на старые места.
+func restoreFromBin(paths []string) map[string]error {
+	errs := map[string]error{}
+	sid, err := currentSID()
+	byRoot := map[string][]string{}
+	for _, p := range paths {
+		if err != nil {
+			errs[p] = err
+			continue
+		}
+		root := volumeRoot(p)
+		byRoot[root] = append(byRoot[root], p)
+	}
+	for root, ps := range byRoot {
+		for p, e := range restoreFromBinDir(filepath.Join(root, "$Recycle.Bin", sid), ps) {
+			errs[p] = e
+		}
+	}
 	return errs
+}
+
+// longPath разворачивает короткие имена папок (RUNNER~1 → runneradmin): в корзине путь записан полностью.
+func longPath(p string) string {
+	dir, err := syscall.UTF16PtrFromString(filepath.Dir(p))
+	if err != nil {
+		return p
+	}
+	buf := make([]uint16, 32768)
+	n, _, _ := pGetLongPathNameW.Call(uintptr(unsafe.Pointer(dir)), uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
+	if n == 0 || int(n) >= len(buf) {
+		return p
+	}
+	return filepath.Join(syscall.UTF16ToString(buf[:n]), filepath.Base(p))
+}
+
+func currentSID() (string, error) {
+	t, err := syscall.OpenCurrentProcessToken()
+	if err != nil {
+		return "", err
+	}
+	defer t.Close()
+	u, err := t.GetTokenUser()
+	if err != nil {
+		return "", err
+	}
+	return u.User.Sid.String()
+}
+
+// freeSpace: сколько байт свободно на диске, где лежит папка dir.
+func freeSpace(dir string) (uint64, error) {
+	p, err := syscall.UTF16PtrFromString(strings.TrimRight(dir, `\`) + `\`)
+	if err != nil {
+		return 0, err
+	}
+	var free uint64
+	r, _, e := pFreeSpace.Call(uintptr(unsafe.Pointer(p)), uintptr(unsafe.Pointer(&free)), 0, 0)
+	if r == 0 {
+		return 0, e
+	}
+	return free, nil
 }
 
 func shellOpen(p string) {

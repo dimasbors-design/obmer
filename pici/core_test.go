@@ -58,7 +58,7 @@ func TestFlow(t *testing.T) {
 	if len(res.Exact) != 2 || len(res.Similar) != 1 || len(res.Series) != 1 {
 		t.Errorf("ожидалось 2 точных, 1 похожая, 1 серия")
 	}
-	pl := planSort(arc, "", true, true, recs, renameOpts{Mode: "date"}, 0, false)
+	pl := planSort(arc, "", true, recs, renameOpts{Mode: "date"}, 0, false)
 	for _, r := range pl.Rows {
 		t.Logf("РАСКЛАДКА %-7s %s → %s (%s) %s", r.Status, relPath(arc, r.From), relPath(arc, r.To), r.DateSrc, r.Note)
 	}

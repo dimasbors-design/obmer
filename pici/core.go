@@ -91,6 +91,7 @@ type Rec struct {
 	MetaDone bool
 	Date     int64 // «настенное» время съёмки, секунды (как UTC)
 	DateSrc  uint8
+	DateOK   bool // человек сказал: с датой всё в порядке, больше не спрашивать
 	SubSec   string
 	Make     string
 	Model    string
@@ -509,6 +510,9 @@ type Settings struct {
 	SyncAt   string   `json:"syncAt"`
 	BoxSets  []BoxSet `json:"boxSets"` // «ящики» 1–9 для раскладки по папкам
 	BoxCur   int      `json:"boxCur"`
+	Boxes    []string `json:"boxes"`    // порядок ящиков в «Разборе» (не зависит от order)
+	NoBox    []string `json:"noBox"`    // папки архива, которые не показывать ящиками
+	ViewAs   string   `json:"viewAs"`   // «Разбор»: one — по одному, grid — плитка
 	MonthMin int      `json:"monthMin"` // папка месяца — от N фото (0 — всегда по месяцам)
 }
 

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -12,7 +11,10 @@ import (
 )
 
 // sidecars — файлы-спутники digiKam/Lightroom: photo.jpg.xmp и photo.xmp.
-func sidecars(p string) []string {
+func sidecars(p string) []string { return sidecarsWith(p, nil) }
+
+// sidecarsWith: going — файлы, которые уходят вместе с p (они не удерживают общий спутник).
+func sidecarsWith(p string, going map[string]bool) []string {
 	var out []string
 	cands := []string{p + ".xmp", p + ".XMP", strings.TrimSuffix(p, filepath.Ext(p)) + ".xmp", strings.TrimSuffix(p, filepath.Ext(p)) + ".XMP"}
 	seen := map[string]bool{}
@@ -23,7 +25,7 @@ func sidecars(p string) []string {
 		}
 		if st, err := os.Stat(c); err == nil && st.Mode().IsRegular() {
 			// photo.xmp общий для photo.jpg и photo.cr2 — переносим только если других «хозяев» нет
-			if !strings.HasSuffix(strings.ToLower(c), strings.ToLower(filepath.Ext(p))+".xmp") && sharedSidecar(p, c) {
+			if !strings.HasSuffix(strings.ToLower(c), strings.ToLower(filepath.Ext(p))+".xmp") && sharedSidecar(p, c, going) {
 				continue
 			}
 			seen[k] = true
@@ -33,11 +35,11 @@ func sidecars(p string) []string {
 	return out
 }
 
-func sharedSidecar(p, side string) bool {
+func sharedSidecar(p, side string, going map[string]bool) bool {
 	base := strings.TrimSuffix(p, filepath.Ext(p))
 	matches, _ := filepath.Glob(globEscape(base) + ".*")
 	for _, m := range matches {
-		if pathKey(m) == pathKey(p) || pathKey(m) == pathKey(side) {
+		if pathKey(m) == pathKey(p) || pathKey(m) == pathKey(side) || going[pathKey(m)] {
 			continue
 		}
 		if kindOf(strings.ToLower(filepath.Ext(m))) != KindOther {
@@ -64,25 +66,7 @@ func sidecarTarget(src, side, dst string) string {
 
 // uniqueTarget: если имя занято — «имя (2).jpg».
 func uniqueTarget(p string, reserved map[string]bool) string {
-	exists := func(x string) bool {
-		if reserved[pathKey(x)] {
-			return true
-		}
-		_, err := os.Lstat(x)
-		return err == nil
-	}
-	if !exists(p) {
-		return p
-	}
-	ext := filepath.Ext(p)
-	base := strings.TrimSuffix(p, ext)
-	for i := 2; i < 10000; i++ {
-		c := fmt.Sprintf("%s (%d)%s", base, i, ext)
-		if !exists(c) {
-			return c
-		}
-	}
-	return p
+	return uniquePair(p, nil, reserved)
 }
 
 func copyFile(src, dst string) error {
@@ -146,9 +130,10 @@ func moveFile(src, dst string) error {
 
 // Op — одна операция для журнала и отмены.
 type Op struct {
-	Action string `json:"a"` // move | copy
+	Action string `json:"a"` // move | copy | trash
 	From   string `json:"f"`
-	To     string `json:"t"`
+	To     string `json:"t"`           // trash: куда отложен файл; пусто — он в корзине Windows
+	Main   bool   `json:"m,omitempty"` // сам снимок; у спутников и второго файла пары — false
 }
 
 // transfer переносит или копирует файл вместе со спутниками. Возвращает выполненные операции.
@@ -164,7 +149,7 @@ func transfer(src, dst string, move bool) ([]Op, error) {
 		logLine("ОШИБКА", fmt.Sprintf("%s → %s: %v", src, dst, err))
 		return nil, err
 	}
-	ops = append(ops, Op{act, src, dst})
+	ops = append(ops, Op{Action: act, From: src, To: dst, Main: true})
 	logLine(word, src+"  →  "+dst)
 	for _, s := range sides {
 		t := sidecarTarget(src, s, dst)
@@ -176,7 +161,7 @@ func transfer(src, dst string, move bool) ([]Op, error) {
 			logLine("ОШИБКА", fmt.Sprintf("спутник %s → %s: %v", s, t, err))
 			continue
 		}
-		ops = append(ops, Op{act, s, t})
+		ops = append(ops, Op{Action: act, From: s, To: t})
 		logLine(word, s+"  →  "+t)
 	}
 	return ops, nil
@@ -198,53 +183,42 @@ func removeEmptyDirs(dirs map[string]bool, root string) {
 	}
 }
 
-// ---------- файл операций для отмены ----------
-
-func saveOps(dataDir, kind string, ops []Op) string {
-	dir := filepath.Join(dataDir, "операции")
-	os.MkdirAll(dir, 0o755)
-	p := filepath.Join(dir, kind+"_"+time.Now().Format("2006-01-02_15-04-05")+".json")
-	b, _ := json.MarshalIndent(ops, "", " ")
-	os.WriteFile(p, b, 0o644)
-	return p
-}
-
-func lastOps(dataDir, kind string) (string, []Op) {
-	matches, _ := filepath.Glob(filepath.Join(dataDir, "операции", kind+"_*.json"))
-	if len(matches) == 0 {
-		return "", nil
-	}
-	last := matches[len(matches)-1]
-	for _, m := range matches {
-		if m > last {
-			last = m
-		}
-	}
-	b, err := os.ReadFile(last)
-	if err != nil {
-		return "", nil
-	}
-	var ops []Op
-	json.Unmarshal(b, &ops)
-	return last, ops
-}
-
 // ---------- корзина ----------
 
 // toTrash отправляет файлы (и их спутники) в корзину Windows. Возвращает удалённые.
 func toTrash(paths []string, archiveRoot string) (deleted []string, failed map[string]string) {
+	ops, failed := toTrashOps(paths, archiveRoot)
+	for _, o := range ops {
+		if o.Main {
+			deleted = append(deleted, o.From)
+		}
+	}
+	return deleted, failed
+}
+
+// toTrashOps — то же, но с записью, что куда ушло: по ней удаление можно отменить.
+func toTrashOps(paths []string, archiveRoot string) (ops []Op, failed map[string]string) {
 	failed = map[string]string{}
 	var all []string
 	owner := map[string]string{}
+	going := map[string]bool{}
 	for _, p := range paths {
+		going[pathKey(p)] = true
+	}
+	for _, p := range paths {
+		if owner[p] != "" {
+			continue
+		}
 		all = append(all, p)
 		owner[p] = p
-		for _, s := range sidecars(p) {
-			all = append(all, s)
-			owner[s] = p
+		for _, s := range sidecarsWith(p, going) {
+			if owner[s] == "" {
+				all = append(all, s)
+				owner[s] = p
+			}
 		}
 	}
-	errs := recycle(all, archiveRoot)
+	errs, kept := recycle(all, archiveRoot)
 	for _, p := range all {
 		if e, ok := errs[p]; ok {
 			if owner[p] == p {
@@ -253,8 +227,8 @@ func toTrash(paths []string, archiveRoot string) (deleted []string, failed map[s
 			}
 			continue
 		}
+		ops = append(ops, Op{Action: "trash", From: p, To: kept[p], Main: owner[p] == p})
 		if owner[p] == p {
-			deleted = append(deleted, p)
 			logLine("В КОРЗИНУ", p)
 		} else {
 			logLine("В КОРЗИНУ", p+"  (спутник)")
@@ -263,9 +237,37 @@ func toTrash(paths []string, archiveRoot string) (deleted []string, failed map[s
 	return
 }
 
+// restoreTrash возвращает удалённое на старые места. Ошибки — по путям.
+func restoreTrash(ops []Op) map[string]error {
+	errs := map[string]error{}
+	var bin []string
+	for _, o := range ops {
+		if _, err := os.Lstat(o.From); err == nil {
+			errs[o.From] = errors.New("на старом месте уже лежит другой файл")
+		} else if o.To == "" {
+			bin = append(bin, o.From)
+		} else if err := moveFile(o.To, o.From); err != nil {
+			errs[o.From] = err
+		}
+	}
+	if len(bin) > 0 {
+		for p, e := range restoreFromBin(bin) {
+			errs[p] = e
+		}
+	}
+	for _, o := range ops {
+		if e := errs[o.From]; e != nil {
+			logLine("ОШИБКА", "не удалось вернуть "+o.From+": "+e.Error())
+		} else {
+			logLine("ВОЗВРАЩЕНО", "из корзины: "+o.From)
+		}
+	}
+	return errs
+}
+
 // quarantine — запасной вариант, если у диска нет корзины (сетевой диск, флешка):
 // файл переносится в папку «_Корзина ФОТО-укладчика» рядом с архивом.
-func quarantine(p, archiveRoot string) error {
+func quarantine(p, archiveRoot string) (string, error) {
 	base := filepath.Dir(filepath.Clean(archiveRoot))
 	if base == filepath.Clean(archiveRoot) {
 		base = archiveRoot
@@ -273,5 +275,5 @@ func quarantine(p, archiveRoot string) error {
 	rel := relPath(base, p)
 	dst := filepath.Join(base, quarantineName, time.Now().Format("2006-01-02"), rel)
 	dst = uniqueTarget(dst, nil)
-	return moveFile(p, dst)
+	return dst, moveFile(p, dst)
 }

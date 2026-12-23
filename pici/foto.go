@@ -32,6 +32,7 @@ type App struct {
 	dupes    *DupeResult
 	marks    map[string]bool
 	plan     *Plan
+	hist     *History
 	lastPing atomic.Int64
 	lastDone string
 }
@@ -64,6 +65,7 @@ func startFoto() (string, error) {
 		a := &App{dataDir: dataDir, token: hex.EncodeToString(tb), marks: map[string]bool{}}
 		a.settings = loadSettings(dataDir)
 		a.ix = newIndex(dataDir)
+		a.hist = openHistory(dataDir)
 		a.lastPing.Store(time.Now().Unix())
 		logLine("ЗАПУСК", "ФОТО-укладчик "+appVersion+" (в комплексе Чистка PiCi)")
 		go (&http.Server{Handler: a.routes()}).Serve(ln)

@@ -568,7 +568,8 @@ func (m *MyFiles) extraRoutes(api func(string, func(http.ResponseWriter, *http.R
 		}
 		errs := map[string]string{}
 		for _, p := range paths {
-			for k, v := range recycle([]string{p}, filepath.Dir(p)) {
+			bad, _ := recycle([]string{p}, filepath.Dir(p))
+			for k, v := range bad {
 				errs[k] = v
 			}
 		}
