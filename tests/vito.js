@@ -2,7 +2,7 @@
 const {chromium} = require('playwright');
 const BASE = process.env.VITO_BASE || 'http://127.0.0.1:8765', SHOTS = process.env.SHOTS || '/tmp', U = BASE + '/vito/';
 let bad = 0; const ok = (n, c, x) => { if (!c) bad++; console.log((c ? 'PASS ' : 'FAIL ') + n + (c || x === undefined ? '' : ': ' + JSON.stringify(x))); };
-const VIEWS = ['fuel', 'air', 'vac', 'sens', 'elec', 'mech', 'fseat', 'fdash', 'fcol', 'relay', 'lock'];
+const VIEWS = ['fuel', 'air', 'vac', 'sens', 'elec', 'mech', 'fseat', 'fdash', 'fcol', 'relay', 'light', 'lock'];
 // надписи не вылезают из коробок, страница не ездит вбок
 const fit = () => {
   const e = [];
@@ -39,7 +39,14 @@ const fit = () => {
   await p.tap('[data-id=rail]'); await p.tap('#card .lk[data-n=hpump]'); await p.waitForTimeout(100);
   ok('по связи переходим к соседу', /Насос высокого давления/.test(await p.textContent('#card h2')));
   await p.tap('#cls'); await p.tap('[data-tab=list]'); await p.waitForSelector('.res');
-  ok('в списке все узлы', await p.locator('.res').count() === await p.evaluate(() => Object.keys(VITO.nodes).length));
+  ok('в списке все узлы', await p.locator('.res[data-n]').count() === await p.evaluate(() => Object.keys(VITO.nodes).length));
+  await p.tap('[data-g=colors]'); await p.waitForSelector('[data-w=ge]'); await p.tap('[data-w=ge]');
+  ok('цвета проводов: 11 образцов и список, где есть жёлтый', await p.locator('.cw button').count() === 11 && await p.locator('.wl[data-n=lpas]').count() === 1);
+  await p.tap('.wl[data-n=lpas]'); await p.waitForSelector('#card.on'); await p.tap('#big');
+  ok('у замка пассажира есть контакты с цветом и проверка тестером', await p.evaluate(() => { const t = document.querySelector('#card').innerText; return /X55\/1/.test(t) && /жёлтый с чёрной полосой, ge\/sw/.test(t) && /Проверка тестером/.test(t) && document.querySelectorAll('#card .wr').length === 4; }));
+  await p.tap('[data-j=t]'); await p.waitForTimeout(700); ok('кнопка «Проверка» листает карточку к проверке', await p.evaluate(() => { const a = document.getElementById('j-t').getBoundingClientRect().top - document.querySelector('#card .pb').getBoundingClientRect().top; return a >= 0 && a < 120; }));
+  await p.tap('#cls'); await p.waitForTimeout(100); ok('карточка закрылась, таблица цветов на месте', await p.locator('.cw').count() === 1);
+  await p.tap('.btn[data-tab=list]'); await p.waitForSelector('.res[data-n]');
   await p.tap('.res[data-n=b71]'); await p.tap('#card .chip[data-v=sens]'); await p.waitForSelector('.views .on[data-view=sens]');
   ok('«на схемах» открывает нужную схему с деталью', await p.locator('.nd.sel[data-id=b71]').count() === 1);
   await p.tap('#cls');

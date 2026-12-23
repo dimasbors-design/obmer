@@ -1,6 +1,6 @@
 // «Вито 638»: расчёты без браузера — связи узла, поиск, источники, геометрия схемы. Проверка: tests/vito-core.js
 var CORE = (function () {
-  var V = typeof VITO !== 'undefined' ? VITO : require('./data.js');
+  var V = typeof VITO !== 'undefined' ? VITO : require('./wires.js');
 
   // ---------- связи узла: что входит, что выходит
   function linksOf(id) {
@@ -32,6 +32,20 @@ var CORE = (function () {
     return s ? {t: s[0], u: s[1], kind: s[1] ? 'web' : 'file'} : null;
   }
 
+  // ---------- провод «1,5 gr/rt» → сечение, краски, слова «серый с красной полосой»
+  function wire(code) {
+    var m = /^(?:([\d,]+) )?([a-z]{2})(?:\/([a-z]{2}(?: [a-z]{2})?))?$/.exec(code || ''); if (!m) return null;
+    var st = m[3] ? m[3].split(' ') : [], W = V.wires, cs = [m[2]].concat(st);
+    if (!cs.every(function (c) { return W[c]; })) return null;
+    return {mm: m[1], cs: cs, id: m[2] + (m[3] ? '/' + m[3] : ''), t: W[m[2]][0] + (st.length ? ' с ' + st.map(function (c) { return W[c][1]; }).join(' и ') + (st.length > 1 ? ' полосами' : ' полосой') : '')};
+  }
+  function pinsOf(id) { return V.pins[id] || []; }
+  function wiresOf(col) { // все провода этого основного цвета: где какой
+    var out = [];
+    Object.keys(V.pins).forEach(function (n) { V.pins[n].forEach(function (g) { g.rows.forEach(function (r) { var w = wire(r[1]); if (w && w.cs[0] === col) out.push({node: n, group: g.t, pin: r[0], w: w, text: r[2]}); }); }); });
+    return out.sort(function (a, b) { return a.w.id < b.w.id ? -1 : a.w.id > b.w.id ? 1 : 0; });
+  }
+
   // ---------- поиск обычными словами
   var EN = "qwertyuiop[]asdfghjkl;'zxcvbnm,.`", RU = 'йцукенгшщзхъфывапролджэячсмитьбюё';
   function norm(s) { return String(s).toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я0-9]+/g, ' ').trim(); }
@@ -55,7 +69,13 @@ var CORE = (function () {
       index.push({kind: kind, id: id, name: f(name), codes: codes.map(function (c) { return norm(c).replace(/ /g, ''); }), words: f(words), text: f(text)});
     }
     V.symptoms.forEach(function (s) { add('s', s.id, s.n, [], s.kw, ''); });
-    Object.keys(V.nodes).forEach(function (k) { var n = V.nodes[k]; add('n', k, n.n + ' ' + n.s, n.c || [], n.kw || '', n.p); });
+    Object.keys(V.nodes).forEach(function (k) { 
+      var n = V.nodes[k], g = pinsOf(k), codes = [], say = [];
+      g.forEach(function (x) { codes = codes.concat(x.t.match(/[A-Z]\d+/g) || []); say.push(x.t); x.rows.forEach(function (r) { var w = wire(r[1]); if (/^[A-Z]/.test(r[0])) codes.push(r[0]); if (w && w.cs[1]) codes.push(w.id); say.push((w ? w.t + ' ' : '') + r[2]); }); });
+      (V.tests[k] || []).forEach(function (t) { say.push(t[0]); });
+      add('n', k, n.n + ' ' + n.s, (n.c || []).concat(codes), n.kw || '', n.p + ' ' + say.join(' '));
+    });
+    V.guides.forEach(function (g) { add('g', g.id, g.n, [], g.kw, g.d); });
     Object.keys(V.faults).forEach(function (k) { var f = V.faults[k]; add('f', k, f.n, [], f.kw || '', f.signs); });
     Object.keys(V.slots).forEach(function (k) {
       var u = V.slots[k], no = k.replace(/^[a-z]+/, '').toUpperCase();
@@ -227,6 +247,6 @@ var CORE = (function () {
     }
     return d + 'L' + P[P.length - 1].x.toFixed(1) + ' ' + P[P.length - 1].y.toFixed(1);
   }
-  return {linksOf: linksOf, faultsOf: faultsOf, viewsOf: viewsOf, boxOf: boxOf, slotView: slotView, slotName: slotName, slotsOf: slotsOf, source: source, search: search, describe: describe, part: part, shops: shops, partsIn: partsIn, relayout: relayout, geom: geom, box: box, route: route, path: path};
+  return {linksOf: linksOf, faultsOf: faultsOf, viewsOf: viewsOf, boxOf: boxOf, slotView: slotView, slotName: slotName, slotsOf: slotsOf, source: source, wire: wire, pinsOf: pinsOf, wiresOf: wiresOf, search: search, describe: describe, part: part, shops: shops, partsIn: partsIn, relayout: relayout, geom: geom, box: box, route: route, path: path};
 })();
 if (typeof module !== 'undefined') module.exports = CORE;

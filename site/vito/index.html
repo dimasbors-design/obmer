@@ -87,6 +87,16 @@ aside.on{display:flex}aside.full{max-height:none;top:calc(env(safe-area-inset-to
 .fl{border:1px solid var(--line);border-radius:14px;margin:10px 0;overflow:hidden}.fl summary{list-style:none;cursor:pointer;padding:12px 14px;min-height:52px}.fl summary::-webkit-details-marker{display:none}.fl summary>b{display:block;font-size:16px;line-height:1.25;margin:0 0 6px}.fl .in{padding:0 14px 14px}.fl h4{margin:12px 0 4px;font-size:14px;color:var(--muted);font-weight:600}.fl ol{margin:0;padding-left:20px}.fl li{margin:5px 0}
 .bd{display:inline-block;font-size:13px;font-weight:700;border-radius:7px;padding:3px 8px}.bd.no{background:var(--nobg);color:var(--no)}.bd.care{background:var(--carebg);color:var(--care)}.bd.ok{background:var(--okbg);color:var(--ok)}.more{color:var(--muted);font-size:13px;margin-left:8px}details[open] .more{display:none}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.chip{min-height:40px;padding:0 13px;border-radius:20px;background:var(--soft);font-weight:600;font-size:14px}
+/* контакты, цвета проводов, проверка тестером, таблицы */
+.jp{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:10px -16px 0;padding:0 16px 6px;background:var(--bg)}.jp::-webkit-scrollbar{display:none}.jp .chip{flex:none;min-height:38px;padding:0 12px}.full .jp{position:sticky;top:-12px;padding-top:6px;z-index:1}
+.pg{margin:0 0 8px}.pg>summary,.pg>h4{list-style:none;margin:0;padding:9px 0 5px;font-size:15px;font-weight:600;color:var(--ink)}.pg>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px}.pg>summary::-webkit-details-marker{display:none}.pg>summary::after{content:'';flex:none;width:8px;height:8px;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg);margin:-4px 4px 0 auto}.pg[open]>summary::after{transform:rotate(225deg);margin-top:4px}
+.pn{width:100%;border-collapse:collapse;font-size:15px}.pn td{padding:6px 0;border-top:1px solid var(--line);vertical-align:middle;line-height:1.25}.pn td+td{padding-left:10px}.pn td:first-child{width:1%}.pn td:last-child small{display:block;color:var(--muted);font-size:13px}.pn td.sw{width:1%}
+.no1{display:inline-block;min-width:34px;max-width:86px;padding:4px 7px;border-radius:7px;background:var(--board);color:var(--bink);font-weight:700;font-size:13px;line-height:1.15;text-align:center}
+.wr{display:block;width:40px;height:16px;border-radius:8px;border:1px solid var(--muted);background:var(--w)}.wr.no{border-style:dashed;background:none}
+.ts{border-top:1px solid var(--line);padding:8px 0}.ts b{display:block;font-weight:600}.ts .nv{display:inline-block;margin:4px 0 2px;padding:2px 9px;border-radius:7px;background:var(--okbg);color:var(--ok);font-weight:700;font-size:15px}.ts p{color:var(--muted);font-size:14px}.pb .ts p+p{margin-top:0}
+.gd p{margin-top:8px;color:var(--ink)}.gd .tb td:first-child{width:104px;font-weight:700;overflow-wrap:anywhere}.gd .tb td+td{font-weight:400;text-align:left}.gd .box p:first-child{margin-top:0}
+.cw{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:10px}.cw button{display:flex;align-items:center;gap:9px;min-height:48px;padding:6px 10px;border-radius:12px;background:var(--soft);border:2px solid transparent;font-weight:600;line-height:1.15}.cw button.on{border-color:var(--acc)}.cw small{display:block;font-weight:500;color:var(--muted)}.cw .wr{flex:0 0 34px}
+.wl{display:block;width:100%}.wl b{font-weight:600}
 /* симптомы, список, поиск */
 .page{padding:16px 14px;max-width:900px;margin:0 auto}.page>p{color:var(--muted);margin-top:4px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:10px;margin-top:14px}
@@ -109,11 +119,12 @@ aside.on{display:flex}aside.full{max-height:none;top:calc(env(safe-area-inset-to
  .pc .nd{gap:0;padding:1px 3px 3px;border-radius:10px;line-height:1.1}.pc .nd .art{margin:-1px 0 -2px}.pc .nd small{display:none}.pc.low .nd{flex-direction:row;text-align:left;gap:6px;padding:0 5px;border-radius:8px;line-height:1.04}.pc.low .nd .art{flex:0 0 42px;height:100%;margin:0}.pc.low .nd>span{flex:1}
  .pc .nd.ecu.tall{flex-direction:column;justify-content:center;gap:4px;text-align:center}.pc .nd.ecu.tall>span{flex:none;padding:3px 4px}.pc .nd.ecu.tall .art{flex:0 1 60px;height:auto;margin:0}
  #foot{display:block;position:sticky;bottom:0;height:42px;z-index:3}#info{position:absolute;left:0;right:0;bottom:0;min-height:42px;padding:5px 12px;font-size:13px;line-height:1.25}
+ .jp{position:sticky;top:-12px;padding-top:6px;z-index:1}.gd .tb td:first-child{width:130px}
  #map.boxed{padding:0 10px 8px}.pb,.ph{max-width:920px}.boxed .sl{min-height:36px}
  .open{padding-bottom:0}
  .page{padding:22px 24px}.grid{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}.tile .art{height:84px}.q .ans{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
 }
-@media (min-width:960px) and (max-width:1120px){.views button{padding:0 8px;font-size:13px}}
+@media (min-width:960px) and (max-width:1120px){.views{gap:4px;padding:2px 10px 6px}.views button{padding:0 6px;font-size:12.5px;letter-spacing:-.01em}}
 @media (min-width:960px) and (max-height:740px){.boxed .sl{min-height:28px;padding-top:1px;padding-bottom:1px}.boxed .lead{min-height:0}}
 @media (min-width:1500px){.cols:not(.few) .nm{display:block;font-size:12px}.cols:not(.few) .sl{gap:4px;padding:3px 4px}.cols:not(.few) .fz{width:30px}}
 @media (max-width:420px){.few .sl{font-size:12px;gap:4px;padding:3px 4px}.few .sl .no{width:15px}.few .fz{width:30px;font-size:13px}}
@@ -135,6 +146,7 @@ aside.on{display:flex}aside.full{max-height:none;top:calc(env(safe-area-inset-to
 <aside id="card" aria-label="Карточка узла"></aside>
 <div id="ov" role="dialog" aria-modal="true" aria-label="Как пользоваться"><div id="ovb"></div></div>
 <script src="data.js"></script>
+<script src="wires.js"></script>
 <script src="art.js"></script>
 <script src="core.js"></script>
 <script src="part.js"></script>

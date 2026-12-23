@@ -21,10 +21,23 @@ const keys = [];
 Object.keys(N).forEach(k => { const n = N[k]; keys.push(...n.src, ...(n.warnSrc || []), ...(n.facts || []).map(x => x[2]), ...(n.mom || []).map(x => x[2]), ...(n.tips || []).map(x => x[1])); });
 Object.keys(F).forEach(k => keys.push(...F[k].src));
 Object.keys(V.slots).forEach(k => keys.push(...V.slots[k].src));
+Object.keys(V.pins).forEach(k => V.pins[k].forEach(g => keys.push(g.src)));
+const TS = Object.keys(V.tests).flatMap(k => V.tests[k].map(t => [k, t])).concat(V.relayTest.map(t => ['реле', t]), V.fuseTest.map(t => ['предохранитель', t]));
+TS.forEach(x => keys.push(x[1][3])); V.guides.forEach(g => keys.push(...g.src)); keys.push(V.relayPins.src);
 ok('каждый источник раскрывается', keys.filter(k => !C.source(k)));
 ok('страницы книги в пределах 1–177', keys.map(C.source).filter(s => s && s.kind === 'book' && (s.page < 1 || s.page > 177)).map(s => s.t));
 ok('ни одной лишней ссылки', Object.keys(V.SRC).filter(k => !keys.includes(k)));
 ok('опасная опечатка книги показана предупреждением, а 90 Нм нет в моментах', /опечатка/.test(N.inj.warn) && !N.inj.mom.some(m => /90 Нм/.test(m[1])));
+
+// контакты, цвета проводов и проверка тестером
+const PG = Object.keys(V.pins).flatMap(k => V.pins[k].map(g => [k, g]));
+ok('контакты и проверки относятся к существующим узлам', Object.keys(V.pins).concat(Object.keys(V.tests)).filter(k => !N[k]));
+ok('у контакта есть номер, понятный цвет и назначение', PG.flatMap(([k, g]) => g.rows.filter(r => r.length !== 3 || !r[0] || !r[2] || (r[1] && !C.wire(r[1]))).map(r => k + ' ' + r)));
+ok('цвет из книги разбирается: основной, одна и две полосы', C.wire('1,5 gr/rt').t === 'серый с красной полосой' && C.wire('sw/bl gn').t === 'чёрный с синей и зелёной полосами' && C.wire('35 sw').mm === '35' && !C.wire('1,5 xx') && !C.wire(''));
+ok('у проверки есть что мерить, норма, вывод и источник', TS.filter(([, t]) => t.length !== 4 || t.some(x => !x)).map(String));
+ok('проверка тестером есть у каждого узла, где есть что мерить', Object.keys(N).filter(k => !V.tests[k] && !['camin', 'camex', 'idler'].includes(k)));
+ok('замок двери: «заперто» жёлто-чёрный, «отперто» зелёно-чёрный', ['lock', 'lwire', 'ldrv', 'lpas', 'lback'].filter(k => V.pins[k].some(g => g.rows.some(r => (/заперто|заперт/.test(r[2]) && !/ge\/sw/.test(r[1])) || (/отперт/.test(r[2]) && !/gn\/sw/.test(r[1]) && !/удар/.test(g.rows.map(x => x[2]).join()))))));
+ok('справочные таблицы заполнены', V.guides.filter(g => !g.n || !g.d || !g.kw || !g.parts.length || g.parts.some(p => !p.p && !p.rows)).map(g => g.id));
 
 // вопросы: каждый шаг существует, достижим и ведёт к поломкам, петель нет
 const e = [];
@@ -52,7 +65,7 @@ ok('ключи узлов, поломок и предохранителей не
 
 // описание своими словами: первой должна быть нужная поломка, симптом или предохранитель
 const said = {'при заводе маштны центральный замок закрываеться и вновь открываеться': 'f-lext', 'для закрытия авто на замок приходиться закрыть открыть и снова закрыть за одну минуту': 's-lock', 'возможно перетерты провода в двери водителя': 'f-lwire', 'боковая дверь не закрывается с брелка': 'f-lplate', 'не работает прикуриватель': 'u-col8',
-  'утром в мороз долго крутит и дымит белым': 'f-glow', 'глохнет когда прогреется, остынет и заводится': 'f-b73', 'едет до 3000 оборотов и не тянет в гору': 's-power', 'машина не заводится, стартер крутит нормально': 's-nostart', 'поворачиваю ключ тишина': 's-nocrank', 'сел аккумулятор за ночь': 's-drain', 'под капотом чух чух и запах газов': 'f-black', 'мигают поворотники быстро': 'u-colb', 'стекло водителя не опускается': 'u-dash3', 'после дождя в салоне мокро': 'f-fwet', 'wtynhfkmysq pfvjr yt hf,jnftn': 's-lock'};
+  'утром в мороз долго крутит и дымит белым': 'f-glow', 'глохнет когда прогреется, остынет и заводится': 'f-b73', 'едет до 3000 оборотов и не тянет в гору': 's-power', 'машина не заводится, стартер крутит нормально': 's-nostart', 'поворачиваю ключ тишина': 's-nocrank', 'сел аккумулятор за ночь': 's-drain', 'под капотом чух чух и запах газов': 'f-black', 'мигают поворотники быстро': 'f-turnf', 'двери закрываются и сразу открываются обратно': 'f-lsee', 'жму тормоз а загораются габариты': 'f-lampg', 'не горит задний ход': 'f-revf', 'стекло водителя не опускается': 'u-dash3', 'после дождя в салоне мокро': 'f-fwet', 'wtynhfkmysq pfvjr yt hf,jnftn': 's-lock'};
 Object.keys(said).forEach(q => { const r = C.describe(q), top = ['f', 's', 'u'].map(k => r[k][0] && k + '-' + r[k][0].id); ok('описание «' + q + '»', top.includes(said[q]) || [String(top)]); });
 ok('на постороннее описание программа не гадает', ['купил арбуз на рынке', 'стучит подвеска на кочках', '', 'привет'].filter(q => { const r = C.describe(q); return r.f.length + r.s.length + r.u.length; }));
 
@@ -64,7 +77,7 @@ ok('номер кузова в магазины не уходит', C.part('WDB6
 ok('из прочитанного с фото берутся только номера', C.partsIn(['8 WK842/13 T N MANN', 'A 638 730 03 35', 'OIL FILTER']).join() === 'A 638 730 03 35,WK842/13');
 
 // поиск
-const first = {'b39': 'n-b39', 'расходомер': 'n-b39', 'Y74': 'n-y74', 'не заводится': 's', 'стартер не крутит': 's-nocrank', 'нет тяги': 's-power', 'чёрный дым': 's-smoke', 'форсунку': 'n-inj', 'турбина': 'n-turbo', 'cnfhnth': 'n-starter', 'гениратор': 'n-alt', 'предохранитель 19': 'f-r41', 'P1187': 'f', 'егр': 'n-egr', 'пахнет соляркой': 's-smell', 'свечи': 'n-glow', 'тнвд': 'n-hpump', 'акб': 'n-batt', 'глохнет на горячую': 's-hot', 'обратка': 'n-preheat', 'центральный замок': 'n-lock', 'прикуриватель': 'u-col8', 'K37': 'u-rk37', 'печка': 'u'};
+const first = {'b39': 'n-b39', 'расходомер': 'n-b39', 'Y74': 'n-y74', 'не заводится': 's', 'стартер не крутит': 's-nocrank', 'нет тяги': 's-power', 'чёрный дым': 's-smoke', 'форсунку': 'n-inj', 'турбина': 'n-turbo', 'cnfhnth': 'n-starter', 'гениратор': 'n-alt', 'предохранитель 19': 'f-r41', 'P1187': 'f', 'егр': 'n-egr', 'пахнет соляркой': 's-smell', 'свечи': 'n-glow', 'тнвд': 'n-hpump', 'акб': 'n-batt', 'глохнет на горячую': 's-hot', 'обратка': 'n-preheat', 'центральный замок': 'n-lock', 'прикуриватель': 'u-col8', 'X53': 'n-lwire', 'rt/ws': 'n-lock', 'цвета проводов': 'g-colors', 'тестер': 'g-meter', 'массы кузова': 'g-mass', 'фара': 'n-hlamp', 'стоп-сигнал': 'n-b18', 'K37': 'u-rk37', 'печка': 'u'};
 Object.keys(first).forEach(q => { const r = C.search(q), top = r.slice(0, 3).map(x => x.kind + '-' + x.id); ok('поиск «' + q + '»', top.some(t => t === first[q] || t[0] === first[q]) || top.join(', ').split('|')); });
 ok('поиск бессмыслицы пуст', !C.search('ъъщщ').length && !C.search('').length);
 
