@@ -625,6 +625,8 @@ func (h *Hub) progsClean(id string, items []int, drop bool) error {
 		return fmt.Errorf("Ничего не отмечено.")
 	}
 	j.What = strings.Join(names, "; ")
+	// сначала остановить службу и убрать запуск, папку — последней: иначе она может быть занята
+	sort.SliceStable(j.acts, func(a, b int) bool { return j.acts[a].Kind != "quardir" && j.acts[b].Kind == "quardir" })
 	return h.secStart("prog", []secJournal{j}, "перед уборкой остатков", true, forget)
 }
 
