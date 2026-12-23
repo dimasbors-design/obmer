@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-const healthVersion = "0.2"
+const healthVersion = "0.3"
 
 const healthPS = `param([string]$Out = '')
 $ErrorActionPreference = 'SilentlyContinue'

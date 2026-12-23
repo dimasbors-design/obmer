@@ -32,7 +32,6 @@ Add-Type -AssemblyName Microsoft.VisualBasic
 
 # ---------- Папки и журнал ----------
 $Root = Split-Path -Parent $PSCommandPath
-$ToolsDir = Join-Path $Root 'Tools'
 $LogDir = Join-Path $Root 'Logs'
 try {
     New-Item -ItemType Directory -Force -Path $LogDir -ErrorAction Stop | Out-Null
@@ -42,7 +41,6 @@ try {
     $LogDir = Join-Path $env:TEMP 'MasterOchistki-Logs'
     New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
 }
-New-Item -ItemType Directory -Force -Path $ToolsDir -ErrorAction SilentlyContinue | Out-Null
 $Stamp = Get-Date -Format 'yyyy-MM-dd_HH-mm'
 $LogFile = Join-Path $LogDir "journal_$Stamp.txt"
 # во вкладке комплекса журнал дублируется рядом с файлом места — комплекс покажет его, если Мастерская закроется сама
@@ -560,98 +558,16 @@ function Remove-BigChecked {
 }
 
 # ============================================================
-#   ШАГ 4: Программы-помощники
+#   ШАГ 4: Подсказки к вкладкам «Чистки PiCi»
 # ============================================================
 $Tools = @(
-    @{ Key = 'wiztree'; Name = 'WizTree — что занимает место на диске'; Exe = @('WizTree64.exe', 'WizTree.exe');
-       Installed = @("$env:ProgramFiles\WizTree\WizTree64.exe", "${env:ProgramFiles(x86)}\WizTree\WizTree.exe");
-       Page = 'https://diskanalyzer.com/download';
-       Tips = "1. Слева вверху выберите диск C: и нажмите «Scan» (Сканировать).`r`n2. Вкладка «Tree View» — самые большие папки, «File View» — самые большие файлы. Квадраты внизу: чем больше, тем больше места.`r`n3. Удаляйте только своё: фильмы, старые установщики, архивы, копии телефонов, игры, в которые не играете.`r`n4. НЕ трогайте: папки Windows, Program Files, ProgramData, файлы pagefile.sys, hiberfil.sys, swapfile.sys.`r`n5. Удобнее всего: правый клик → «Open in Explorer» и удалить в проводнике в Корзину." },
-    @{ Key = 'bcu'; Name = 'Bulk Crap Uninstaller — удаление ненужных программ'; Exe = @('BCUninstaller.exe');
-       Installed = @("$env:ProgramFiles\BCUninstaller\BCUninstaller.exe", "${env:ProgramFiles(x86)}\BCUninstaller\BCUninstaller.exe");
-       Page = 'https://www.bcuninstaller.com/';
-       Tips = "1. При первом запуске можно согласиться с настройками по умолчанию.`r`n2. Сортируйте по колонке «Size» (размер) или «Install date» (дата установки) — сверху окажутся большие и старые программы.`r`n3. Отметьте галочками то, чем не пользуетесь (старые игры, пробные антивирусы, тулбары, «ускорители»).`r`n4. Нажмите «Uninstall» → в мастере оставьте «Quiet uninstall» если доступно → потом согласитесь на поиск остатков (Leftovers) и удалите только отмеченные зелёным/«Very good».`r`n5. НЕ удаляйте: драйверы (Intel, AMD, NVIDIA, Realtek), Microsoft Visual C++ Redistributable, .NET, антивирус, программы производителя ноутбука, если не уверены." },
-    @{ Key = 'rapr'; Name = 'DriverStore Explorer — старые копии драйверов'; Exe = @('Rapr.exe');
-       Installed = @();
-       Page = 'https://github.com/lostindark/DriverStoreExplorer/releases';
-       Tips = "1. Дождитесь, пока загрузится список драйверов.`r`n2. Справа нажмите «Select Old Driver(s)» — отметятся только СТАРЫЕ версии, текущие останутся.`r`n3. Нажмите «Delete Driver(s)».`r`n4. Галочку «Force Deletion» НЕ ставьте — тогда используемые драйверы удалить невозможно.`r`n5. Обычно освобождает 1–10 ГБ на компьютерах, которые давно обновлялись." }
+    @{ Name = 'Вкладка 9 «Место» — что занимает место на диске';
+       Tips = "1. Вверху окна откройте вкладку 9 «Место». Диск C: посчитается сам.`r`n2. Слева самые большие папки, справа карта: чем больше квадрат, тем больше места. Есть список самых больших файлов.`r`n3. Удаляйте только своё: фильмы, старые установщики, архивы, копии телефонов.`r`n4. Папки Windows, программ и настроек под замком: удалить их по ошибке нельзя.`r`n5. Всё удалённое уходит в Корзину." },
+    @{ Name = 'Вкладка 10 «Программы» — удаление ненужных программ';
+       Tips = "1. Вверху окна откройте вкладку 10 «Программы». Сверху списка самые большие.`r`n2. Отметьте то, чем не пользуетесь: старые игры, пробные антивирусы, тулбары, «ускорители».`r`n3. Нажмите «Удалить отмеченные». Программы удалятся по очереди, каждая своим удалением.`r`n4. Потом программа покажет остатки: папки, ярлыки, автозапуск. Они уходят в карантин, их можно вернуть.`r`n5. Драйверы, Visual C++ и .NET под замком: без них перестанут работать другие программы." },
+    @{ Name = 'Вкладка 6 «Здоровье» — старые копии драйверов';
+       Tips = "1. Вверху окна откройте вкладку 6 «Здоровье» и нажмите «Старые копии драйверов».`r`n2. Старые версии уже отмечены. Работающие драйверы отметить нельзя.`r`n3. Нажмите «Сохранить копию и удалить». Копия останется на другом диске или флешке.`r`n4. Если что-то пошло не так, нажмите «Вернуть» в журнале внизу вкладки.`r`n5. Обычно освобождает 1–10 ГБ на компьютерах, которые давно обновлялись." }
 )
-
-function Find-ToolExe($t) {
-    foreach ($e in $t.Exe) {
-        $f = Get-ChildItem -LiteralPath $ToolsDir -Recurse -File -Filter $e -ErrorAction SilentlyContinue | Select-Object -First 1
-        if ($f) { return $f.FullName }
-    }
-    foreach ($p in $t.Installed) { if ($p -and (Test-Path -LiteralPath $p)) { return $p } }
-    return $null
-}
-
-$DlSb = {
-    param($key, $dest)
-    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-    $ProgressPreference = 'SilentlyContinue'
-    $hdr = @{ 'User-Agent' = 'MasterOchistki' }
-    try {
-        $url = $null
-        if ($key -eq 'wiztree') {
-            $h = (Invoke-WebRequest -Uri 'https://diskanalyzer.com/download' -UseBasicParsing -Headers $hdr).Content
-            $m = [regex]::Match($h, 'files/wiztree_[0-9_]+_portable\.zip')
-            if ($m.Success) { $url = 'https://diskanalyzer.com/' + $m.Value }
-        } elseif ($key -eq 'bcu') {
-            $r = Invoke-RestMethod -Uri 'https://api.github.com/repos/Klocman/Bulk-Crap-Uninstaller/releases/latest' -UseBasicParsing -Headers $hdr
-            $a = $r.assets | Where-Object { $_.name -match 'portable' -and $_.name -match '\.zip$' } | Select-Object -First 1
-            if ($a) { $url = $a.browser_download_url }
-        } elseif ($key -eq 'rapr') {
-            $r = Invoke-RestMethod -Uri 'https://api.github.com/repos/lostindark/DriverStoreExplorer/releases/latest' -UseBasicParsing -Headers $hdr
-            $a = $r.assets | Where-Object { $_.name -match '\.zip$' } | Select-Object -First 1
-            if ($a) { $url = $a.browser_download_url }
-        }
-        if (-not $url) { return 'NOURL' }
-        $zip = Join-Path $env:TEMP ($key + '-download.zip')
-        Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing -Headers $hdr
-        New-Item -ItemType Directory -Force -Path $dest | Out-Null
-        Expand-Archive -LiteralPath $zip -DestinationPath $dest -Force
-        Get-ChildItem -LiteralPath $dest -Recurse -File | Unblock-File -ErrorAction SilentlyContinue
-        Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
-        return ('OK ' + $url)
-    } catch { return ('ERR ' + $_.Exception.Message) }
-}
-
-function Update-ToolCard($t) {
-    $exe = Find-ToolExe $t
-    $t.ExePath = $exe
-    if ($exe) {
-        $t.StateLabel.Text = 'Найдена: ' + $exe
-        $t.StateLabel.ForeColor = $C_Safe
-        $t.RunBtn.Text = 'Запустить'
-    } else {
-        $t.StateLabel.Text = 'Не найдена в папке Tools. Нажмите «Скачать» — мастер скачает портативную версию с официального сайта.'
-        $t.StateLabel.ForeColor = $C_Decide
-        $t.RunBtn.Text = 'Скачать'
-    }
-}
-
-function Invoke-Tool($t) {
-    if ($t.ExePath -and (Test-Path -LiteralPath $t.ExePath)) {
-        Write-Log ('Запуск: ' + $t.Name)
-        try { Start-Process -FilePath $t.ExePath -WorkingDirectory (Split-Path $t.ExePath) } catch { Say ('Не удалось запустить: ' + $_.Exception.Message) }
-        [void]$script:Done.Add('Запускалась программа: ' + $t.Name)
-        return
-    }
-    if (-not (Ask ("Скачать " + $t.Name + " с официального сайта в папку Tools?`r`n`r`nЕсли интернет не работает или скачивание не получится, откроется страница сайта — скачайте portable-версию и распакуйте её в папку:`r`n" + (Join-Path $ToolsDir $t.Key)))) { return }
-    Set-Busy $true
-    try {
-        $res = [string](Invoke-Bg $DlSb @($t.Key, (Join-Path $ToolsDir $t.Key)) ('Скачиваю ' + $t.Name))
-        Write-Log ('Скачивание ' + $t.Key + ': ' + $res)
-        if ($res -notlike 'OK*') {
-            Say ('Автоматически скачать не получилось. Сейчас откроется официальная страница — скачайте portable (zip) и распакуйте в папку ' + (Join-Path $ToolsDir $t.Key) + ', потом нажмите «Проверить снова».')
-            Start-Process $t.Page
-        }
-    } finally {
-        Set-Busy $false
-        Update-ToolCard $t
-    }
-}
 
 # ============================================================
 #   ШАГ 5: Автозагрузка и скорость
@@ -917,7 +833,7 @@ function Build-Report {
     [void]$L.Add('РЕКОМЕНДАЦИИ:')
     $rec = @()
     $pct = 0; if ($s.Total -gt 0) { $pct = [math]::Round(100 * $s.Free / $s.Total) }
-    if ($pct -lt 15) { $rec += "Свободно всего $pct% диска $SysDrive. Для нормальной работы нужно хотя бы 15–20%: перенесите фото/видео на другой диск или в облако, посмотрите WizTree (шаг 4)." }
+    if ($pct -lt 15) { $rec += "Свободно всего $pct% диска $SysDrive. Для нормальной работы нужно хотя бы 15–20%: перенесите фото/видео на другой диск или в облако, посмотрите вкладку 9 «Место»." }
     if (-not $s.IsSsd -and $s.DiskType -like 'HDD*') { $rec += 'Система стоит на жёстком диске (HDD). Замена на SSD — самое заметное ускорение: включение и запуск программ в 3–5 раз быстрее.' }
     if ($s.RamGB -gt 0 -and $s.RamGB -lt 7.5) { $rec += ('Оперативной памяти ' + $s.RamGB + ' ГБ. Для Windows 10/11 и браузера комфортно от 8 ГБ, лучше 16 ГБ.') }
     if ($s.Wear -ne $null -and $s.Wear -ge 80) { $rec += ('Износ SSD ' + $s.Wear + '% — сделайте копию важных файлов и планируйте замену диска.') }
@@ -1046,7 +962,7 @@ function Build-Welcome($p) {
     foreach ($t in @(
         '2 · Безопасная очистка — временные файлы, кэши, журналы',
         '3 · Крупные файлы — большие и забытые файлы в вашей папке',
-        '4 · Место, программы, драйверы — WizTree, удаление программ, старые драйверы',
+        '4 · Место, программы, драйверы — какие вкладки «Чистки PiCi» открыть',
         '5 · Автозагрузка и скорость — что стартует с Windows, питание, SSD',
         '6 · Шпаргалка команд — полезные адреса и инструменты Windows',
         '7 · Итог и рекомендации — сколько освободили и что ещё сделать')) {
@@ -1261,7 +1177,7 @@ function Enter-Big { if (-not $script:BigScanned) { $script:BigScanned = $true; 
 function Build-Tools($p) {
     $y = 10
     $p.Controls.Add((New-Label 'Что занимает место, ненужные программы, старые драйверы' 10 $y 780 36 $FontHead)); $y += 44
-    $p.Controls.Add((New-Label 'Три проверенные бесплатные программы. Мастер запускает их по очереди и подсказывает, что нажимать. Если программы нет в папке Tools — нажмите «Скачать».' 10 $y 780 44)); $y += 52
+    $p.Controls.Add((New-Label 'Это делают соседние вкладки «Чистки PiCi». Откройте их вверху окна, мастер останется на этом шаге. Ниже подсказки, что нажимать.' 10 $y 780 44)); $y += 52
     $n = 1
     foreach ($t in $Tools) {
         $gb = New-Object Windows.Forms.GroupBox
@@ -1272,48 +1188,26 @@ function Build-Tools($p) {
         $tips.Location = New-Object Drawing.Point(12, 26); $tips.Size = New-Object Drawing.Size(756, 130)
         $tips.Text = $t.Tips
         $gb.Controls.Add($tips)
-        $st = New-Label '' 12 158 756 22; $st.Font = $FontMain
-        $gb.Controls.Add($st)
-        $rb = New-Btn 'Запустить' 12 184 160 36
-        $rb.Tag = $t
-        $rb.Add_Click({ Invoke-Tool $this.Tag })
-        $gb.Controls.Add($rb)
-        $cb = New-Btn 'Проверить снова' 182 184 160 36
-        $cb.Tag = $t
-        $cb.Add_Click({ Update-ToolCard $this.Tag })
-        $gb.Controls.Add($cb)
-        $wb = New-Btn 'Сайт программы' 352 184 160 36
-        $wb.Tag = $t
-        $wb.Add_Click({ Start-Process $this.Tag.Page })
-        $gb.Controls.Add($wb)
-        $t.StateLabel = $st; $t.RunBtn = $rb
         $p.Controls.Add($gb)
         $y += 240; $n++
     }
     $script:ToolsTop = 100
 }
-# три программы — три колонки на всю высоту, у каждой свои подсказки и кнопки
+# три вкладки — три колонки на всю высоту, у каждой свои подсказки
 $script:Fitters['step3'] = {
     param($p, $w)
     $gbs = @($p.Controls | Where-Object { $_ -is [Windows.Forms.GroupBox] })
     if ($gbs.Count -eq 0) { return }
     $gap = 12; $top = $script:ToolsTop
     $three = ($w -ge 960)
-    if ($three) { $cw = [int](($w - 2 * $gap) / 3); $h = [math]::Max(420, $p.ClientSize.Height - $top - 14) } else { $cw = $w; $h = 330 }
+    if ($three) { $cw = [int](($w - 2 * $gap) / 3); $h = [math]::Max(420, $p.ClientSize.Height - $top - 14) } else { $cw = $w; $h = 230 }
     for ($i = 0; $i -lt $gbs.Count; $i++) {
         $gb = $gbs[$i]
         if ($three) { $x = 10 + $i * ($cw + $gap); $yy = $top } else { $x = 10; $yy = $top + $i * ($h + 10) }
         $gb.SetBounds($x, $yy + $p.AutoScrollPosition.Y, $cw, $h)
-        $c = $gb.Controls
-        $c[0].SetBounds(12, 28, $cw - 24, $h - 28 - 140)
-        $c[1].SetBounds(12, $h - 134, $cw - 24, 44)
-        $c[2].SetBounds(12, $h - 88, $cw - 24, 36)
-        $half = [int](($cw - 24 - 8) / 2)
-        $c[3].SetBounds(12, $h - 46, $half, 34)
-        $c[4].SetBounds(12 + $half + 8, $h - 46, $half, 34)
+        $gb.Controls[0].SetBounds(12, 28, $cw - 24, $h - 40)
     }
 }
-function Enter-Tools { foreach ($t in $Tools) { Update-ToolCard $t } }
 
 function Build-Speed($p) {
     $y = 10
@@ -1481,7 +1375,7 @@ $Steps = @(
     @{ Title = '1. Начало';                 Build = ${function:Build-Welcome}; Enter = ${function:Enter-Welcome} },
     @{ Title = '2. Безопасная очистка';     Build = ${function:Build-Clean};   Enter = ${function:Enter-Clean} },
     @{ Title = '3. Крупные файлы';          Build = ${function:Build-Big};     Enter = ${function:Enter-Big} },
-    @{ Title = '4. Место, программы, драйверы'; Build = ${function:Build-Tools}; Enter = ${function:Enter-Tools} },
+    @{ Title = '4. Место, программы, драйверы'; Build = ${function:Build-Tools}; Enter = $null },
     @{ Title = '5. Автозагрузка и скорость'; Build = ${function:Build-Speed};  Enter = ${function:Enter-Speed} },
     @{ Title = '6. Шпаргалка команд';       Build = ${function:Build-Cheats};  Enter = $null },
     @{ Title = '7. Итог и рекомендации';    Build = ${function:Build-Final};   Enter = ${function:Enter-Final} }

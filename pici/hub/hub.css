@@ -447,3 +447,5 @@ button.disk:hover, .disk.on { border-color: var(--or); }
 .pgsteps li::before { content: counter(pg); background: var(--or); color: #141414; font-weight: 800; border-radius: 5px; width: 26px; height: 26px; line-height: 26px; text-align: center; flex: none; }
 .pgleftt { table-layout: fixed; } .pgleftt th:nth-child(1) { width: 36px; } .pgleftt th:nth-child(3) { width: 160px; } .pgleftt .link { padding: 0; font: inherit; }
 .pgtwo #pgside .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; } .pgtwo #pgside .row + .note { margin: 12px 0 0; }
+/* десять плиток на широком экране — двумя рядами по пять */
+@media (min-width: 1500px) { .tiles { max-width: 1560px; grid-template-columns: repeat(5, minmax(0, 1fr)); } }
