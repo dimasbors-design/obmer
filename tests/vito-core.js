@@ -1,0 +1,72 @@
+// «Вито 638» без браузера: полнота данных, связи, источники, поиск, вопросы «что случилось», линии схем.
+const V = require('../site/vito/data.js'), C = require('../site/vito/core.js'), ART = require('../site/vito/art.js');
+const fs = require('fs'), path = require('path');
+let bad = 0;
+const ok = (name, list) => { const e = Array.isArray(list) ? list : list ? [] : ['не выполнено']; if (e.length) bad++; console.log((e.length ? 'FAIL ' : 'PASS ') + name + (e.length ? ': ' + e.slice(0, 6).join('; ') : '')); };
+const N = V.nodes, F = V.faults;
+
+// данные
+ok('у связей есть оба узла, вид и пояснение', V.links.filter(l => !N[l[0]] || !N[l[1]] || !V.types[l[2]] || !l[3]).map(String));
+ok('связи не повторяются', V.links.map(l => l.slice(0, 2).sort().join('-') + l[2]).filter((k, i, a) => a.indexOf(k) !== i));
+ok('у каждого узла есть назначение, место, источник и рисунок', Object.keys(N).filter(k => !N[k].p || !N[k].w || !(N[k].src || []).length || !ART.has(k)));
+ok('каждый узел с чем-то связан', Object.keys(N).filter(k => !C.linksOf(k).length));
+ok('каждый узел есть хотя бы на одной схеме', Object.keys(N).filter(k => !C.viewsOf(k).length));
+ok('у каждого узла есть поломки или связи с поломкой соседа', Object.keys(N).filter(k => !C.faultsOf(k).length && !C.linksOf(k).some(l => C.faultsOf(l.other).length)));
+ok('места на машине известны', Object.keys(N).filter(k => N[k].z && !V.zones[N[k].z]));
+ok('у поломки есть признаки, проверка, устранение, отметка «ехать» и источник', Object.keys(F).filter(k => !F[k].signs || !(F[k].chk || []).length || !F[k].fix || !{no: 1, care: 1, ok: 1}[F[k].d] || !F[k].src.length));
+ok('поломки ссылаются на существующие узлы', Object.keys(F).filter(k => F[k].at.some(n => !N[n])));
+
+// источники
+const keys = [];
+Object.keys(N).forEach(k => { const n = N[k]; keys.push(...n.src, ...(n.warnSrc || []), ...(n.facts || []).map(x => x[2]), ...(n.mom || []).map(x => x[2]), ...(n.tips || []).map(x => x[1])); });
+Object.keys(F).forEach(k => keys.push(...F[k].src));
+ok('каждый источник раскрывается', keys.filter(k => !C.source(k)));
+ok('страницы книги в пределах 1–177', keys.map(C.source).filter(s => s && s.kind === 'book' && (s.page < 1 || s.page > 177)).map(s => s.t));
+ok('ни одной лишней ссылки', Object.keys(V.SRC).filter(k => !keys.includes(k)));
+ok('опасная опечатка книги показана предупреждением, а 90 Нм нет в моментах', /опечатка/.test(N.inj.warn) && !N.inj.mom.some(m => /90 Нм/.test(m[1])));
+
+// вопросы: каждый шаг существует, достижим и ведёт к поломкам, петель нет
+const e = [];
+V.symptoms.forEach(s => {
+  const seen = {};
+  (function go(id, depth) {
+    const st = s.steps[id]; if (!st) return e.push(s.id + ' нет шага ' + id); if (depth > 9) return e.push(s.id + ' петля');
+    seen[id] = 1; if (st.r) st.r.forEach(f => F[f] || e.push(s.id + ' нет поломки ' + f)); else st.o.forEach(o => go(o[1], depth + 1));
+  })('a', 0);
+  Object.keys(s.steps).forEach(k => seen[k] || e.push(s.id + ' лишний шаг ' + k));
+});
+ok('вопросы приводят к существующим поломкам', e);
+const used = {}; V.symptoms.forEach(s => Object.values(s.steps).forEach(t => (t.r || []).forEach(f => used[f] = 1)));
+ok('до каждой поломки можно дойти вопросами', Object.keys(F).filter(k => !used[k]));
+
+// поиск
+const first = {'b39': 'n-b39', 'расходомер': 'n-b39', 'Y74': 'n-y74', 'не заводится': 's', 'стартер не крутит': 's-nocrank', 'нет тяги': 's-power', 'чёрный дым': 's-smoke', 'форсунку': 'n-inj', 'турбина': 'n-turbo', 'cnfhnth': 'n-starter', 'гениратор': 'n-alt', 'предохранитель 19': 'f-r41', 'P1187': 'f', 'егр': 'n-egr', 'пахнет соляркой': 's-smell', 'свечи': 'n-glow', 'тнвд': 'n-hpump', 'акб': 'n-batt', 'глохнет на горячую': 's-hot', 'обратка': 'n-preheat'};
+Object.keys(first).forEach(q => { const r = C.search(q), top = r.slice(0, 3).map(x => x.kind + '-' + x.id); ok('поиск «' + q + '»', top.some(t => t === first[q] || t[0] === first[q]) || top.join(', ').split('|')); });
+ok('поиск бессмыслицы пуст', !C.search('ъъщщ').length && !C.search('').length);
+
+// линии схем: на телефоне и ПК не проходят сквозь чужие детали и не выходят за край
+[344, 390, 700, 860].forEach(W => {
+  const er = [];
+  V.views.forEach(v => {
+    const g = C.geom(v, W), ids = Object.keys(v.at);
+    V.links.forEach(l => { const k = l[0] + '>' + l[1]; if (v.at[l[0]] && v.at[l[1]] && !v.way[k] && !(v.skip || []).includes(k)) er.push(v.id + ' нет линии ' + k); });
+    Object.keys(v.way).forEach(k => {
+      const pts = C.route(v, g, k), ab = k.split('>');
+      pts.forEach((p, i) => {
+        if (p.x < 2 || p.x > W - 2 || p.y < 0 || p.y > g.H) er.push(v.id + ' ' + k + ' за краем');
+        if (!i) return; const q = pts[i - 1];
+        if (Math.abs(p.x - q.x) > 1 && Math.abs(p.y - q.y) > 1) er.push(v.id + ' ' + k + ' косая');
+        ids.forEach(n => { const b = C.box(v, g, n), m = ab.includes(n) ? 1.5 : -2;
+          if (Math.max(p.x, q.x) > b.x + m && Math.min(p.x, q.x) < b.x + b.w - m && Math.max(p.y, q.y) > b.y + m && Math.min(p.y, q.y) < b.y + b.h - m) er.push(v.id + ' ' + k + ' сквозь ' + n); });
+      });
+    });
+    ids.forEach((a, i) => ids.slice(i + 1).forEach(b => { const p = C.box(v, g, a), q = C.box(v, g, b); if (p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h) er.push(v.id + ' ' + a + ' на ' + b); }));
+  });
+  ok('линии схем при ширине ' + W, [...new Set(er)]);
+});
+
+// файлы: всё для работы без сети перечислено в sw.js, обращений к чужим сайтам при загрузке нет
+const dir = path.join(__dirname, '../site/vito'), sw = fs.readFileSync(dir + '/sw.js', 'utf8'), html = fs.readFileSync(dir + '/index.html', 'utf8');
+ok('скрипты страницы есть в кэше', [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]).filter(f => !sw.includes("'" + f + "'") || !fs.existsSync(path.join(dir, f))));
+ok('страница не грузит ничего с чужих сайтов', !/(src|href)="https?:/.test(html));
+process.exit(bad ? 1 : 0);
