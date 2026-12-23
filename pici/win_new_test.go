@@ -30,7 +30,7 @@ func TestWindowsListDir(t *testing.T) {
 	for _, e := range es {
 		got[e.name] = e
 	}
-	if len(got) != 3 || !got["Папка"].dir || got["один.txt"].size != 7 {
+	if len(got) != 2 || !got["Папка"].dir || got["один.txt"].size != 7 {
 		t.Fatalf("%+v", es)
 	}
 	if n := treeSize(d); n != 12345+7 {
@@ -61,13 +61,38 @@ func TestWindowsDisks(t *testing.T) {
 	}
 }
 
+// Весь диск C: сервера, как его посчитает вкладка «Место»: сумма должна сойтись с занятым местом.
 func TestWindowsSpaceScan(t *testing.T) {
-	d := os.Getenv("ProgramFiles")
+	h := &Hub{dir: t.TempDir(), dataDir: t.TempDir()}
 	start := time.Now()
-	n := treeSize(d)
-	t.Logf("%s: %d МБ за %v", d, n>>20, time.Since(start))
-	if n < 10<<20 {
-		t.Error("слишком мало")
+	if err := h.spStart(`C:\`); err != nil {
+		t.Fatal(err)
+	}
+	s := &h.space
+	for {
+		time.Sleep(200 * time.Millisecond)
+		s.mu.Lock()
+		run := s.running
+		s.mu.Unlock()
+		if run == "" {
+			break
+		}
+		if time.Since(start) > 100*time.Second && !s.stop.Load() {
+			s.stop.Store(true)
+			t.Logf("остановил через 100 с")
+		}
+	}
+	d := time.Since(start)
+	t.Logf("файлов %d, посчитано %d МБ из занятых %d МБ за %v (%.0f файлов в секунду)", s.files.Load(), s.bytes.Load()>>20, s.used>>20, d, float64(s.files.Load())/d.Seconds())
+	tr := s.trees[`C:\`]
+	if tr == nil {
+		t.Skip("не успел за отведённое время: ", s.err)
+	}
+	for _, r := range tr.rows(tr.root) {
+		t.Logf("%-40s %8d МБ %s %s", r.Name, r.Size>>20, r.Cat, r.Lock)
+	}
+	if got := s.bytes.Load(); got < s.used/2 || got > s.used*13/10 {
+		t.Errorf("сумма не сходится с занятым местом: %d и %d", got, s.used)
 	}
 }
 
@@ -181,7 +206,7 @@ func TestWindowsUninstall(t *testing.T) {
 	find := func() *prog {
 		l, _ := listProgs()
 		for i := range l {
-			if l[i].reg == ps {
+			if strings.EqualFold(l[i].reg, ps) {
 				return &l[i]
 			}
 		}

@@ -36,6 +36,8 @@ func TestProgSortOut(t *testing.T) {
 		{prog{Name: "Microsoft Edge", cmd: `"C:\a\setup.exe"`}, "app", "win"},
 		{prog{Name: "NVIDIA Графический драйвер 591.86", cmd: `x.exe`}, "app", "drv"},
 		{prog{Name: "Realtek High Definition Audio Driver", cmd: `x.exe`}, "app", "drv"},
+		{prog{Name: "Canon G3010 series MP Drivers", cmd: `x.exe`}, "app", ""},
+		{prog{Name: "Microsoft ODBC Driver 17 for SQL Server", cmd: `x.exe`}, "app", "need"},
 		{prog{Name: "Driver Booster 11", cmd: `"C:\a\u.exe"`}, "app", ""}, // «ускорители драйверов» удалять можно
 		{prog{Name: "Старая", cmd: `"C:\Нет\u.exe"`}, "broken", ""},
 		{prog{Name: "На флешке", cmd: `"E:\x\u.exe"`}, "app", "off"},

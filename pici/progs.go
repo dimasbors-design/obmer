@@ -99,9 +99,9 @@ func winDir(p string) string {
 func winBase(p string) string { return p[strings.LastIndex(p, `\`)+1:] }
 
 var (
-	reNeedLib = regexp.MustCompile(`(?i)visual c\+\+|\.net (framework|runtime|core|desktop|sdk|host|apphost)|windows desktop runtime|asp\.net|directx|webview2|vulkan run ?time|\bopenal\b|physx|xna framework|visual studio 20\d\d tools for|vsto`)
+	reNeedLib = regexp.MustCompile(`(?i)visual c\+\+|\.net (framework|runtime|core|desktop|sdk|host|apphost)|windows desktop runtime|asp\.net|directx|webview2|vulkan run ?time|\bopenal\b|physx|xna framework|visual studio 20\d\d tools for|vsto|\bo(dbc|le db) driver`)
 	reDriver  = regexp.MustCompile(`(?i)драйвер|\bdrivers?\b|chipset|чипсет|rapid storage|management engine|high definition audio|^amd software|graphics command cent|панель управления nvidia|nvidia control panel|realtek audio|serial io`)
-	reJunkDrv = regexp.MustCompile(`(?i)driver\s?(booster|easy|genius|pack|max|hub|updater|fix|reviver|talent)|driverpack|snappy`)
+	reJunkDrv = regexp.MustCompile(`(?i)принтер|printer|\bscan|\bmp drivers|canon|epson|brother|xerox|pantum|driver\s?(booster|easy|genius|pack|max|hub|updater|fix|reviver|talent)|driverpack|snappy`)
 	reWinPart = regexp.MustCompile(`(?i)^microsoft edge( update| webview.*)?$|update health tools|^обновление для windows|^update for (microsoft )?windows|безопасность windows|windows security|windows defender`)
 	reStoreOK = regexp.MustCompile(`(?i)^(microsoft\.windowsstore|microsoft\.desktopappinstaller|microsoft\.storepurchaseapp|microsoft\.sechealthui)_`)
 )
@@ -120,7 +120,7 @@ func (p *prog) sortOut(exists func(string) bool) {
 	switch {
 	case reNeedLib.MatchString(p.Name):
 		p.Lock = "need"
-	case reDriver.MatchString(p.Name) && !reJunkDrv.MatchString(p.Name):
+	case reDriver.MatchString(p.Name) && !reJunkDrv.MatchString(p.Name): // принтеры и «ускорители драйверов» удалять можно
 		p.Lock = "drv"
 	case reWinPart.MatchString(p.Name) || reStoreOK.MatchString(p.full):
 		p.Lock = "win"

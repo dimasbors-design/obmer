@@ -815,7 +815,7 @@ func (h *Hub) spTrash(root string, ids []string) (map[string]any, error) {
 				}
 			}
 		}
-		if errs := recycle(list, t.disk.real); len(errs) > 0 {
+		if errs := only(recycle(list, t.disk.real)); len(errs) > 0 {
 			for f, e := range errs {
 				fails = append(fails, filepath.Base(f)+": "+e)
 				break
@@ -833,6 +833,9 @@ func (h *Hub) spTrash(root string, ids []string) (map[string]any, error) {
 	}
 	return res, nil
 }
+
+// only — первое из того, что вернула функция. В ветке темы 6.2 recycle возвращает ещё и список для отмены: с этой строкой собираются обе.
+func only(errs map[string]string, _ ...map[string]string) map[string]string { return errs }
 
 // ---------- кнопки ----------
 

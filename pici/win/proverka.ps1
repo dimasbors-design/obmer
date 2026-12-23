@@ -81,5 +81,23 @@ Write-Host 'Очистка диска: названия пунктов, кото
 $names = @(Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches' -ErrorAction SilentlyContinue | ForEach-Object { $_.PSChildName })
 Write-Host ('  ' + ($names -join ', '))
 Write-Host ('Схема питания: ' + ((powercfg /getactivescheme) -join ' '))
+Write-Host 'Мастерская, шаг 4: рисуется и подсказки помещаются'
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+foreach ($x in $master.FindAll({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -match '^(\$Font\w+|\$Tools|\$script:Fitters(\[.step3.\])?)$' }, $false)) { . ([scriptblock]::Create($x.Extent.Text)) }
+foreach ($x in $master.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -match '^(New-Label|New-Btn|Build-Tools)$' }, $false)) { . ([scriptblock]::Create($x.Extent.Text)) }
+foreach ($w in 1500, 1100, 800) {
+  $p = New-Object Windows.Forms.Panel; $p.Size = New-Object Drawing.Size($w, 700); $p.BackColor = [Drawing.Color]::FromArgb(230, 232, 235)
+  Build-Tools $p
+  & $script:Fitters['step3'] $p ($w - 20)
+  $cards = @($p.Controls | Where-Object { $_ -is [Windows.Forms.GroupBox] })
+  Check "ширина ${w}: три подсказки" ($cards.Count -eq 3)
+  foreach ($c in $cards) {
+    $t = $c.Controls[0]
+    $need = [Windows.Forms.TextRenderer]::MeasureText($t.Text, $t.Font, (New-Object Drawing.Size(($t.Width - 20), 9999)), 'WordBreak, TextBoxControl').Height
+    $head = [Windows.Forms.TextRenderer]::MeasureText($c.Text, $c.Font).Width
+    Check "ширина ${w}: «$($c.Text)» помещается (текст $need из $($t.Height), заголовок $head из $($c.Width))" ($need -le $t.Height -and $head -le $c.Width - 10)
+  }
+  $p.Dispose()
+}
 if ($script:bad) { Write-Host "Не прошло: $script:bad"; exit 1 }
 Write-Host 'Всё прошло'
