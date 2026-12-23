@@ -30,7 +30,7 @@ var (
 	pGetDriveTypeW         = kernel32.NewProc("GetDriveTypeW")
 	pGetVolumePathNameW    = kernel32.NewProc("GetVolumePathNameW")
 	pGetLongPathNameW      = kernel32.NewProc("GetLongPathNameW")
-	pGetDiskFreeSpaceExW   = kernel32.NewProc("GetDiskFreeSpaceExW")
+	pFreeSpace   = kernel32.NewProc("GetDiskFreeSpaceExW")
 )
 
 type shFileOpStruct struct {
@@ -174,14 +174,14 @@ func currentSID() (string, error) {
 	return u.User.Sid.String()
 }
 
-// diskFree: сколько байт свободно на диске, где лежит папка dir.
-func diskFree(dir string) (uint64, error) {
+// freeSpace: сколько байт свободно на диске, где лежит папка dir.
+func freeSpace(dir string) (uint64, error) {
 	p, err := syscall.UTF16PtrFromString(strings.TrimRight(dir, `\`) + `\`)
 	if err != nil {
 		return 0, err
 	}
 	var free uint64
-	r, _, e := pGetDiskFreeSpaceExW.Call(uintptr(unsafe.Pointer(p)), uintptr(unsafe.Pointer(&free)), 0, 0)
+	r, _, e := pFreeSpace.Call(uintptr(unsafe.Pointer(p)), uintptr(unsafe.Pointer(&free)), 0, 0)
 	if r == 0 {
 		return 0, e
 	}

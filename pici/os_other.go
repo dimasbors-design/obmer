@@ -31,7 +31,7 @@ func restoreFromBin(paths []string) map[string]error {
 	return errs
 }
 
-func diskFree(dir string) (uint64, error) {
+func freeSpace(dir string) (uint64, error) {
 	var st syscall.Statfs_t
 	if err := syscall.Statfs(dir, &st); err != nil {
 		return 0, err

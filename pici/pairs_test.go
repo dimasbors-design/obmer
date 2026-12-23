@@ -256,7 +256,7 @@ func TestBestKeepsCaptureDate(t *testing.T) {
 // Пункт 9: места не хватает — план не запускается.
 func TestSpaceCheck(t *testing.T) {
 	dir := t.TempDir()
-	free, err := diskFree(dir)
+	free, err := freeSpace(dir)
 	must(t, err)
 	if free == 0 {
 		t.Fatal("свободно 0")

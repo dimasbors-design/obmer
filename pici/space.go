@@ -28,7 +28,7 @@ func planSpace(pl *Plan) (need, free int64, ok bool) {
 	if pl.Kind == "sort" && pl.Move || pl.Bytes <= 0 {
 		return 0, 0, false
 	}
-	f, err := diskFree(existingDir(pl.Dest))
+	f, err := freeSpace(existingDir(pl.Dest))
 	if err != nil {
 		return pl.Bytes, 0, false
 	}
