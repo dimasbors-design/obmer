@@ -138,7 +138,7 @@ const Space = {
       return `<button class="disk ${x.root === this.root ? 'on' : ''}" data-sp="disk" data-root="${esc(x.root)}"><b>${esc(x.root.slice(0, 2))} ${esc(x.label)}</b><span class="note">свободно ${sz(x.free)} из ${sz(x.total)}</span><span class="meter"><i class="${p >= 93 ? 'bad' : p >= 80 ? 'wait' : 'ok'}" style="width:${p}%"></i></span></button>`; }).join('')}</div>`;
     if (!d) { $('#page').innerHTML = h + '<div class="empty">Дисков не видно.</div>'; return; }
     if (busy) h += `<div class="sect"><div class="shead"><span class="spin">⚙</span><b>Считаю диск ${esc(this.root.slice(0, 2))}</b><span class="note" style="margin:0">файлов: ${num(s.files)}</span><span class="sp" style="flex:1"></span><button class="btn small" data-sp="stop">■ Остановить</button></div>
-        <div class="meter big"><i class="ok" style="width:${s.pct || 1}%"></i></div><p class="note">Обычно это меньше минуты, большой диск с множеством файлов считается дольше. Программа только читает названия и размеры.</p></div>`;
+        <div class="meter big"><i class="ok" style="width:${s.pct || 1}%"></i></div><p class="note">Время зависит от диска и числа файлов: от минуты до нескольких минут. Программа только читает названия и размеры.</p></div>`;
     else if (!done) h += `<div class="sect">${s.err ? `<p class="tmsg bad">${esc(s.err)}</p>` : ''}<button class="btn or" data-sp="scan">Посчитать диск ${esc(this.root.slice(0, 2))}</button>${s.running ? ` <span class="note">Сейчас считается диск ${esc(s.running.slice(0, 2))}</span>` : ''}</div>`;
     else {
       const top = Math.max(1, ...(this.kids['0'] || []).map(r => r.size));

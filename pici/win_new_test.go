@@ -77,9 +77,9 @@ func TestWindowsSpaceScan(t *testing.T) {
 		if run == "" {
 			break
 		}
-		if time.Since(start) > 100*time.Second && !s.stop.Load() {
+		if time.Since(start) > 20*time.Second && !s.stop.Load() {
 			s.stop.Store(true)
-			t.Logf("остановил через 100 с")
+			t.Logf("остановил через 20 с")
 		}
 	}
 	d := time.Since(start)
@@ -318,7 +318,7 @@ func TestWindowsProgsWholePath(t *testing.T) {
 		}
 	}
 	type app struct{ name, root, key, dir, cfg, lnk string }
-	apps := []app{{name: "Писи Проба Общая", root: "HKLM"}, {name: "Писи Проба Своя", root: "HKCU"}}
+	apps := []app{{name: "PiciProba Common", root: "HKLM"}, {name: "PiciProba Own", root: "HKCU"}}
 	for i := range apps {
 		a := &apps[i]
 		a.key = a.root + `\Software\Microsoft\Windows\CurrentVersion\Uninstall\` + a.name
@@ -365,7 +365,7 @@ func TestWindowsProgsWholePath(t *testing.T) {
 	h.progsScan()
 	var keys []string
 	for _, p := range h.progs.list {
-		if strings.HasPrefix(p.Name, "Писи Проба") {
+		if strings.HasPrefix(p.Name, "PiciProba ") {
 			t.Logf("%+v", p)
 			keys = append(keys, p.Key)
 		}
