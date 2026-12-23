@@ -329,6 +329,8 @@ kbd { display: inline-block; margin-left: 6px; padding: 0 7px; border: 1px solid
 .onemode #tab-view { height: 100%; min-height: 560px; display: flex; flex-direction: column; padding: 14px 16px; }
 .onemode .shot { flex: 1; }
 .onemode .boxbar { margin: 12px 0 6px; }
+.onemode .box { min-width: 80px; }
+@media (max-height: 640px) { .onemode .film { display: none; } .onemode #tab-view { min-height: 480px; } .shotside .btn { padding: 7px 12px; } }
 
 /* ящики: перетаскивание на другое место */
 .box.dragging { opacity: .4; }
