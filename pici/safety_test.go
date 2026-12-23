@@ -5,6 +5,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -81,6 +82,7 @@ func TestSameNamesOldList(t *testing.T) {
 	put(t, a, "работа", old)
 	put(t, b, "дом", old.Add(time.Minute))
 	put(t, d+"/флешка/Смета.xlsx", "дом", old.Add(time.Minute))
+	writeText(t, d+"/флешка/.номер-диска", "AAAA") // в прежней версии номер не запоминался
 	am, bm := old.UnixNano(), old.Add(time.Minute).UnixNano()
 	m := testFiles(d)
 	m.Files = []*MFFile{
@@ -92,6 +94,29 @@ func TestSameNamesOldList(t *testing.T) {
 	allOK(t, m)
 	wantText(t, d+"/флешка/Смета.xlsx", "работа")
 	wantText(t, d+"/флешка/Дом/Смета.xlsx", "дом")
+}
+
+// список из прежней версии: одну копию изменили, другую удалили, третья на месте — флешка та же
+func TestOldListKnowsItsStick(t *testing.T) {
+	d, old := t.TempDir(), time.Now().Add(-time.Hour)
+	m := testFiles(d)
+	for i, n := range []string{"изменили", "удалили", "на месте"} {
+		put(t, d+"/дом/"+n+".txt", "дом", old)
+		put(t, d+"/флешка/"+n+".txt", "дом", old)
+		m.Files = append(m.Files, &MFFile{ID: fmt.Sprint(i), Path: d + "/дом/" + n + ".txt", Targets: []*MFTarget{{
+			Dir: d + "/флешка", SrcMod: old.UnixNano(), SrcSize: 6, CopyMod: old.UnixNano(), CopySize: 6, Status: "ok"}}})
+	}
+	put(t, d+"/флешка/изменили.txt", "правка на флешке", old.Add(time.Minute))
+	must(t, os.Remove(d+"/флешка/удалили.txt"))
+	writeText(t, d+"/флешка/.номер-диска", "AAAA")
+	m.pass()
+	for i, want := range []string{"conflict", "ok", "ok"} {
+		if x := m.Files[i].Targets[0]; x.Status != want || x.Other || x.Vol == "" {
+			t.Fatalf("%s: %s, номер %q (%s)", m.Files[i].Path, x.Status, x.Vol, x.Msg)
+		}
+	}
+	wantText(t, d+"/флешка/изменили.txt", "правка на флешке")
+	wantText(t, d+"/флешка/удалили.txt", "дом")
 }
 
 // копия одного файла не должна лечь на место оригинала другого
@@ -321,6 +346,9 @@ func TestMoveNoSpace(t *testing.T) {
 	d := moveHome(t)
 	big := d + "/дом/Documents/образ.iso"
 	writeText(t, big, "")
+	if runtime.GOOS == "windows" { // иначе Windows сразу занимает место под весь файл
+		must(t, exec.Command("fsutil", "sparse", "setflag", filepath.FromSlash(big)).Run())
+	}
 	must(t, os.Truncate(big, 1<<43)) // 8 ТБ
 	var m moveJob
 	root := runCollect(t, &m, d+"/E", "docs")

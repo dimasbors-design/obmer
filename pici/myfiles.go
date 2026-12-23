@@ -212,6 +212,7 @@ func (m *MyFiles) splitSameNames() {
 					// прежние версии программы затёрли копию первого файла этим: первому вернуть его копию
 					if ds, err := os.Stat(first.t.file(first.f)); err == nil && ds.ModTime().UnixNano() == t.CopyMod && ds.Size() == t.CopySize {
 						first.t.force = true
+						first.t.Vol, _ = volumeInfo(volumeRoot(first.t.Dir)) // копия на месте — диск наш
 					}
 				}
 				base := subName(filepath.Dir(f.Path))
@@ -267,6 +268,30 @@ func driveOf(p string) string {
 	return v + string(filepath.Separator)
 }
 
+// oldDiskIsOurs: в списке из прежней версии номера диска нет. Копию этого файла могли изменить или удалить,
+// но если в той же папке на месте копия другого файла, то диск прежний. Под замком m.mu.
+func (m *MyFiles) oldDiskIsOurs(dir, vol string) bool {
+	for _, f := range m.Files {
+		for _, t := range f.Targets {
+			if pathKey(t.Dir) != pathKey(dir) {
+				continue
+			}
+			if t.Vol == vol {
+				return true
+			}
+			if t.Vol != "" || t.CopyMod == 0 {
+				continue
+			}
+			if ds, err := os.Stat(t.file(f)); err == nil && ds.Size() == t.CopySize {
+				if same, shifted := sameStamp(ds.ModTime().UnixNano(), t.CopyMod); same || shifted {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 func (m *MyFiles) syncOne(f *MFFile, t *MFTarget, st os.FileInfo) {
 	name := filepath.Base(f.Path)
 	dst := t.file(f)
@@ -287,6 +312,9 @@ func (m *MyFiles) syncOne(f *MFFile, t *MFTarget, st os.FileInfo) {
 		if ds, err := os.Stat(dst); err == nil && !ours && ds.Size() == t.CopySize {
 			a, b := sameStamp(ds.ModTime().UnixNano(), t.CopyMod)
 			ours = a || b
+		}
+		if !ours && t.Vol == "" {
+			ours = m.oldDiskIsOurs(t.Dir, vol)
 		}
 		if !ours {
 			if !t.Other {
