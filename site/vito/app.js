@@ -268,16 +268,28 @@
 
   // ---------- переходы: адрес после # хранит место, поэтому «назад» на телефоне закрывает карточку
   // у каждого места в истории браузера свой номер и вид экрана: по ним работают стрелки у названия
-  var pos = -1, end = 0;
+  var pos = -1, end = 0, places = [], tipT = 0;
   function note() {
-    try { history.replaceState({i: pos, s: [st.tab, st.view, st.sym, st.trail, st.q, st.guide]}, ''); } catch (e) {}
-    document.querySelectorAll('#hist button').forEach(function (b) { b.disabled = b.dataset.hist < 0 ? pos < 1 : pos >= end; });
+    var s = [st.tab, st.view, st.sym, st.trail.slice(), st.q, st.guide]; places[pos] = {h: location.hash, s: s};
+    try { history.replaceState({i: pos, s: s}, ''); } catch (e) {}
+    document.querySelectorAll('#hist button').forEach(function (b) { b.setAttribute('aria-disabled', b.dataset.hist < 0 ? pos < 1 : pos >= end); });
+  }
+  function step(d) {
+    if (d < 0 ? pos < 1 : pos >= end) { // некуда: сказать об этом, а не молчать
+      $('tip').textContent = d < 0 ? 'Назад пока некуда. ' + (wide() ? 'Щёлкните' : 'Нажмите') + ' любую деталь или другую схему, и стрелка вернёт обратно.' : 'Вперёд пока некуда: эта стрелка работает после «назад».';
+      $('tip').className = 'on'; clearTimeout(tipT); tipT = setTimeout(function () { $('tip').className = ''; }, 4000); return;
+    }
+    var p = self !== top && places[pos + d]; // внутри чужой страницы историей браузера распоряжается она, идём по своему списку
+    if (!p) return history.go(d);
+    try { history.replaceState({i: pos + d, s: p.s}, '', p.h || '#'); } catch (e) { return history.go(d); }
+    apply(true);
   }
   function place() { // пришли на место: новое получает следующий номер, прошлое возвращает свой вид
     var h = history.state;
-    if (!h || !h.s) { end = ++pos; return; }
+    $('tip').className = '';
+    if (!h || !h.s) { end = ++pos; places.length = pos; return; }
     pos = h.i; end = Math.max(end, pos);
-    st.tab = h.s[0]; st.view = h.s[1]; st.sym = h.s[2]; st.trail = h.s[3]; st.q = $('q').value = h.s[4]; st.guide = h.s[5];
+    st.tab = h.s[0]; st.view = h.s[1]; st.sym = h.s[2]; st.trail = h.s[3].slice(); st.q = $('q').value = h.s[4]; st.guide = h.s[5];
   }
   function go(h) { if (location.hash === h) apply(); else location.hash = h; }
   function apply(moved) {
@@ -306,7 +318,7 @@
     var d = t.dataset;
     if (t.classList.contains('nd')) return go(st.node === d.id ? '#v-' + st.view : '#n-' + d.id);
     if (d.k) return wire(d.k);
-    if (d.hist) return history.go(+d.hist);
+    if (d.hist) return step(+d.hist);
     if (d.grp) { st.node = null; return go('#v-' + d.grp); }
     if (d.view) { st.node = null; return go('#v-' + d.view); }
     if (d.tab) { st.q = $('q').value = ''; var h = d.tab === 'map' ? '#v-' + st.view : '#' + d.tab; if (location.hash === h) { if (d.tab === 'sym') { st.sym = null; st.trail = []; } render(false); } else go(h); return; }

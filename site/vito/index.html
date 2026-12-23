@@ -27,7 +27,8 @@ a{color:var(--acc)}h1,h2,h3,p{margin:0}h2{font-size:22px;line-height:1.2}h3{font
 header{position:sticky;top:0;z-index:6;background:var(--board);color:var(--bink);padding:calc(env(safe-area-inset-top) + 8px) max(12px,env(safe-area-inset-right)) 8px max(12px,env(safe-area-inset-left));display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
 .brand{flex:1;line-height:1.15}.brand h1{font-size:20px}.brand span{font-size:13px;color:var(--bmut)}
 #help{width:44px;height:44px;border-radius:12px;background:var(--board2);text-align:center;font-weight:700;font-size:19px;flex:none}
-#hist{display:flex;gap:4px;flex:none}#hist button{width:44px;height:44px;border-radius:12px;background:var(--board2);display:grid;place-items:center}#hist svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}#hist button:disabled{opacity:.35;cursor:default}
+#hist{display:flex;gap:4px;flex:none}#hist button{width:44px;height:44px;border-radius:12px;background:var(--board2);display:grid;place-items:center}#hist svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}#hist [aria-disabled=true]{opacity:.35}
+#tip{position:fixed;z-index:9;top:calc(env(safe-area-inset-top) + 58px);left:12px;right:12px;max-width:430px;margin:auto;padding:12px 16px;border-radius:12px;background:var(--amber);color:#1b1503;font-size:15px;line-height:1.35;box-shadow:0 6px 24px rgba(0,0,0,.45);display:none}#tip.on{display:block}
 .find{position:relative;flex:1 0 100%}
 .find input{width:100%;height:46px;font:inherit;color:var(--bink);background:var(--board2);border:1px solid #38484e;border-radius:12px;padding:0 46px 0 14px}
 .find input::placeholder{color:var(--bmut)}.find input::-webkit-search-cancel-button{display:none}
@@ -110,7 +111,7 @@ aside.on{display:flex}aside.full{max-height:none;top:calc(env(safe-area-inset-to
 .empty{display:none}
 @media (min-width:960px){
  body{padding:0;display:grid;grid-template-columns:clamp(460px,46vw,820px) minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr);height:100vh;height:100dvh;overflow:hidden}
- header{grid-column:1/3;flex-wrap:nowrap;padding:5px 14px;position:static}.find input,#help,#hist button{height:42px}#clr{height:40px}.brand{flex:0 0 auto}.find{flex:1 1 260px;max-width:460px;margin-left:auto}
+ header{grid-column:1/3;flex-wrap:nowrap;padding:5px 14px;position:static}.find input,#help,#hist button{height:42px}#tip{left:186px;right:auto}#clr{height:40px}.brand{flex:0 0 auto}.find{flex:1 1 260px;max-width:460px;margin-left:auto}
  nav{position:static;order:0;border:0;background:none;padding:0;gap:6px}nav button{flex:none;min-height:44px;padding:0 16px;border-radius:12px;font-size:16px;color:var(--bink)}nav svg{display:none}nav .on{background:var(--board2);color:var(--amber)}
  main{overflow-y:auto;grid-column:1}main.dark{background:var(--board)}
  aside,aside.full{position:static;display:flex;max-height:none;border-radius:0;box-shadow:none;border-left:1px solid var(--line);grid-column:2;height:100%;overflow:hidden}
@@ -134,7 +135,7 @@ aside.on{display:flex}aside.full{max-height:none;top:calc(env(safe-area-inset-to
 <body>
 <header>
   <div class="brand"><h1>Вито 638</h1><span id="car"></span></div>
-  <div id="hist"><button data-hist="-1" aria-label="Назад, на прошлое место" title="Назад" disabled><svg viewBox="0 0 24 24"><path d="M20 12H5M11 5l-7 7 7 7"/></svg></button><button data-hist="1" aria-label="Вперёд" title="Вперёд" disabled><svg viewBox="0 0 24 24"><path d="M4 12h15M13 5l7 7-7 7"/></svg></button></div>
+  <div id="hist"><button data-hist="-1" aria-label="Назад, на прошлое место" title="Назад" aria-disabled="true"><svg viewBox="0 0 24 24"><path d="M20 12H5M11 5l-7 7 7 7"/></svg></button><button data-hist="1" aria-label="Вперёд" title="Вперёд" aria-disabled="true"><svg viewBox="0 0 24 24"><path d="M4 12h15M13 5l7 7-7 7"/></svg></button></div>
   <nav id="nav" aria-label="Разделы">
     <button data-tab="map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="8" height="6" rx="1.5"/><rect x="14" y="3" width="8" height="6" rx="1.5"/><rect x="8" y="15" width="8" height="6" rx="1.5"/><path d="M6 9v3h12V9M12 12v3"/></svg>Схема</button>
     <button data-tab="sym"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l10 17H2Z" stroke-linejoin="round"/><path d="M12 10v4M12 17v.5" stroke-linecap="round"/></svg>Что случилось</button>
@@ -143,6 +144,7 @@ aside.on{display:flex}aside.full{max-height:none;top:calc(env(safe-area-inset-to
   <button id="help" aria-label="Как пользоваться">?</button>
   <div class="find"><input id="q" type="search" autocomplete="off" enterkeyhint="search" placeholder="Деталь, симптом, код или номер" aria-label="Поиск"><button id="clr" aria-label="Очистить поиск" hidden>✕</button></div>
 </header>
+<div id="tip" role="status"></div>
 <div id="tabs"></div>
 <main id="main"></main>
 <aside id="card" aria-label="Карточка узла"></aside>
