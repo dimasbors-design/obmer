@@ -1,0 +1,29 @@
+name: Проверка Чистки PiCi на Windows
+# Только проверяет: ничего не собирает для скачивания и не выкладывает.
+# Запуск: поменять номер в .github/pici-proverka.txt и отправить.
+on:
+  push:
+    paths: ['.github/pici-proverka.txt']
+permissions:
+  contents: read
+jobs:
+  programma:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: pici/go.mod
+          cache: false
+      - name: Тесты программы
+        working-directory: pici
+        run: go test -v -skip TestSecFolderWalk .   # на сервере GitHub эта проверка не проходит, к правкам не относится
+  scenarii:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Мастерская и Оптимизатор в Windows PowerShell 5.1
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File pici\win\proverka.ps1

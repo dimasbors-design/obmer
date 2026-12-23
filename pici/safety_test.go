@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -19,6 +20,14 @@ func put(t *testing.T, p, s string, mod time.Time) {
 	t.Helper()
 	writeText(t, p, s)
 	must(t, os.Chtimes(p, mod, mod))
+}
+
+// needFakeDisk: подставной номер диска (.номер-диска) бывает только в проверке на Linux.
+func needFakeDisk(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("на Windows номер диска настоящий, подменить нельзя")
+	}
 }
 
 func wantText(t *testing.T, p, want string) {
@@ -146,6 +155,7 @@ func TestTwoVersionsInOneSecond(t *testing.T) {
 
 // пункт 4: другая флешка под той же буквой
 func TestForeignStick(t *testing.T) {
+	needFakeDisk(t)
 	d, old := t.TempDir(), time.Now().Add(-time.Hour)
 	src, stick := d+"/Паспорт.pdf", d+"/E"
 	put(t, src, "секрет", old)
@@ -211,6 +221,7 @@ func TestClockChangeIsNotConflict(t *testing.T) {
 
 // пункт 4: наборы в архив тоже не уходят на чужую флешку
 func TestPackForeignStick(t *testing.T) {
+	needFakeDisk(t)
 	d := t.TempDir()
 	writeText(t, d+"/раб/a.txt", "1")
 	writeText(t, d+"/E/.номер-диска", "AAAA")
@@ -263,6 +274,7 @@ func runCollect(t *testing.T, m *moveJob, dest string, keys ...string) string {
 }
 
 func TestMoveListsWhatWasNotCopied(t *testing.T) {
+	needFakeDisk(t)
 	d, old := moveHome(t), time.Now().Add(-time.Hour)
 	put(t, d+"/дом/Documents/план.txt", "план", old)
 	put(t, d+"/дом/Documents/закрыто/важное.txt", "важное", old)
