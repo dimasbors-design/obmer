@@ -78,6 +78,7 @@ type secState struct {
 	fixMsg  string
 	fixSrc  string // чьё это задание: как Src в журнале
 	fixProg string // сюда сценарий пишет, какое действие выполняет
+	fixKeep string // сообщение, которое остаётся, если новая часть дела ничего не скажет
 	fixDone func() // что сделать, когда сценарий закончил
 	eicar   string
 
@@ -398,7 +399,7 @@ func (h *Hub) secPoll() {
 			case res.RP != "":
 				s.fixMsg = "Точку восстановления Windows создать не удалось (" + res.RP + "). Исправления всё равно можно отменить в журнале ниже."
 			default:
-				s.fixMsg = ""
+				s.fixMsg = s.fixKeep
 			}
 			h.secFinish()
 		} else if time.Since(s.fixAt) > h.secPatience() {
@@ -471,7 +472,10 @@ func (h *Hub) secStart(src string, js []secJournal, what string, admin bool, don
 			acts = append(acts, a)
 		}
 	}
-	s.fixSrc = src
+	s.fixSrc, s.fixKeep = src, ""
+	if what == "" {
+		s.fixKeep = s.fixMsg // вторая часть того же дела: сообщение о точке восстановления остаётся
+	}
 	if err := h.secRunAs(ids, acts, admin, what != "", false, what); err != nil {
 		return err
 	}
@@ -536,7 +540,7 @@ func (h *Hub) secJ(id string) *secJournal {
 
 // secRun выполняет действия в скрипте с правами администратора. Вызывать под замком.
 func (h *Hub) secRun(ids []string, acts []secAct, restore, undo bool) error {
-	h.sec.fixSrc = ""
+	h.sec.fixSrc, h.sec.fixKeep = "", ""
 	return h.secRunAs(ids, acts, true, restore, undo, "перед исправлениями (Безопасность)")
 }
 
