@@ -36,6 +36,8 @@ type MFPack struct {
 	Size    int64     `json:"size,omitempty"`   // размер архива
 	Status  string    `json:"status,omitempty"` // ok | err | wait
 	Msg     string    `json:"msg,omitempty"`
+	// номер диска или флешки каждого места из Targets: буква бывает у разных, номер — нет
+	Vols    map[string]string `json:"vols,omitempty"`
 	running bool
 }
 
@@ -215,6 +217,10 @@ func (m *MyFiles) buildPack(id string, force bool) {
 	items := append([]string(nil), p.Items...)
 	name, dir, targets, oldSig, oldFile := p.Name, p.Dir, append([]string(nil), p.Targets...), p.Sig, p.File
 	p.Status, p.Msg = "wait", "Собираю архив…"
+	vols := map[string]string{}
+	for k, v := range p.Vols {
+		vols[k] = v
+	}
 	m.mu.Unlock()
 
 	finish := func(status, msg string, upd func(p *MFPack)) {
@@ -223,6 +229,12 @@ func (m *MyFiles) buildPack(id string, force bool) {
 			p.running = false
 			p.Status, p.Msg = status, msg
 			p.Last = time.Now()
+			p.Vols = map[string]string{}
+			for _, t := range p.Targets { // места могли поменять, пока собирался архив
+				if v := vols[pathKey(t)]; v != "" {
+					p.Vols[pathKey(t)] = v
+				}
+			}
 			if upd != nil {
 				upd(p)
 			}
@@ -248,7 +260,7 @@ func (m *MyFiles) buildPack(id string, force bool) {
 	if !force && sig == oldSig && oldFile != "" {
 		if _, err := os.Stat(oldFile); err == nil {
 			// ничего не менялось — только докопировать туда, где архива нет (например, флешку подключили)
-			fails := copyPackTo(oldFile, name, targets)
+			fails := copyPackTo(oldFile, name, targets, vols)
 			msg := "без изменений, новый архив не нужен"
 			if fails != "" {
 				finish("err", msg+"; не скопировано: "+fails, nil)
@@ -273,7 +285,7 @@ func (m *MyFiles) buildPack(id string, force bool) {
 	if st != nil {
 		size = st.Size()
 	}
-	fails := copyPackTo(dst, name, targets)
+	fails := copyPackTo(dst, name, targets, vols)
 	msg := fmt.Sprintf("собран %s: %d файлов, %s", filepath.Base(dst), len(es), humanSize(size))
 	status := "ok"
 	if len(missing) > 0 {
@@ -290,7 +302,8 @@ func (m *MyFiles) buildPack(id string, force bool) {
 }
 
 // copyPackTo копирует архив в каждое место и чистит там старые. Возвращает список неудач.
-func copyPackTo(src, name string, targets []string) string {
+// vols — запомненные номера дисков: на чужую флешку под той же буквой архив не попадёт.
+func copyPackTo(src, name string, targets []string, vols map[string]string) string {
 	var fails []string
 	sst, err := os.Stat(src)
 	if err != nil {
@@ -308,6 +321,15 @@ func copyPackTo(src, name string, targets []string) string {
 		if _, err := os.Stat(t); err != nil {
 			fails = append(fails, t+" (недоступно — диск или флешка не подключены?)")
 			continue
+		}
+		if vol, _ := volumeInfo(volumeRoot(t)); vol != "" {
+			if old := vols[pathKey(t)]; old != "" && old != vol {
+				if mine, _ := filepath.Glob(filepath.Join(t, globEscape(name)+" ????-??-??.zip")); len(mine) == 0 {
+					fails = append(fails, t+" (под этой буквой другой диск или флешка; если это ваша новая — уберите это место и добавьте снова)")
+					continue
+				}
+			}
+			vols[pathKey(t)] = vol
 		}
 		os.Remove(dst)
 		if err := copyFile(src, dst); err != nil {
@@ -442,6 +464,7 @@ func (m *MyFiles) packRoutes(api func(string, func(http.ResponseWriter, *http.Re
 				list := &p.Items
 				if q.What == "rmtarget" {
 					list = &p.Targets
+					delete(p.Vols, pathKey(q.Path))
 				}
 				var nl []string
 				for _, x := range *list {

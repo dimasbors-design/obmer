@@ -4,6 +4,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"net/http"
@@ -89,6 +90,9 @@ type movePart struct {
 	sized bool
 }
 
+// moveFail — файл или папка, которые не удалось скопировать, и почему.
+type moveFail struct{ path, why string }
+
 type moveJob struct {
 	mu      sync.Mutex
 	running bool
@@ -99,7 +103,118 @@ type moveJob struct {
 	err     string
 	parts   []*movePart
 	sizing  bool
+	stop    bool       // нажали «Остановить»
+	limit   int64      // предел размера файла на диске назначения (0 — нет)
+	fails   []moveFail // что не скопировалось
 }
+
+func (m *moveJob) stopped() bool { m.mu.Lock(); defer m.mu.Unlock(); return m.stop }
+func (m *moveJob) busy() bool    { m.mu.Lock(); defer m.mu.Unlock(); return m.running }
+
+func (m *moveJob) fail(path string, err error) {
+	why := err.Error()
+	var pe *fs.PathError
+	if errors.As(err, &pe) {
+		why = pe.Err.Error()
+	}
+	switch {
+	case errors.Is(err, fs.ErrPermission):
+		why = "нет доступа"
+	case errors.Is(err, fs.ErrNotExist):
+		why = "файл исчез, пока шло копирование"
+	}
+	m.set(func() { m.fails = append(m.fails, moveFail{path, why}) })
+}
+
+// begin готовит новое задание; false — предыдущее ещё идёт.
+func (m *moveJob) begin() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.running {
+		return false
+	}
+	m.running, m.stop, m.limit, m.fails = true, false, 0, nil
+	m.result, m.err, m.text = "", "", "Начинаю…"
+	m.done, m.total = 0, 0
+	return true
+}
+
+// isLink — ссылка на другую папку или файл (в том числе служебные «Моя музыка» в «Документах»).
+// Такие не копируем: то, на что они указывают, копируется само по себе.
+func isLink(p string, d fs.DirEntry) bool {
+	if d.Type()&(fs.ModeSymlink|fs.ModeIrregular) == 0 {
+		return false
+	}
+	_, err := os.Readlink(p)
+	return err == nil
+}
+
+func skipLink(d fs.DirEntry) error {
+	if d.IsDir() {
+		return fs.SkipDir
+	}
+	return nil
+}
+
+// ---------- сохранения игр ----------
+
+type saveRoot struct{ label, path string }
+
+// saveRoots — где игры хранят сохранения. label — папка внутри «Сохранения игр» на флешке.
+func saveRoots() []saveRoot {
+	home := os.Getenv("USERPROFILE")
+	if home == "" {
+		home, _ = os.UserHomeDir()
+	}
+	roam, local := os.Getenv("APPDATA"), os.Getenv("LOCALAPPDATA")
+	if roam == "" {
+		roam = filepath.Join(home, "AppData", "Roaming")
+	}
+	if local == "" {
+		local = filepath.Join(home, "AppData", "Local")
+	}
+	return []saveRoot{
+		{"Saved Games", filepath.Join(home, "Saved Games")},
+		{"Scrap Mechanic", filepath.Join(roam, "Axolot Games")},
+		{"Minecraft", filepath.Join(roam, ".minecraft", "saves")},
+		{"LocalLow", filepath.Join(home, "AppData", "LocalLow")},
+		{"Local", local},
+	}
+}
+
+// notGames — папки в LocalLow, которые к играм не относятся.
+var notGames = map[string]bool{"microsoft": true, "temp": true, "sun": true, "oracle": true, "adobe": true, "nvidia": true, "nvidia corporation": true, "amd": true, "intel": true, "google": true, "mozilla": true, "apple computer": true, "apple": true}
+
+// gameSaves — что именно копировать: пары «папка на флешке → папка на компьютере», только существующие.
+func gameSaves() []saveRoot {
+	var out []saveRoot
+	have := func(p string) bool { st, err := os.Stat(p); return err == nil && st.IsDir() }
+	for _, r := range saveRoots() {
+		switch r.label {
+		case "LocalLow":
+			ents, _ := os.ReadDir(r.path)
+			for _, e := range ents {
+				if e.IsDir() && !notGames[strings.ToLower(e.Name())] {
+					out = append(out, saveRoot{filepath.Join(r.label, e.Name()), filepath.Join(r.path, e.Name())})
+				}
+			}
+		case "Local": // игры на Unreal Engine: <Игра>\Saved\SaveGames
+			ents, _ := os.ReadDir(r.path)
+			for _, e := range ents {
+				if p := filepath.Join(r.path, e.Name(), "Saved", "SaveGames"); e.IsDir() && have(p) {
+					out = append(out, saveRoot{filepath.Join(r.label, e.Name(), "Saved", "SaveGames"), p})
+				}
+			}
+		default:
+			if have(r.path) {
+				out = append(out, r)
+			}
+		}
+	}
+	return out
+}
+
+const savesDir = "Сохранения игр"
 
 func userFolders() []*movePart {
 	home := os.Getenv("USERPROFILE")
@@ -123,23 +238,21 @@ func userFolders() []*movePart {
 		{Key: "video", Name: "Видео", Path: get("vid", "Videos")},
 		{Key: "music", Name: "Музыка", Path: get("mus", "Music")},
 		{Key: "down", Name: "Загрузки", Path: filepath.Join(home, "Downloads")},
+		{Key: "saves", Name: savesDir, Note: "Scrap Mechanic, Minecraft, папка «Saved Games» и другие известные места. Игры с облаком Steam подтянут сохранения сами"},
 		{Key: "browsers", Name: "Браузеры: закладки, вкладки, пароли", Note: "пароли откроются только у этого же пользователя — для другого ПК выгрузите их кнопкой во вкладке 1"},
 		{Key: "apps", Name: "Список установленных программ", Note: "на новом ПК поставлю их одной кнопкой"},
 		{Key: "wifi", Name: "Сети Wi-Fi с паролями", Note: "файлы с паролями — храните флешку в надёжном месте"},
 	}
 }
 
-func dirSize(p string) int64 {
+func dirSize(root string) int64 {
 	var n int64
-	filepath.WalkDir(p, func(_ string, d fs.DirEntry, err error) error {
+	filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil
 		}
-		if d.Type()&fs.ModeSymlink != 0 {
-			if d.IsDir() {
-				return fs.SkipDir
-			}
-			return nil
+		if isLink(p, d) {
+			return skipLink(d)
 		}
 		if !d.IsDir() {
 			if inf, err := d.Info(); err == nil {
@@ -167,7 +280,11 @@ func (m *moveJob) ensureParts() {
 		for _, p := range parts {
 			var s int64
 			if os.Getenv("PICI_DEMO") != "" {
-				s = map[string]int64{"desktop": 3 << 30, "docs": 12 << 30, "pics": 48 << 30, "video": 31 << 30, "music": 4 << 30, "down": 22 << 30}[p.Key]
+				s = map[string]int64{"desktop": 3 << 30, "docs": 12 << 30, "pics": 48 << 30, "video": 31 << 30, "music": 4 << 30, "down": 22 << 30, "saves": 3 << 29}[p.Key]
+			} else if p.Key == "saves" {
+				for _, g := range gameSaves() {
+					s += dirSize(g.path)
+				}
 			} else if p.Path != "" {
 				s = dirSize(p.Path)
 			}
@@ -208,14 +325,22 @@ func sameContent(a, b string) bool {
 // а версия с флешки кладётся рядом с пометкой «(из переезда)». kept — сколько таких файлов.
 func (m *moveJob) copyTree(src, dst string, keepMine bool) (ok, fail, kept int) {
 	filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return nil
+		if m.stopped() {
+			return fs.SkipAll
 		}
-		if d.Type()&fs.ModeSymlink != 0 {
-			if d.IsDir() {
+		if err != nil { // папка не открылась: всё, что в ней, не скопируется
+			if d != nil && isLink(p, d) {
+				return nil
+			}
+			fail++
+			m.fail(p, err)
+			if d != nil && d.IsDir() {
 				return fs.SkipDir
 			}
 			return nil
+		}
+		if isLink(p, d) {
+			return skipLink(d)
 		}
 		rel, _ := filepath.Rel(src, p)
 		t := filepath.Join(dst, rel)
@@ -230,6 +355,7 @@ func (m *moveJob) copyTree(src, dst string, keepMine bool) (ok, fail, kept int) 
 		inf, err := d.Info()
 		if err != nil {
 			fail++
+			m.fail(p, err)
 			return nil
 		}
 		skip := func() error { // файл уже на месте
@@ -254,9 +380,18 @@ func (m *moveJob) copyTree(src, dst string, keepMine bool) (ok, fail, kept int) 
 				kept++
 			}
 		}
-		m.set(func() { m.text = "Копирую: " + rel })
-		if err := copyFileKeepTime(p, t, inf.ModTime()); err != nil {
+		if m.limit > 0 && inf.Size() > m.limit {
 			fail++
+			m.fail(p, errors.New("файл больше 4 ГБ, а флешка в формате FAT32 такие не принимает (нужен exFAT или NTFS)"))
+			m.set(func() { m.done += inf.Size() })
+			return nil
+		}
+		m.set(func() { m.text = "Копирую: " + rel })
+		if err := copyFileStop(p, t, inf.ModTime(), m.stopped); errors.Is(err, errStopped) {
+			return fs.SkipAll
+		} else if err != nil {
+			fail++
+			m.fail(p, err)
 		} else {
 			ok++
 		}
@@ -266,24 +401,121 @@ func (m *moveJob) copyTree(src, dst string, keepMine bool) (ok, fail, kept int) 
 	return ok, fail, kept
 }
 
+// moveSrc — одна папка для копирования: откуда и куда.
+type moveSrc struct{ name, src, dst string }
+
+// sources — папки отмеченных частей.
+func (m *moveJob) sources(root string, parts []*movePart, keys map[string]bool) []moveSrc {
+	var out []moveSrc
+	for _, p := range parts {
+		if !keys[p.Key] {
+			continue
+		}
+		if p.Key == "saves" {
+			for _, g := range gameSaves() {
+				out = append(out, moveSrc{p.Name, g.path, filepath.Join(root, savesDir, g.label)})
+			}
+		} else if p.Path != "" {
+			if _, err := os.Stat(p.Path); err == nil {
+				out = append(out, moveSrc{p.Name, p.Path, filepath.Join(root, "Папки", p.Name)})
+			}
+		}
+	}
+	return out
+}
+
+// needBytes — сколько байт придётся записать: то, что на флешке уже лежит в том же виде, не считается.
+func (m *moveJob) needBytes(list []moveSrc) (need, total int64) {
+	for _, x := range list {
+		filepath.WalkDir(x.src, func(p string, d fs.DirEntry, err error) error {
+			if m.stopped() {
+				return fs.SkipAll
+			}
+			if err != nil {
+				return nil
+			}
+			if isLink(p, d) {
+				return skipLink(d)
+			}
+			if d.IsDir() {
+				return nil
+			}
+			inf, err := d.Info()
+			if err != nil {
+				return nil
+			}
+			total += inf.Size()
+			rel, _ := filepath.Rel(x.src, p)
+			if ti, err := os.Stat(filepath.Join(x.dst, rel)); err != nil || ti.Size() != inf.Size() || ti.ModTime().Before(inf.ModTime()) {
+				need += inf.Size()
+			}
+			return nil
+		})
+	}
+	return need, total
+}
+
+// lowSpace: не хватит ли места с запасом 2% и ещё 50 МБ (free < 0 — узнать не удалось, пробуем).
+func lowSpace(need, free int64) bool {
+	return need > 0 && free >= 0 && need+need/50+(50<<20) > free
+}
+
+const moveBusyText = "Сбор или раскладка уже идёт. Дождитесь конца или нажмите «Остановить»."
+const failListName = "НЕ СКОПИРОВАНО.txt"
+
+// writeFails сохраняет рядом со скопированным список того, что скопировать не удалось, и отдаёт фразу для окна.
+func (m *moveJob) writeFails(dir string) string {
+	m.mu.Lock()
+	list := append([]moveFail(nil), m.fails...)
+	m.mu.Unlock()
+	f := filepath.Join(dir, failListName)
+	if len(list) == 0 {
+		os.Remove(f) // список от прошлого раза больше не нужен
+		return ""
+	}
+	var sb strings.Builder
+	sb.WriteString("\uFEFFЭти файлы и папки не скопировались (" + time.Now().Format("02.01.2006 15:04") + "):\r\n\r\n")
+	for _, x := range list {
+		sb.WriteString(x.path + "\r\n    причина: " + x.why + "\r\n")
+	}
+	msg := fmt.Sprintf("Не скопировалось: %d. Первое: %s (%s).", len(list), list[0].path, list[0].why)
+	if os.WriteFile(f, []byte(sb.String()), 0o644) == nil {
+		msg += " Весь список: " + f
+	}
+	return msg
+}
+
 func (m *moveJob) collect(dest string, keys map[string]bool) {
 	defer m.set(func() { m.running = false })
 	root := filepath.Join(dest, "Переезд "+time.Now().Format("2006-01-02"))
-	os.MkdirAll(root, 0o755)
-	var total int64
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		m.set(func() {
+			m.text, m.err = "Не начато.", "В эту папку нельзя записывать: "+err.Error()
+		})
+		return
+	}
 	m.mu.Lock()
 	parts := m.parts
-	for _, p := range parts {
-		if keys[p.Key] {
-			total += p.Size
-		}
-	}
-	m.total, m.done = total, 0
+	m.text = "Считаю, хватит ли места…"
 	m.mu.Unlock()
+	list := m.sources(root, parts, keys)
+	need, total := m.needBytes(list)
+	if free := diskFree(root); lowSpace(need, free) && !m.stopped() {
+		os.Remove(root) // удалится, только если папка пустая
+		m.set(func() {
+			m.text = "Не начато: не хватает места."
+			m.err = fmt.Sprintf("Нужно %s, свободно %s. Снимите галочку с части папок или выберите другой диск.", humanSize(need), humanSize(free))
+		})
+		return
+	}
+	if _, fsName := volumeInfo(volumeRoot(root)); strings.HasPrefix(strings.ToUpper(fsName), "FAT") && !strings.EqualFold(fsName, "exFAT") {
+		m.set(func() { m.limit = 4<<30 - 1 })
+	}
+	m.set(func() { m.total, m.done = total, 0 })
 	var report []string
-	failed := 0
+	files := map[string]int{}
 	for _, p := range parts {
-		if !keys[p.Key] {
+		if !keys[p.Key] || m.stopped() {
 			continue
 		}
 		switch p.Key {
@@ -313,10 +545,22 @@ func (m *moveJob) collect(dest string, keys map[string]bool) {
 			runHidden(30*time.Second, "netsh", "wlan", "export", "profile", "key=clear", "folder="+wd)
 			report = append(report, "Сети Wi-Fi")
 		default:
-			ok, fail, _ := m.copyTree(p.Path, filepath.Join(root, "Папки", p.Name), false)
-			failed += fail
-			report = append(report, fmt.Sprintf("%s: %d файлов", p.Name, ok))
+			for _, x := range list {
+				if x.name == p.Name {
+					ok, _, _ := m.copyTree(x.src, x.dst, false)
+					files[p.Name] += ok
+				}
+			}
+			report = append(report, fmt.Sprintf("%s: %d файлов", p.Name, files[p.Name]))
 		}
+	}
+	stopped := m.stopped()
+	if stopped {
+		report = append(report, "", "ВНИМАНИЕ: сбор остановлен, скопировано не всё. Нажмите «Собрать» ещё раз и выберите то же место: продолжу с того же файла.")
+	}
+	bad := m.writeFails(root)
+	if bad != "" {
+		report = append(report, "", "Не всё удалось скопировать, список в файле «"+failListName+"».")
 	}
 	readme := "Здесь всё, что собрала программа «Чистка PiCi» для переезда (" + time.Now().Format("02.01.2006 15:04") + ").\r\n\r\n" +
 		strings.Join(report, "\r\n") + "\r\n\r\nНа новом компьютере: Чистка PiCi → вкладка 7 → «Разложить на этом ПК» → выберите эту папку.\r\n"
@@ -324,38 +568,74 @@ func (m *moveJob) collect(dest string, keys map[string]bool) {
 	m.set(func() {
 		m.result = root
 		m.text = "Готово."
-		if failed > 0 {
-			m.err = fmt.Sprintf("%d файлов не скопировались (заняты или нет доступа).", failed)
+		if stopped {
+			m.text = "Остановлено. Нажмите «Собрать» ещё раз и выберите то же место, чтобы продолжить."
 		}
+		m.err = bad
 	})
 	openPath(root)
 }
 
 func (m *moveJob) restore(src string) {
 	defer m.set(func() { m.running = false })
-	parts := userFolders()
-	var total int64
-	for _, p := range parts {
+	var list []moveSrc
+	for _, p := range userFolders() {
 		if d := filepath.Join(src, "Папки", p.Name); p.Path != "" {
 			if _, err := os.Stat(d); err == nil {
-				total += dirSize(d)
+				list = append(list, moveSrc{p.Name, d, p.Path})
 			}
+		}
+	}
+	for _, r := range saveRoots() {
+		d := filepath.Join(src, savesDir, r.label)
+		if _, err := os.Stat(d); err == nil {
+			list = append(list, moveSrc{savesDir, d, r.path})
+		}
+	}
+	m.set(func() { m.text = "Считаю, хватит ли места…" })
+	var total int64
+	byDisk := map[string][]moveSrc{} // «Документы» и «Видео» могут лежать на разных дисках
+	for _, x := range list {
+		d := volumeRoot(x.dst)
+		byDisk[d] = append(byDisk[d], x)
+	}
+	for disk, part := range byDisk {
+		need, t := m.needBytes(part)
+		total += t
+		if free := diskFree(disk); lowSpace(need, free) && !m.stopped() {
+			m.set(func() {
+				m.text = "Не начато: не хватает места."
+				m.err = fmt.Sprintf("Нужно %s, на диске %s свободно %s. Освободите место и повторите.", humanSize(need), disk, humanSize(free))
+			})
+			return
 		}
 	}
 	m.set(func() { m.total, m.done = total, 0 })
 	var report []string
 	kept := 0
-	for _, p := range parts {
-		d := filepath.Join(src, "Папки", p.Name)
-		if p.Path == "" {
-			continue
+	files := map[string]int{}
+	var order []string
+	for _, x := range list {
+		if m.stopped() {
+			break
 		}
-		if _, err := os.Stat(d); err != nil {
-			continue
-		}
-		ok, _, k := m.copyTree(d, p.Path, true)
+		ok, _, k := m.copyTree(x.src, x.dst, true)
 		kept += k
-		report = append(report, fmt.Sprintf("%s: %d файлов", p.Name, ok))
+		if _, seen := files[x.name]; !seen {
+			order = append(order, x.name)
+		}
+		files[x.name] += ok
+	}
+	for _, n := range order {
+		report = append(report, fmt.Sprintf("%s: %d файлов", n, files[n]))
+	}
+	if m.stopped() {
+		bad := m.writeFails(src)
+		m.set(func() {
+			m.text = "Остановлено. Нажмите «Разложить» ещё раз, чтобы продолжить."
+			m.result, m.err = strings.Join(report, " · "), bad
+		})
+		return
 	}
 	if ents, _ := os.ReadDir(filepath.Join(src, "Wi-Fi")); len(ents) > 0 {
 		m.set(func() { m.text = "Сети Wi-Fi…" })
@@ -373,11 +653,13 @@ func (m *moveJob) restore(src string) {
 		openConsole(`winget import -i "`+filepath.Join(src, "Программы", "программы.json")+`" --accept-package-agreements --accept-source-agreements --ignore-unavailable`, false)
 		report = append(report, "Программы ставятся в отдельном окне")
 	}
+	bad := m.writeFails(src)
 	m.set(func() {
 		m.text = "Готово."
 		m.result = strings.Join(report, " · ")
+		m.err = bad
 		if kept > 0 {
-			m.err = fmt.Sprintf("Не перезаписано файлов: %d. На этом компьютере они уже есть и отличаются. Ваши файлы не тронуты, версии с флешки лежат рядом с пометкой «(из переезда)».", kept)
+			m.err = strings.TrimSpace(bad + " " + fmt.Sprintf("Не перезаписано файлов: %d. На этом компьютере они уже есть и отличаются. Ваши файлы не тронуты, версии с флешки лежат рядом с пометкой «(из переезда)».", kept))
 		}
 	})
 }
@@ -476,8 +758,15 @@ func (h *Hub) moveRoutes(api func(string, func(http.ResponseWriter, *http.Reques
 		for _, k := range q.Keys {
 			keys[k] = true
 		}
-		m.set(func() { m.running, m.result, m.err, m.text = true, "", "", "Начинаю…" })
+		if !m.begin() {
+			hubErr(w, moveBusyText)
+			return
+		}
 		go m.collect(dest, keys)
+		hubJSON(w, "ok")
+	})
+	api("/api/move/stop", func(w http.ResponseWriter, r *http.Request) {
+		m.set(func() { m.stop = m.running; m.text = "Останавливаю…" })
 		hubJSON(w, "ok")
 	})
 	api("/api/move/restore", func(w http.ResponseWriter, r *http.Request) {
@@ -490,7 +779,10 @@ func (h *Hub) moveRoutes(api func(string, func(http.ResponseWriter, *http.Reques
 			hubErr(w, "Это не папка переезда: в ней нет файла «ЧТО ВНУТРИ.txt».")
 			return
 		}
-		m.set(func() { m.running, m.result, m.err, m.text = true, "", "", "Начинаю…" })
+		if !m.begin() {
+			hubErr(w, moveBusyText)
+			return
+		}
 		go m.restore(src)
 		hubJSON(w, "ok")
 	})

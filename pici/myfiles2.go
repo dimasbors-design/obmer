@@ -42,7 +42,8 @@ func hashFile(p string) (string, error) {
 // Если копия не совпала — значит, диск или флешка испортили файл: предупреждаем и не трогаем без решения.
 func (m *MyFiles) verify(force bool) {
 	type item struct {
-		id, src, dir   string
+		id, src, dir    string
+		dst             string
 		srcMod, srcSize int64
 	}
 	m.mu.Lock()
@@ -57,7 +58,7 @@ func (m *MyFiles) verify(force bool) {
 		}
 		for _, t := range f.Targets {
 			if t.Status == "ok" && (force || time.Since(t.Checked) > 7*24*time.Hour) {
-				list = append(list, item{f.ID, f.Path, t.Dir, t.SrcMod, t.SrcSize})
+				list = append(list, item{f.ID, f.Path, t.Dir, t.file(f), t.SrcMod, t.SrcSize})
 			}
 		}
 	}
@@ -75,7 +76,7 @@ func (m *MyFiles) verify(force bool) {
 		ok, checked := true, false
 		if st, err := os.Stat(it.src); err == nil && st.ModTime().UnixNano() == it.srcMod && st.Size() == it.srcSize {
 			a, e1 := hashFile(it.src)
-			b, e2 := hashFile(filepath.Join(it.dir, filepath.Base(it.src)))
+			b, e2 := hashFile(it.dst)
 			if e1 == nil && e2 == nil {
 				checked, ok = true, a == b
 			} else if e1 == nil && e2 != nil && !os.IsNotExist(e2) {

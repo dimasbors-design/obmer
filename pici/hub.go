@@ -121,20 +121,33 @@ func main() {
 	if win != nil {
 		go func() {
 			win.Wait()
-			for {
-				time.Sleep(3 * time.Second)
-				if time.Now().Unix()-h.lastPing.Load() > 15 {
-					h.exit()
-				}
-			}
+			h.watch(3*time.Second, 15)
 		}()
 	}
+	h.watch(10*time.Second, 120)
+}
+
+// watch закрывает программу, когда окно молчит дольше limit секунд.
+func (h *Hub) watch(step time.Duration, limit int64) {
+	prev := time.Now().Unix()
 	for {
-		time.Sleep(10 * time.Second)
-		if time.Now().Unix()-h.lastPing.Load() > 120 && os.Getenv("PICI_NO_EXIT") == "" {
+		time.Sleep(step)
+		now := time.Now().Unix()
+		if h.idle(prev, now, int64(step.Seconds()), limit) && os.Getenv("PICI_NO_EXIT") == "" {
 			h.exit()
 		}
+		prev = now
 	}
+}
+
+// idle: пора ли закрываться. Если между проверками прошло намного больше шага, компьютер спал:
+// окно тоже спало и не могло отозваться, поэтому отсчёт начинается заново. Пока идёт «Переезд», не закрываемся.
+func (h *Hub) idle(prev, now, step, limit int64) bool {
+	if now-prev > step+20 {
+		h.lastPing.Store(now)
+		return false
+	}
+	return now-h.lastPing.Load() > limit && !h.move.busy()
 }
 
 func hubAlive(dataDir string) bool {
@@ -287,6 +300,10 @@ func (h *Hub) routes() http.Handler {
 		hubJSON(w, map[string]string{"url": u})
 	})
 	api("/api/quit", func(w http.ResponseWriter, r *http.Request) {
+		if h.move.busy() {
+			hubErr(w, "Идёт «Переезд»: если закрыть программу сейчас, часть файлов не скопируется. Дождитесь конца или нажмите «Остановить» во вкладке 7.")
+			return
+		}
 		hubJSON(w, "ok")
 		go func() { time.Sleep(400 * time.Millisecond); h.exit() }()
 	})

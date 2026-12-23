@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -23,6 +24,9 @@ const oldDirName = "_Старые версии"
 
 type MFTarget struct {
 	Dir      string    `json:"dir"`
+	Sub      string    `json:"sub,omitempty"`    // подпапка внутри Dir: у другого файла там уже есть копия с таким же именем
+	Vol      string    `json:"vol,omitempty"`    // номер диска или флешки: буква бывает у разных, номер — нет
+	Other    bool      `json:"other,omitempty"`  // под этой буквой сейчас чужой диск, жду решения
 	Common   bool      `json:"common,omitempty"` // из «общих папок»
 	SrcMod   int64     `json:"srcMod,omitempty"` // время изменения оригинала, с которого сделана копия
 	SrcSize  int64     `json:"srcSize,omitempty"`
@@ -34,6 +38,11 @@ type MFTarget struct {
 	Checked  time.Time `json:"checked,omitempty"`  // когда копию последний раз сверяли с оригиналом по содержимому
 	CheckBad bool      `json:"checkBad,omitempty"` // при сверке копия не совпала с оригиналом
 	force    bool
+}
+
+// file — полный путь копии файла f в этом месте.
+func (t *MFTarget) file(f *MFFile) string {
+	return filepath.Join(t.Dir, t.Sub, filepath.Base(f.Path))
 }
 
 type MFFile struct {
@@ -145,6 +154,7 @@ func newID() string {
 func (m *MyFiles) pass() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.splitSameNames()
 	for _, f := range m.Files {
 		st, err := os.Stat(f.Path)
 		if err != nil || st.IsDir() {
@@ -167,6 +177,88 @@ func (m *MyFiles) pass() {
 	}
 }
 
+// splitSameNames: два файла с одинаковым именем не должны писаться в одну копию.
+// Первый остаётся как есть, следующему назначается подпапка с именем его папки. Под замком m.mu.
+func (m *MyFiles) splitSameNames() {
+	type owner struct {
+		f *MFFile
+		t *MFTarget
+	}
+	busy := map[string]owner{}
+	orig := map[string]*MFFile{}
+	done := map[*MFTarget]bool{}
+	for _, f := range m.Files {
+		orig[pathKey(f.Path)] = f
+	}
+	// сначала — уже сделанные копии, потом новые: готовую копию никуда не перекладываем
+	for _, copied := range []bool{true, false} {
+		for _, f := range m.Files {
+			for _, t := range f.Targets {
+				if (t.CopyMod != 0) != copied || done[t] {
+					continue
+				}
+				done[t] = true
+				key := pathKey(t.file(f))
+				taken := func(k string) bool {
+					_, a := busy[k]
+					o := orig[k]
+					return a || (o != nil && o != f)
+				}
+				if !taken(key) {
+					busy[key] = owner{f, t}
+					continue
+				}
+				if first, ok := busy[key]; ok && t.CopyMod != 0 && first.t.Status == "conflict" {
+					// прежние версии программы затёрли копию первого файла этим: первому вернуть его копию
+					if ds, err := os.Stat(first.t.file(first.f)); err == nil && ds.ModTime().UnixNano() == t.CopyMod && ds.Size() == t.CopySize {
+						first.t.force = true
+					}
+				}
+				base := subName(filepath.Dir(f.Path))
+				for n := 1; ; n++ {
+					t.Sub = base
+					if n > 1 {
+						t.Sub = fmt.Sprintf("%s (%d)", base, n)
+					}
+					key = pathKey(t.file(f))
+					if !taken(key) {
+						break
+					}
+				}
+				busy[key] = owner{f, t}
+				t.SrcMod, t.SrcSize, t.CopyMod, t.CopySize = 0, 0, 0, 0
+				t.CheckBad, t.Status, t.Msg = false, "wait", "Скоро скопирую"
+				m.logf(false, "%s → %s: там уже есть копия другого файла с таким именем, эта пойдёт в подпапку «%s»", f.Path, t.Dir, t.Sub)
+			}
+		}
+	}
+}
+
+// subName — имя подпапки по папке оригинала: «D:\Работа\2026» → «2026», «D:\» → «Диск D».
+func subName(dir string) string {
+	b := filepath.Base(dir)
+	if b == "." || b == "" || strings.ContainsAny(b, `\/:`) {
+		if v := strings.Trim(filepath.VolumeName(dir), `\/:`); v != "" && !strings.ContainsAny(v, `\/:`) {
+			return "Диск " + v
+		}
+		return "Ещё один"
+	}
+	return b
+}
+
+// sameStamp: то же время изменения. На флешках FAT32 хранится местное время, поэтому после перевода часов
+// все файлы «сдвигаются» ровно на час; сами файлы при этом не менялись.
+func sameStamp(a, b int64) (same, shifted bool) {
+	if a == b {
+		return true, false
+	}
+	d := a - b
+	if d < 0 {
+		d = -d
+	}
+	return false, d > int64(time.Hour-3*time.Second) && d < int64(time.Hour+3*time.Second)
+}
+
 func driveOf(p string) string {
 	v := filepath.VolumeName(p)
 	if v == "" {
@@ -177,6 +269,7 @@ func driveOf(p string) string {
 
 func (m *MyFiles) syncOne(f *MFFile, t *MFTarget, st os.FileInfo) {
 	name := filepath.Base(f.Path)
+	dst := t.file(f)
 	if _, err := os.Stat(driveOf(t.Dir)); err != nil {
 		if t.Status != "offline" {
 			t.Status = "offline"
@@ -188,11 +281,33 @@ func (m *MyFiles) syncOne(f *MFFile, t *MFTarget, st os.FileInfo) {
 		}
 		return
 	}
-	if err := os.MkdirAll(t.Dir, 0o755); err != nil {
+	if vol, _ := volumeInfo(volumeRoot(t.Dir)); vol != "" && vol != t.Vol {
+		// своя флешка — та, номер которой запомнили, или та, где лежит наша копия (номер меняется после форматирования)
+		ours := t.CopyMod == 0 && t.Vol == ""
+		if ds, err := os.Stat(dst); err == nil && !ours && ds.Size() == t.CopySize {
+			a, b := sameStamp(ds.ModTime().UnixNano(), t.CopyMod)
+			ours = a || b
+		}
+		if !ours {
+			if !t.Other {
+				m.logf(true, "%s → %s: под этой буквой сейчас другой диск или флешка, копию не делаю", name, t.Dir)
+			}
+			t.Status, t.Other = "offline", true
+			t.Msg = "Под этой буквой сейчас другой диск или флешка. Копию не делаю, жду прежнюю"
+			m.dirty = true
+			return
+		}
+		t.Vol = vol
+		m.dirty = true
+	}
+	if t.Other {
+		t.Other = false
+		m.dirty = true
+	}
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		m.setErr(f, t, "Не удалось создать папку: "+err.Error())
 		return
 	}
-	dst := filepath.Join(t.Dir, name)
 	srcMod, srcSize := st.ModTime().UnixNano(), st.Size()
 	ds, derr := os.Stat(dst)
 	force := t.force
@@ -202,7 +317,12 @@ func (m *MyFiles) syncOne(f *MFFile, t *MFTarget, st os.FileInfo) {
 		dMod, dSize := ds.ModTime().UnixNano(), ds.Size()
 		changedSeparately := false
 		if t.CopyMod != 0 {
-			changedSeparately = dMod != t.CopyMod || dSize != t.CopySize
+			same, shifted := sameStamp(dMod, t.CopyMod)
+			if shifted && dSize == t.CopySize && (t.SrcMod != srcMod || t.SrcSize != srcSize || sameContent(f.Path, dst)) {
+				same, t.CopyMod = true, dMod // перевели часы — запоминаем новое время копии
+				m.dirty = true
+			}
+			changedSeparately = !same || dSize != t.CopySize
 		} else if dMod != srcMod || dSize != srcSize {
 			// копия уже лежала там до нас: старее оригинала — обновим, новее — спросим
 			changedSeparately = dMod > srcMod
@@ -276,6 +396,25 @@ func (m *MyFiles) setErr(f *MFFile, t *MFTarget, msg string) {
 }
 
 func copyFileKeepTime(src, dst string, mod time.Time) error {
+	return copyFileStop(src, dst, mod, nil)
+}
+
+var errStopped = errors.New("остановлено")
+
+// stopReader прерывает чтение большого файла, когда человек нажал «Остановить».
+type stopReader struct {
+	r    io.Reader
+	stop func() bool
+}
+
+func (s stopReader) Read(b []byte) (int, error) {
+	if s.stop() {
+		return 0, errStopped
+	}
+	return s.r.Read(b)
+}
+
+func copyFileStop(src, dst string, mod time.Time, stop func() bool) error {
 	in, err := os.Open(src)
 	if err != nil {
 		return err
@@ -286,7 +425,11 @@ func copyFileKeepTime(src, dst string, mod time.Time) error {
 	if err != nil {
 		return err
 	}
-	if _, err := io.Copy(out, in); err != nil {
+	var from io.Reader = in
+	if stop != nil {
+		from = stopReader{in, stop}
+	}
+	if _, err := io.CopyBuffer(out, from, make([]byte, 1<<20)); err != nil {
 		out.Close()
 		os.Remove(tmp)
 		return err
@@ -304,7 +447,13 @@ func copyFileKeepTime(src, dst string, mod time.Time) error {
 	return nil
 }
 
-// backupOld откладывает прежнюю копию в «_Старые версии» и оставляет только последние Keep штук.
+// dailyDays и dailyMax: сколько дней держать по одной версии за день и до какого размера файла.
+const (
+	dailyDays = 30
+	dailyMax  = 100 << 20
+)
+
+// backupOld откладывает прежнюю копию в «_Старые версии».
 func (m *MyFiles) backupOld(dst string) error {
 	dir := filepath.Join(filepath.Dir(dst), oldDirName)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -313,24 +462,67 @@ func (m *MyFiles) backupOld(dst string) error {
 	base := filepath.Base(dst)
 	ext := filepath.Ext(base)
 	stem := strings.TrimSuffix(base, ext)
-	name := fmt.Sprintf("%s (%s)%s", stem, time.Now().Format("2006-01-02 15-04-05"), ext)
-	if err := os.Rename(dst, filepath.Join(dir, name)); err != nil {
+	st, err := os.Stat(dst)
+	if err != nil {
 		return err
 	}
+	now := time.Now()
+	at := now
+	var to string
+	for { // две версии в одну секунду не должны затереть друг друга
+		to = filepath.Join(dir, fmt.Sprintf("%s (%s)%s", stem, at.Format(verStamp), ext))
+		if _, err := os.Lstat(to); err != nil {
+			break
+		}
+		at = at.Add(time.Second)
+	}
+	if err := os.Rename(dst, to); err != nil {
+		return err
+	}
+	pruneVersions(dir, stem, ext, m.Keep, st.Size() <= dailyMax, now)
+	return nil
+}
+
+const verStamp = "2006-01-02 15-04-05"
+
+// versionTime: время из имени «Смета (2026-12-23 10-15-00).xlsx». Чужие имена, например «Смета (копия) (…).xlsx», не подходят.
+func versionTime(name, stem, ext string) (time.Time, bool) {
+	if len(name) != len(stem)+len(" (")+len(verStamp)+len(")")+len(ext) || !strings.EqualFold(name[:len(stem)], stem) {
+		return time.Time{}, false
+	}
+	rest := name[len(stem):]
+	if !strings.HasPrefix(rest, " (") || !strings.EqualFold(rest[2+len(verStamp):], ")"+ext) {
+		return time.Time{}, false
+	}
+	t, err := time.ParseInLocation(verStamp, rest[2:2+len(verStamp)], time.Local)
+	return t, err == nil
+}
+
+// pruneVersions оставляет последние keep версий и, если daily, ещё первую за каждый день последнего месяца:
+// первая отложенная за день — это файл, каким он был к началу этого дня.
+func pruneVersions(dir, stem, ext string, keep int, daily bool, now time.Time) {
+	type ver struct {
+		name string
+		t    time.Time
+	}
 	ents, _ := os.ReadDir(dir)
-	var mine []string
+	var mine []ver
 	for _, e := range ents {
-		n := e.Name()
-		if strings.HasPrefix(n, stem+" (") && strings.HasSuffix(n, ")"+ext) {
-			mine = append(mine, n)
+		if t, ok := versionTime(e.Name(), stem, ext); ok && !e.IsDir() {
+			mine = append(mine, ver{e.Name(), t})
 		}
 	}
-	sort.Strings(mine)
-	for len(mine) > m.Keep {
-		os.Remove(filepath.Join(dir, mine[0]))
-		mine = mine[1:]
+	sort.Slice(mine, func(i, j int) bool { return mine[i].t.Before(mine[j].t) })
+	seen := map[string]bool{}
+	for i, v := range mine {
+		day := v.t.Format("2006-01-02")
+		first := !seen[day]
+		seen[day] = true
+		if i >= len(mine)-keep || (daily && first && now.Sub(v.t) < dailyDays*24*time.Hour) {
+			continue
+		}
+		os.Remove(filepath.Join(dir, v.name))
 	}
-	return nil
 }
 
 // ---------- изменение списка ----------
@@ -433,6 +625,30 @@ func (m *MyFiles) replaceCopy(id, dir string) {
 	m.pass()
 }
 
+// adoptDisk: человек сказал «это моя новая флешка» — дальше копируем на неё.
+func (m *MyFiles) adoptDisk(id, dir string) {
+	m.mu.Lock()
+	drive := pathKey(driveOf(dir))
+	vol, _ := volumeInfo(volumeRoot(dir))
+	n := 0
+	for _, f := range m.Files {
+		for _, t := range f.Targets {
+			// одна флешка — один ответ: сразу для всех файлов, которые копируются на неё
+			if t.Other && pathKey(driveOf(t.Dir)) == drive {
+				t.Other, t.Vol = false, vol
+				t.SrcMod, t.SrcSize, t.CopyMod, t.CopySize = 0, 0, 0, 0
+				t.Status, t.Msg = "wait", "Скоро скопирую"
+				n++
+			}
+		}
+	}
+	if n > 0 {
+		m.logf(false, "%s: новый диск или флешка приняты, копирую туда файлов: %d", dir, n)
+	}
+	m.mu.Unlock()
+	m.pass()
+}
+
 func (m *MyFiles) setCommon(dir string, add bool) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -484,6 +700,8 @@ func (m *MyFiles) setCommon(dir string, add bool) error {
 
 type mfTargetView struct {
 	Dir    string `json:"dir"`
+	Sub    string `json:"sub,omitempty"`
+	Other  bool   `json:"other,omitempty"`
 	Common bool   `json:"common"`
 	Status string `json:"status"`
 	Msg    string `json:"msg"`
@@ -528,7 +746,7 @@ func (m *MyFiles) view() map[string]any {
 			v.Worst = "none"
 		}
 		for _, t := range f.Targets {
-			tv := mfTargetView{Dir: t.Dir, Common: t.Common, Status: t.Status, Msg: t.Msg}
+			tv := mfTargetView{Dir: t.Dir, Sub: t.Sub, Other: t.Other, Common: t.Common, Status: t.Status, Msg: t.Msg}
 			if t.Status == "ok" {
 				tv.Ago = agoText(t.LastOK)
 			}
@@ -608,6 +826,7 @@ func (h *Hub) filesRoutes(api func(string, func(http.ResponseWriter, *http.Reque
 	api("/api/files/rmtarget", func(w http.ResponseWriter, r *http.Request) { q := read(r); m.removeTarget(q.ID, q.Dir); done(w) })
 	api("/api/files/remove", func(w http.ResponseWriter, r *http.Request) { q := read(r); m.removeFile(q.ID); done(w) })
 	api("/api/files/replace", func(w http.ResponseWriter, r *http.Request) { q := read(r); m.replaceCopy(q.ID, q.Dir); done(w) })
+	api("/api/files/adopt", func(w http.ResponseWriter, r *http.Request) { q := read(r); m.adoptDisk(q.ID, q.Dir); done(w) })
 	api("/api/files/open", func(w http.ResponseWriter, r *http.Request) {
 		q := read(r)
 		m.mu.Lock()
@@ -620,6 +839,13 @@ func (h *Hub) filesRoutes(api func(string, func(http.ResponseWriter, *http.Reque
 		p := f.Path
 		if q.Dir != "" {
 			p = filepath.Join(q.Dir, filepath.Base(f.Path))
+			m.mu.Lock()
+			for _, t := range f.Targets {
+				if sameDir(t.Dir, q.Dir) {
+					p = t.file(f)
+				}
+			}
+			m.mu.Unlock()
 		}
 		switch q.What {
 		case "folder":

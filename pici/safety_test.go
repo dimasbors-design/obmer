@@ -1,0 +1,411 @@
+package main
+
+// Проверки версии 1.20 «Сохранность файлов» (номера — по разбору от 23.12.2026).
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func testFiles(dir string) *MyFiles {
+	return &MyFiles{path: filepath.Join(dir, "мои-файлы.json"), Keep: 5, quit: make(chan struct{})}
+}
+
+func put(t *testing.T, p, s string, mod time.Time) {
+	t.Helper()
+	writeText(t, p, s)
+	must(t, os.Chtimes(p, mod, mod))
+}
+
+func wantText(t *testing.T, p, want string) {
+	t.Helper()
+	if got := readText(t, p); got != want {
+		t.Fatalf("%s: %q вместо %q", p, got, want)
+	}
+}
+
+func allOK(t *testing.T, m *MyFiles) {
+	t.Helper()
+	for _, f := range m.Files {
+		for _, x := range f.Targets {
+			if x.Status != "ok" {
+				t.Fatalf("%s → %s: %s (%s)", f.Path, x.Dir, x.Status, x.Msg)
+			}
+		}
+	}
+}
+
+// пункт 2: одинаковые имена из разных папок
+func TestSameNamesDoNotOverwrite(t *testing.T) {
+	d, old := t.TempDir(), time.Now().Add(-time.Hour)
+	a, b, c := d+"/Работа/Смета.xlsx", d+"/Дом/Смета.xlsx", d+"/архив/Дом/Смета.xlsx"
+	put(t, a, "работа", old)
+	put(t, b, "дом", old.Add(time.Minute))
+	put(t, c, "архив дома", old.Add(2*time.Minute))
+	m := testFiles(d)
+	m.addFiles([]string{a, b, c})
+	must(t, m.setCommon(d+"/флешка", true))
+	for i := 0; i < 3; i++ {
+		m.pass()
+	}
+	allOK(t, m)
+	wantText(t, d+"/флешка/Смета.xlsx", "работа")
+	wantText(t, d+"/флешка/Дом/Смета.xlsx", "дом")
+	wantText(t, d+"/флешка/Дом (2)/Смета.xlsx", "архив дома")
+	// правка второго файла не трогает первый; сверка по содержимому берёт свою копию
+	put(t, b, "дом 2", old.Add(5*time.Minute))
+	m.pass()
+	m.verify(true)
+	allOK(t, m)
+	wantText(t, d+"/флешка/Смета.xlsx", "работа")
+	wantText(t, d+"/флешка/Дом/Смета.xlsx", "дом 2")
+}
+
+// пункт 2: список из прежней версии, где второй файл уже затёр копию первого
+func TestSameNamesOldList(t *testing.T) {
+	d, old := t.TempDir(), time.Now().Add(-time.Hour)
+	a, b := d+"/Работа/Смета.xlsx", d+"/Дом/Смета.xlsx"
+	put(t, a, "работа", old)
+	put(t, b, "дом", old.Add(time.Minute))
+	put(t, d+"/флешка/Смета.xlsx", "дом", old.Add(time.Minute))
+	am, bm := old.UnixNano(), old.Add(time.Minute).UnixNano()
+	m := testFiles(d)
+	m.Files = []*MFFile{
+		{ID: "1", Path: a, Targets: []*MFTarget{{Dir: d + "/флешка", SrcMod: am, SrcSize: 12, CopyMod: am, CopySize: 12, Status: "conflict"}}},
+		{ID: "2", Path: b, Targets: []*MFTarget{{Dir: d + "/флешка", SrcMod: bm, SrcSize: 6, CopyMod: bm, CopySize: 6, Status: "ok"}}},
+	}
+	m.pass()
+	m.pass()
+	allOK(t, m)
+	wantText(t, d+"/флешка/Смета.xlsx", "работа")
+	wantText(t, d+"/флешка/Дом/Смета.xlsx", "дом")
+}
+
+// копия одного файла не должна лечь на место оригинала другого
+func TestCopyNeverHitsAnotherOriginal(t *testing.T) {
+	d, old := t.TempDir(), time.Now().Add(-time.Hour)
+	a, b := d+"/Дом/Смета.xlsx", d+"/Работа/Смета.xlsx"
+	put(t, a, "дом", old)
+	put(t, b, "работа", old.Add(time.Minute))
+	m := testFiles(d)
+	m.addFiles([]string{a, b})
+	must(t, m.addTarget(m.Files[1].ID, d+"/Дом"))
+	m.pass()
+	wantText(t, a, "дом")
+	wantText(t, d+"/Дом/Работа/Смета.xlsx", "работа")
+}
+
+// пункт 3: вчерашняя версия переживает много сохранений за день
+func TestDailyVersionSurvives(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 12, 23, 20, 0, 0, 0, time.Local)
+	name := func(stem string, at time.Time) string {
+		return filepath.Join(dir, fmt.Sprintf("%s (%s).xlsx", stem, at.Format(verStamp)))
+	}
+	morning := time.Date(2026, 12, 23, 9, 0, 0, 0, time.Local)
+	for i := 0; i < 12; i++ { // сегодня: первая отложенная — вчерашнее состояние
+		writeText(t, name("Смета", morning.Add(time.Duration(i)*time.Minute)), fmt.Sprint(i))
+	}
+	for i := 1; i <= 40; i++ { // по две в каждый из прошлых дней
+		writeText(t, name("Смета", morning.AddDate(0, 0, -i)), "первая")
+		writeText(t, name("Смета", morning.AddDate(0, 0, -i).Add(time.Hour)), "вторая")
+	}
+	copyName := name("Смета (копия)", morning)
+	writeText(t, copyName, "чужая")
+	pruneVersions(dir, "Смета", ".xlsx", 5, true, now)
+	if _, err := os.Stat(name("Смета", morning)); err != nil {
+		t.Fatal("вчерашнее состояние файла удалено")
+	}
+	if _, err := os.Stat(copyName); err != nil {
+		t.Fatal("удалена версия другого файла «Смета (копия)»")
+	}
+	if n := len(ls(dir)); n != 1+5+1+29 { // сегодня 1+5, прошлые 29 дней по одной, и чужая
+		t.Fatalf("осталось %d версий", n)
+	}
+	pruneVersions(dir, "Смета", ".xlsx", 5, false, now) // большой файл: только последние
+	if n := len(ls(dir)); n != 5+1 {
+		t.Fatalf("для большого файла осталось %d версий", n)
+	}
+}
+
+func TestTwoVersionsInOneSecond(t *testing.T) {
+	d := t.TempDir()
+	m := testFiles(d)
+	for _, s := range []string{"1", "2", "3"} {
+		writeText(t, d+"/Смета.xlsx", s)
+		must(t, m.backupOld(d+"/Смета.xlsx"))
+	}
+	if n := len(ls(d + "/" + oldDirName)); n != 3 {
+		t.Fatalf("версий %d вместо 3", n)
+	}
+}
+
+// пункт 4: другая флешка под той же буквой
+func TestForeignStick(t *testing.T) {
+	d, old := t.TempDir(), time.Now().Add(-time.Hour)
+	src, stick := d+"/Паспорт.pdf", d+"/E"
+	put(t, src, "секрет", old)
+	writeText(t, stick+"/.номер-диска", "AAAA")
+	m := testFiles(d)
+	m.addFiles([]string{src})
+	must(t, m.setCommon(stick, true))
+	m.pass()
+	allOK(t, m)
+	// вставили чужую
+	must(t, os.Rename(stick, d+"/моя"))
+	writeText(t, stick+"/.номер-диска", "BBBB")
+	put(t, src, "секрет 2", old.Add(time.Minute))
+	m.pass()
+	if _, err := os.Stat(stick + "/Паспорт.pdf"); err == nil {
+		t.Fatal("файл скопирован на чужую флешку")
+	}
+	x := m.Files[0].Targets[0]
+	if x.Status != "offline" || !x.Other {
+		t.Fatalf("статус %s, other=%v", x.Status, x.Other)
+	}
+	// вернули свою: копия обновляется сама
+	must(t, os.RemoveAll(stick))
+	must(t, os.Rename(d+"/моя", stick))
+	m.pass()
+	allOK(t, m)
+	wantText(t, stick+"/Паспорт.pdf", "секрет 2")
+	// новая флешка, человек согласился
+	must(t, os.RemoveAll(stick))
+	writeText(t, stick+"/.номер-диска", "CCCC")
+	m.pass()
+	m.adoptDisk(m.Files[0].ID, stick)
+	allOK(t, m)
+	wantText(t, stick+"/Паспорт.pdf", "секрет 2")
+	// номер сменился, но наша копия на месте (диск-облако, форматирование с возвратом файлов): вопросов нет
+	writeText(t, stick+"/.номер-диска", "DDDD")
+	m.pass()
+	allOK(t, m)
+	if m.Files[0].Targets[0].Vol != "DDDD" {
+		t.Fatal("новый номер не запомнен")
+	}
+}
+
+// мелочь: перевод часов на флешке FAT32
+func TestClockChangeIsNotConflict(t *testing.T) {
+	d, old := t.TempDir(), time.Now().Add(-48*time.Hour)
+	src, dst := d+"/a.txt", d+"/флешка/a.txt"
+	put(t, src, "текст", old)
+	m := testFiles(d)
+	m.addFiles([]string{src})
+	must(t, m.setCommon(d+"/флешка", true))
+	m.pass()
+	must(t, os.Chtimes(dst, old.Add(time.Hour), old.Add(time.Hour)))
+	m.pass()
+	allOK(t, m)
+	// настоящая правка копии по-прежнему видна, даже если размер и сдвиг совпали
+	put(t, dst, "другй", old.Add(2*time.Hour))
+	m.pass()
+	if s := m.Files[0].Targets[0].Status; s != "conflict" {
+		t.Fatalf("правка копии не замечена: %s", s)
+	}
+}
+
+// пункт 4: наборы в архив тоже не уходят на чужую флешку
+func TestPackForeignStick(t *testing.T) {
+	d := t.TempDir()
+	writeText(t, d+"/раб/a.txt", "1")
+	writeText(t, d+"/E/.номер-диска", "AAAA")
+	m := testFiles(d)
+	m.Packs = []*MFPack{{ID: "p", Name: "Работа", Items: []string{d + "/раб"}, Dir: d + "/архив", Targets: []string{d + "/E"}, At: "20:00"}}
+	m.buildPack("p", true)
+	if m.Packs[0].Status != "ok" || len(ls(d+"/E")) != 2 {
+		t.Fatalf("%s: %v", m.Packs[0].Msg, ls(d+"/E"))
+	}
+	must(t, os.Rename(d+"/E", d+"/моя"))
+	writeText(t, d+"/E/.номер-диска", "BBBB")
+	m.buildPack("p", true)
+	if m.Packs[0].Status != "err" || len(ls(d+"/E")) != 1 {
+		t.Fatalf("%s: %v", m.Packs[0].Msg, ls(d+"/E"))
+	}
+	must(t, os.RemoveAll(d+"/E"))
+	must(t, os.Rename(d+"/моя", d+"/E"))
+	m.buildPack("p", true)
+	if m.Packs[0].Status != "ok" {
+		t.Fatal(m.Packs[0].Msg)
+	}
+}
+
+// ---------- пункт 5: «Переезд» ----------
+
+func moveHome(t *testing.T) string {
+	t.Helper()
+	d := t.TempDir()
+	t.Setenv("USERPROFILE", d+"/дом")
+	t.Setenv("HOME", d+"/дом")
+	t.Setenv("APPDATA", d+"/дом/AppData/Roaming")
+	t.Setenv("LOCALAPPDATA", d+"/дом/AppData/Local")
+	return d
+}
+
+func runCollect(t *testing.T, m *moveJob, dest string, keys ...string) string {
+	t.Helper()
+	if !m.begin() {
+		t.Fatal("задание занято")
+	}
+	if m.parts == nil {
+		m.parts = userFolders()
+	}
+	k := map[string]bool{}
+	for _, x := range keys {
+		k[x] = true
+	}
+	m.collect(dest, k)
+	return filepath.Join(dest, "Переезд "+time.Now().Format("2006-01-02"))
+}
+
+func TestMoveListsWhatWasNotCopied(t *testing.T) {
+	d, old := moveHome(t), time.Now().Add(-time.Hour)
+	put(t, d+"/дом/Documents/план.txt", "план", old)
+	put(t, d+"/дом/Documents/закрыто/важное.txt", "важное", old)
+	big := d + "/дом/Documents/фильм.mkv"
+	put(t, big, "", old)
+	must(t, os.Truncate(big, 5<<30)) // «пустой» файл на 5 ГБ, места не занимает
+	must(t, os.Chtimes(big, old, old))
+	must(t, os.Symlink(d+"/дом", d+"/дом/Documents/Моя музыка"))
+	writeText(t, d+"/E/.номер-диска", "AAAA")
+	writeText(t, d+"/E/.фс", "FAT32")
+	locked := os.Getuid() != 0
+	if locked {
+		must(t, os.Chmod(d+"/дом/Documents/закрыто", 0))
+		defer os.Chmod(d+"/дом/Documents/закрыто", 0o755)
+	}
+	var m moveJob
+	root := runCollect(t, &m, d+"/E", "docs")
+	list := readText(t, filepath.Join(root, failListName))
+	if !strings.Contains(list, "фильм.mkv") || !strings.Contains(list, "FAT32") {
+		t.Fatalf("файл больше 4 ГБ не назван: %s", list)
+	}
+	if locked && (!strings.Contains(list, "закрыто") || !strings.Contains(list, "нет доступа")) {
+		t.Fatalf("закрытая папка не названа: %s", list)
+	}
+	if strings.Contains(list, "Моя музыка") {
+		t.Fatal("ссылка попала в список ошибок")
+	}
+	if !strings.Contains(m.err, "Не скопировалось") {
+		t.Fatalf("окно молчит: %q", m.err)
+	}
+	wantText(t, root+"/Папки/Документы/план.txt", "план")
+	// причину устранили — список исчезает
+	must(t, os.Remove(big))
+	if locked {
+		must(t, os.Chmod(d+"/дом/Documents/закрыто", 0o755))
+	}
+	runCollect(t, &m, d+"/E", "docs")
+	if _, err := os.Stat(filepath.Join(root, failListName)); err == nil || m.err != "" {
+		t.Fatalf("старый список остался, %q", m.err)
+	}
+}
+
+func TestMoveNoSpace(t *testing.T) {
+	d := moveHome(t)
+	big := d + "/дом/Documents/образ.iso"
+	writeText(t, big, "")
+	must(t, os.Truncate(big, 1<<43)) // 8 ТБ
+	var m moveJob
+	root := runCollect(t, &m, d+"/E", "docs")
+	if !strings.Contains(m.err, "Нужно") || m.result != "" {
+		t.Fatalf("%q %q", m.text, m.err)
+	}
+	if _, err := os.Stat(root); err == nil {
+		t.Fatal("осталась пустая папка")
+	}
+}
+
+func TestMoveStopAndContinue(t *testing.T) {
+	d := moveHome(t)
+	for i := 0; i < 5; i++ {
+		writeText(t, fmt.Sprintf("%s/дом/Documents/%d.txt", d, i), "x")
+	}
+	var m moveJob
+	m.begin()
+	m.stop = true
+	m.parts = userFolders()
+	m.collect(d+"/E", map[string]bool{"docs": true})
+	root := d + "/E/Переезд " + time.Now().Format("2006-01-02")
+	if !strings.Contains(readText(t, root+"/ЧТО ВНУТРИ.txt"), "сбор остановлен") || !strings.HasPrefix(m.text, "Остановлено") {
+		t.Fatalf("%q", m.text)
+	}
+	if m.begin(); !m.running || m.begin() {
+		t.Fatal("второе задание не должно начинаться, пока идёт первое")
+	}
+	m.running = false
+	runCollect(t, &m, d+"/E", "docs")
+	if n := len(ls(root + "/Папки/Документы")); n != 5 {
+		t.Fatalf("после продолжения файлов %d", n)
+	}
+}
+
+func TestCopyStopsInsideBigFile(t *testing.T) {
+	d := t.TempDir()
+	writeText(t, d+"/a", strings.Repeat("x", 3<<20))
+	n := 0
+	err := copyFileStop(d+"/a", d+"/b", time.Now(), func() bool { n++; return n > 1 })
+	if err != errStopped || len(ls(d)) != 1 {
+		t.Fatalf("%v %v", err, ls(d))
+	}
+}
+
+func TestMoveGameSaves(t *testing.T) {
+	d := moveHome(t)
+	h := d + "/дом"
+	files := map[string]string{
+		"AppData/Roaming/Axolot Games/Scrap Mechanic/User/User_1/Save/Survival/мир.db": "Scrap Mechanic/Scrap Mechanic/User/User_1/Save/Survival/мир.db",
+		"AppData/Roaming/.minecraft/saves/Мир/level.dat":                               "Minecraft/Мир/level.dat",
+		"AppData/Local/Игра/Saved/SaveGames/1.sav":                                     "Local/Игра/Saved/SaveGames/1.sav",
+		"AppData/LocalLow/Студия/Игра/save.json":                                       "LocalLow/Студия/Игра/save.json",
+		"Saved Games/x/1.dat": "Saved Games/x/1.dat",
+	}
+	for p := range files {
+		writeText(t, h+"/"+p, p)
+	}
+	writeText(t, h+"/AppData/LocalLow/Microsoft/мусор.bin", "нет")
+	writeText(t, h+"/AppData/Local/Игра/Cache/мусор.bin", "нет")
+	var m moveJob
+	root := runCollect(t, &m, d+"/E", "saves")
+	if got := ls(filepath.Join(root, savesDir)); len(got) != len(files) {
+		t.Fatalf("скопировано: %v", got)
+	}
+	for from, to := range files {
+		wantText(t, filepath.Join(root, savesDir, to), from)
+	}
+	// новый компьютер
+	must(t, os.RemoveAll(h))
+	m.begin()
+	m.restore(root)
+	for p := range files {
+		wantText(t, h+"/"+p, p)
+	}
+}
+
+// ---------- пункт 6: сон компьютера ----------
+
+func TestSleepDoesNotCloseProgram(t *testing.T) {
+	h := &Hub{}
+	const t0 = int64(1_000_000)
+	h.lastPing.Store(t0)
+	if h.idle(t0+100, t0+110, 10, 120) {
+		t.Fatal("закрылись раньше срока")
+	}
+	if h.idle(t0+110, t0+8*3600, 10, 120) {
+		t.Fatal("закрылись сразу после сна")
+	}
+	if h.idle(t0+8*3600, t0+8*3600+10, 10, 120) {
+		t.Fatal("не дали окну проснуться")
+	}
+	if !h.idle(t0+8*3600+120, t0+8*3600+130, 10, 120) {
+		t.Fatal("окна нет, а программа не закрылась")
+	}
+	h.move.running = true
+	if h.idle(t0+8*3600+120, t0+8*3600+130, 10, 120) {
+		t.Fatal("закрылись посреди «Переезда»")
+	}
+}
