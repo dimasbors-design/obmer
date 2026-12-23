@@ -20,6 +20,7 @@ ok('поломки ссылаются на существующие узлы', O
 const keys = [];
 Object.keys(N).forEach(k => { const n = N[k]; keys.push(...n.src, ...(n.warnSrc || []), ...(n.facts || []).map(x => x[2]), ...(n.mom || []).map(x => x[2]), ...(n.tips || []).map(x => x[1])); });
 Object.keys(F).forEach(k => keys.push(...F[k].src));
+Object.keys(V.slots).forEach(k => keys.push(...V.slots[k].src));
 ok('каждый источник раскрывается', keys.filter(k => !C.source(k)));
 ok('страницы книги в пределах 1–177', keys.map(C.source).filter(s => s && s.kind === 'book' && (s.page < 1 || s.page > 177)).map(s => s.t));
 ok('ни одной лишней ссылки', Object.keys(V.SRC).filter(k => !keys.includes(k)));
@@ -31,7 +32,8 @@ V.symptoms.forEach(s => {
   const seen = {};
   (function go(id, depth) {
     const st = s.steps[id]; if (!st) return e.push(s.id + ' нет шага ' + id); if (depth > 9) return e.push(s.id + ' петля');
-    seen[id] = 1; if (st.r) st.r.forEach(f => F[f] || e.push(s.id + ' нет поломки ' + f)); else st.o.forEach(o => go(o[1], depth + 1));
+    seen[id] = 1; (st.u || []).forEach(u => V.slots[u] || e.push(s.id + ' нет предохранителя ' + u));
+    if (st.r) st.r.forEach(f => F[f] || e.push(s.id + ' нет поломки ' + f)); else st.o.forEach(o => go(o[1], depth + 1));
   })('a', 0);
   Object.keys(s.steps).forEach(k => seen[k] || e.push(s.id + ' лишний шаг ' + k));
 });
@@ -39,8 +41,30 @@ ok('вопросы приводят к существующим поломкам
 const used = {}; V.symptoms.forEach(s => Object.values(s.steps).forEach(t => (t.r || []).forEach(f => used[f] = 1)));
 ok('до каждой поломки можно дойти вопросами', Object.keys(F).filter(k => !used[k]));
 
+// предохранители и реле: все места блоков описаны, лишних нет, цепи и связи существуют
+const S = V.slots, B = V.boxes, seats = [];
+Object.keys(B).forEach(b => (B[b].grid ? B[b].grid.flat(2).map(k => 'r' + k) : B[b].cols.flat().concat(B[b].big || []).map(n => b + n)).forEach(k => seats.push(k)));
+ok('каждое место блока описано, лишних нет', seats.filter(k => !S[k]).concat(Object.keys(S).filter(k => !seats.includes(k)), seats.filter((k, i) => seats.indexOf(k) !== i)));
+ok('у предохранителя есть номинал, назначение, цепь и источник', seats.filter(k => { const u = S[k]; return !u.s || !u.src.length || (u.f && !u.r && !u.a && !u.a2) || (u.a && ![7.5, 10, 15, 20, 25, 30, 60].includes(u.a)) || (u.c && !V.circ[u.c]) || (u.to || []).some(n => !N[n] && !S[n]); }));
+ok('номера по порядку: 36, 18 и 18 мест', B.seat.cols.flat().sort((a, b) => a - b).join() === [...Array(36)].map((_, i) => i + 1).join() && [B.dash, B.col].every(b => b.cols.flat().sort((a, b) => a - b).join() === [...Array(18)].map((_, i) => i + 1).join()));
+ok('на фото с машины отличается только предохранитель замка', Object.keys(S).filter(k => S[k].now > 0 && S[k].now !== S[k].a).join() === 'dash4');
+ok('ключи узлов, поломок и предохранителей не пересекаются', Object.keys(S).filter(k => N[k]));
+
+// описание своими словами: первой должна быть нужная поломка, симптом или предохранитель
+const said = {'при заводе маштны центральный замок закрываеться и вновь открываеться': 'f-lext', 'для закрытия авто на замок приходиться закрыть открыть и снова закрыть за одну минуту': 's-lock', 'возможно перетерты провода в двери водителя': 'f-lwire', 'боковая дверь не закрывается с брелка': 'f-lplate', 'не работает прикуриватель': 'u-col8',
+  'утром в мороз долго крутит и дымит белым': 'f-glow', 'глохнет когда прогреется, остынет и заводится': 'f-b73', 'едет до 3000 оборотов и не тянет в гору': 's-power', 'машина не заводится, стартер крутит нормально': 's-nostart', 'поворачиваю ключ тишина': 's-nocrank', 'сел аккумулятор за ночь': 's-drain', 'под капотом чух чух и запах газов': 'f-black', 'мигают поворотники быстро': 'u-colb', 'стекло водителя не опускается': 'u-dash3', 'после дождя в салоне мокро': 'f-fwet', 'wtynhfkmysq pfvjr yt hf,jnftn': 's-lock'};
+Object.keys(said).forEach(q => { const r = C.describe(q), top = ['f', 's', 'u'].map(k => r[k][0] && k + '-' + r[k][0].id); ok('описание «' + q + '»', top.includes(said[q]) || [String(top)]); });
+ok('на постороннее описание программа не гадает', ['купил арбуз на рынке', 'стучит подвеска на кочках', '', 'привет'].filter(q => { const r = C.describe(q); return r.f.length + r.s.length + r.u.length; }));
+
+// номер детали
+const num = {'A638 730 03 35': 'A 638 730 03 35', 'a6387300335': 'A 638 730 03 35', 'А 638 730 03 35': 'A 638 730 03 35', '6110700787': 'A 611 070 07 87', 'WK842/13': 'WK842/13', '0 281 002 498': '0 281 002 498'};
+ok('номер детали понимается в разной записи', Object.keys(num).filter(q => !C.part(q) || C.part(q).show !== num[q]));
+ok('обычный поиск за номер не принимается', ['B39', 'P1187', 'не заводится', 'предохранитель 19', 'нет тяги после 3000'].filter(q => C.part(q)));
+ok('номер кузова в магазины не уходит', C.part('WDB63809412345678').vin === true && C.partsIn(['WDB63809412345678']).length === 0);
+ok('из прочитанного с фото берутся только номера', C.partsIn(['8 WK842/13 T N MANN', 'A 638 730 03 35', 'OIL FILTER']).join() === 'A 638 730 03 35,WK842/13');
+
 // поиск
-const first = {'b39': 'n-b39', 'расходомер': 'n-b39', 'Y74': 'n-y74', 'не заводится': 's', 'стартер не крутит': 's-nocrank', 'нет тяги': 's-power', 'чёрный дым': 's-smoke', 'форсунку': 'n-inj', 'турбина': 'n-turbo', 'cnfhnth': 'n-starter', 'гениратор': 'n-alt', 'предохранитель 19': 'f-r41', 'P1187': 'f', 'егр': 'n-egr', 'пахнет соляркой': 's-smell', 'свечи': 'n-glow', 'тнвд': 'n-hpump', 'акб': 'n-batt', 'глохнет на горячую': 's-hot', 'обратка': 'n-preheat'};
+const first = {'b39': 'n-b39', 'расходомер': 'n-b39', 'Y74': 'n-y74', 'не заводится': 's', 'стартер не крутит': 's-nocrank', 'нет тяги': 's-power', 'чёрный дым': 's-smoke', 'форсунку': 'n-inj', 'турбина': 'n-turbo', 'cnfhnth': 'n-starter', 'гениратор': 'n-alt', 'предохранитель 19': 'f-r41', 'P1187': 'f', 'егр': 'n-egr', 'пахнет соляркой': 's-smell', 'свечи': 'n-glow', 'тнвд': 'n-hpump', 'акб': 'n-batt', 'глохнет на горячую': 's-hot', 'обратка': 'n-preheat', 'центральный замок': 'n-lock', 'прикуриватель': 'u-col8', 'K37': 'u-rk37', 'печка': 'u'};
 Object.keys(first).forEach(q => { const r = C.search(q), top = r.slice(0, 3).map(x => x.kind + '-' + x.id); ok('поиск «' + q + '»', top.some(t => t === first[q] || t[0] === first[q]) || top.join(', ').split('|')); });
 ok('поиск бессмыслицы пуст', !C.search('ъъщщ').length && !C.search('').length);
 

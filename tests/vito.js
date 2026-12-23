@@ -1,12 +1,12 @@
-// «Вито 638» в браузере: схемы на телефоне и ПК, подсветка связей, карточка, вопросы «что случилось», поиск, работа без сети.
+// «Вито 638» в браузере: схемы и блоки предохранителей на телефоне и ПК, подсветка связей, карточка, вопросы и описание поломки, поиск, номер детали и чтение его с фото, работа без сети.
 const {chromium} = require('playwright');
 const BASE = process.env.VITO_BASE || 'http://127.0.0.1:8765', SHOTS = process.env.SHOTS || '/tmp', U = BASE + '/vito/';
 let bad = 0; const ok = (n, c, x) => { if (!c) bad++; console.log((c ? 'PASS ' : 'FAIL ') + n + (c || x === undefined ? '' : ': ' + JSON.stringify(x))); };
-const VIEWS = ['fuel', 'air', 'vac', 'sens', 'elec', 'mech'];
+const VIEWS = ['fuel', 'air', 'vac', 'sens', 'elec', 'mech', 'fseat', 'fdash', 'fcol', 'relay', 'lock'];
 // надписи не вылезают из коробок, страница не ездит вбок
 const fit = () => {
   const e = [];
-  document.querySelectorAll('.nd').forEach(b => { const r = b.getBoundingClientRect(), rg = document.createRange(); rg.selectNodeContents(b.querySelector('span')); const s = rg.getBoundingClientRect();
+  document.querySelectorAll('.nd').forEach(b => { const r = b.getBoundingClientRect(), rg = document.createRange(); rg.selectNodeContents(b.querySelector('span')); const s = rg.getBoundingClientRect(); if (!s.width) return;
     if (s.left < r.left || s.right > r.right || s.top < r.top || s.bottom > r.bottom) e.push(b.dataset.id); });
   if (document.documentElement.scrollWidth > innerWidth) e.push('вбок'); return e;
 };
@@ -17,7 +17,7 @@ const fit = () => {
   for (const [w, h] of [[360, 640], [390, 844], [768, 1024], [1024, 700], [1366, 768], [1920, 1080]]) {
     const c = await b.newContext({viewport: {width: w, height: h}, isMobile: w < 800, hasTouch: w < 800, serviceWorkers: 'block'}), p = watch(await c.newPage()), e = [];
     await p.goto(U);
-    for (const v of VIEWS) { await p.click('[data-view=' + v + ']'); await p.waitForSelector('.views .on[data-view=' + v + ']'); (await p.evaluate(fit)).forEach(x => e.push(v + ' ' + x)); }
+    for (const v of VIEWS) { if (v === 'fseat') await p.click('[data-grp=fseat]'); else await p.click('[data-view=' + v + ']'); await p.waitForSelector('.on[data-view=' + v + ']'); (await p.evaluate(fit)).forEach(x => e.push(v + ' ' + x)); }
     ok('надписи помещаются, ' + w + '×' + h, !e.length, e);
     await c.close();
   }
@@ -43,11 +43,37 @@ const fit = () => {
   ok('«на схемах» открывает нужную схему с деталью', await p.locator('.nd.sel[data-id=b71]').count() === 1);
   await p.tap('#cls');
 
+  // предохранители, описание своими словами, номер детали
+  await p.tap('[data-tab=map]'); await p.tap('[data-grp=fseat]'); await p.waitForSelector('.on[data-view=fseat]');
+  ok('блок под сиденьем: 36 мест и два больших', await p.locator('.sl').count() === 38);
+  await p.tap('.subs [data-view=fdash]'); await p.waitForSelector('.on[data-view=fdash]'); await p.tap('[data-id=dash4]'); await p.waitForSelector('#card.on'); await p.waitForTimeout(600);
+  ok('карточка предохранителя замка: стоит 15, нужно 25', /стоит 15\sА, а по книге нужно 25\sА/.test(await p.textContent('#card')));
+  ok('выбранный предохранитель виден над карточкой', await p.evaluate(() => document.querySelector('.sl.sel').getBoundingClientRect().bottom <= document.querySelector('#card').getBoundingClientRect().top + 1));
+  await p.screenshot({path: SHOTS + '/vito-fuse.png'});
+  await p.tap('#card .chip[data-n=lock]'); await p.waitForSelector('.views .on[data-view=lock]');
+  ok('от предохранителя к блоку замка, там оба предохранителя', await p.locator('#card .lk[data-n=dash4]').count() === 1 && await p.locator('#card .lk[data-n=col4]').count() === 1);
+  await p.tap('#cls'); await p.tap('[data-tab=sym]'); await p.waitForSelector('#say'); await p.fill('#say', 'при заводе машины центральный замок закрывается и вновь открывается');
+  ok('описание своими словами: сначала сигнализация, потом провода', (await p.$$eval('#said .fl', a => a.slice(0, 2).map(x => x.dataset.f).join())) === 'lext,lwire');
+  await p.screenshot({path: SHOTS + '/vito-say.png'});
+  await p.fill('#say', 'купил арбуз на рынке'); ok('непонятное описание: честный ответ', /Похожей поломки в каталоге нет/.test(await p.textContent('#said')));
+  await p.fill('#say', 'не работает прикуриватель'); await p.tap('#said .lk[data-n=col8]'); await p.waitForSelector('#card.on');
+  ok('предохранитель прикуривателя открывается из описания', /Прикуриватель, свет салона, 20/.test(await p.textContent('#card h2'))); await p.tap('#cls');
+  await p.waitForSelector('#say'); ok('описание не пропало после карточки', await p.inputValue('#say') === 'не работает прикуриватель');
+  await p.tap('[data-tab=list]'); await p.waitForSelector('#pn'); await p.fill('#pn', 'А638 730 03 35');
+  ok('номер детали: шесть ссылок с правильным номером', await p.locator('.shops a').count() === 6 && (await p.$$eval('.shops a', a => a.every(x => x.href.includes('6387300335')))));
+  const label = await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 1200; c.height = 900; const g = c.getContext('2d'); g.fillStyle = '#e9e9e4'; g.fillRect(0, 0, 1200, 900); g.fillStyle = '#111'; g.font = 'bold 46px Arial'; g.fillText('A 638 540 12 17', 420, 440); g.font = '30px Arial'; g.fillText('Mercedes-Benz', 420, 380); return c.toDataURL('image/png').split(',')[1]; });
+  await p.setInputFiles('#pf', {name: 'l.png', mimeType: 'image/png', buffer: Buffer.from(label, 'base64')}); await p.waitForSelector('#pc');
+  const cb = await p.locator('#pc').boundingBox(); await p.locator('#pc').tap({position: {x: cb.width * .5, y: cb.height * .47}}); await p.waitForFunction(() => /Прочитано|не прочитался|не загрузилась/.test(document.querySelector('#ps').textContent), null, {timeout: 30000});
+  const got = await p.$$eval('#ps .chip', a => a.map(x => x.textContent)); ok('номер с наклейки читается с фото', got.includes('A 638 540 12 17'), [got, await p.textContent('#ps')]);
+  if (got.length) { await p.tap('#ps .chip'); ok('прочитанный номер встаёт в поле', await p.inputValue('#pn') === got[0]); }
+  await p.screenshot({path: SHOTS + '/vito-part.png', fullPage: false});
+
   await p.tap('[data-tab=sym]'); await p.tap('[data-sym=power]'); await p.tap('[data-ans="0"]'); await p.tap('[data-ans="0"]');
   ok('вопросы доводят до причин по порядку', /^1\. Лопнул/.test(await p.textContent('.fl summary b')) && await p.locator('.page .fl').count() === 5);
   await p.tap('[data-back]'); ok('назад на вопрос', /Когда пропадает снова/.test(await p.textContent('.q h3')));
   await p.fill('#q', 'cnfhnth'); ok('поиск в чужой раскладке', /Понял как «стартер»/.test(await p.textContent('#main')) && await p.locator('.res[data-n=starter]').count() === 1);
   await p.fill('#q', 'P1187'); ok('поиск по коду ошибки', await p.locator('.fl').count() >= 2);
+  await p.fill('#q', 'A6387300335'); ok('номер детали в общем поиске', await p.locator('.shops a').count() === 6);
   await p.fill('#q', 'ъъъ'); ok('ничего не нашлось: подсказка', /Попробуйте одно слово/.test(await p.textContent('#main')));
   await p.tap('#clr'); await p.tap('[data-tab=map]'); await p.tap('#help'); ok('справка открывается', /Откуда данные/.test(await p.textContent('#ov'))); await p.tap('#ovc');
 

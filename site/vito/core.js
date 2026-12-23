@@ -17,6 +17,11 @@ var CORE = (function () {
     return a.sort(function (x, y) { return x[0] - y[0]; }).map(function (x) { return x[1]; });
   }
   function viewsOf(id) { return V.views.filter(function (v) { return v.at[id]; }).map(function (v) { return v.id; }); }
+  // предохранители и реле: номер места, на какой вкладке нарисовано, какие питают узел
+  function boxOf(id) { return id.indexOf('seat') === 0 ? 'seat' : id.indexOf('dash') === 0 ? 'dash' : id.indexOf('col') === 0 ? 'col' : 'relay'; }
+  function slotView(id) { var b = boxOf(id); return V.views.filter(function (v) { return v.box === b; })[0].id; }
+  function slotName(id) { var u = V.slots[id]; return u.n || '№ ' + id.replace(/^[a-z]+/, ''); }
+  function slotsOf(id) { return Object.keys(V.slots).filter(function (k) { return (V.slots[k].to || []).indexOf(id) >= 0; }); }
 
   // ---------- источники: «к76» → страница книги, «оп» → обычная практика, остальное → ссылка
   function source(k) {
@@ -24,7 +29,7 @@ var CORE = (function () {
     if (m) return {t: 'Книга, стр. ' + m[1], kind: 'book', page: +m[1]};
     if (k === 'оп') return {t: 'Обычная практика ремонта, в ваших файлах этого нет', kind: 'use'};
     var s = V.SRC[k];
-    return s ? {t: s[0], u: s[1], kind: 'web'} : null;
+    return s ? {t: s[0], u: s[1], kind: s[1] ? 'web' : 'file'} : null;
   }
 
   // ---------- поиск обычными словами
@@ -52,6 +57,10 @@ var CORE = (function () {
     V.symptoms.forEach(function (s) { add('s', s.id, s.n, [], s.kw, ''); });
     Object.keys(V.nodes).forEach(function (k) { var n = V.nodes[k]; add('n', k, n.n + ' ' + n.s, n.c || [], n.kw || '', n.p); });
     Object.keys(V.faults).forEach(function (k) { var f = V.faults[k]; add('f', k, f.n, [], f.kw || '', f.signs); });
+    Object.keys(V.slots).forEach(function (k) {
+      var u = V.slots[k], no = k.replace(/^[a-z]+/, '').toUpperCase();
+      if (u.f) add('u', k, u.s + (u.r ? ' реле' : ' предохранитель ' + no), u.n ? [u.n.replace('Реле ', '')] : [], u.kw || '', u.f.join(' '));
+    });
   }
   function hit(list, w, st) { // 3 — слово целиком, 2 — начало слова или основа, 1 — опечатка
     var best = 0;
@@ -82,6 +91,86 @@ var CORE = (function () {
     var r = run(q);
     if (!r.length && /[a-z]/i.test(q)) { var q2 = relayout(q); r = run(q2); if (r.length) r.fixed = q2; }
     return r;
+  }
+
+  // ---------- поиск неисправности по описанию: слова не обязаны совпасть все, редкие важнее частых
+  // корни слов, которые в описании поломки значат одно и то же
+  var ROOTS = [/^(завод|завож|заве[дслт]|запус|пуск)/, /^(закры|закро|запир|запер|запр[уеоё])/, /^(откры|откро|отпир|отпер)/, /^(замо?к|цз$)/, /^(глох|заглох|глуш)/, /^(дым|чад|копт)/, /^(тяг|тян|туп|разг[оа]н|вял)/, /^(тро[ия]т|тря[сш][её]?т?$|вибр|дрож)/,
+    /^(пах|запах|вон[яь])/, /^(сол[яо]р|диз|топлив)/, /^(ак+ум|акб|батаре)/, /^(предохран|пробк)/, /^(сгор|перегор|выбив|выбил|горел)/, /^(чек|check|лампочк|индикатор)/, /^(мороз|холод|зим|утр)/, /^(горяч|прогре|нагре|жар)/, /^(шип|свист)/, /^(провод|жгут)/, /^двер/, /^(боков|сдвиж)/,
+    /^(брел|пульт)/, /^(вод(а|ы|у|ой)$|сыр|мокр|дожд|мойк|влаг|влаж)/, /^(дворник|стеклоочист|щ[её]тк)/, /^(печ[кь]|отоп|обогрев)/, /^(перет[ёе]р|обрыв|порва|облом)/, /^(крут|прокруч|вращ)/, /^(работ|включ)/, /^(стекл|окн)/, /^(ст[ау]ч|стук|цок|гремит|тарахт)/, /^(теч|тек|потек|капа|подтек|луж)/, /^(едет|ехать|езд|движен)/, /^(мига|морга)/, /^(разря|посад|сади|сажа|сел$|села$|высос)/, /^(фар[аыу]?$|фарам)/, /^(сам$|сами$|сама$|само$|самопроизв)/];
+  // слова, которые есть почти в любом рассказе и ничего не говорят о поломке
+  var LESS = /^(приход|приш[ёле]|снова|вновь|опять|одн|минут|секунд|когда|если|потом|сразу|только|очень|или|но|бы|же|е[её]|его|она|он|они|оно|есть|надо|нужно|мож|возможно|просто|почему|дела|авто|автомоб|машин|маш|бус|к|до|для|после|начал|начина|стал|стан|как|почти|все|всё|мне|меня|мо[ейюя]|я|мы|чтобы|так|там|тут|уже|еще|про|вс[её]|чуть|немного|нормальн|хорошо|во|со|об|о|быва|случа|происход|проблем|полом|неиспр)$|^(машин|автомоб|приход|начина|нормальн|быва|проблем|неиспр)/;
+  function mean(text, ask) { // слова в смыслы: {смысл: слово}. «Не крутит» и «крутит» это разные смыслы, «нет тяги» и «не тянет» один
+    var no = false, m = {};
+    norm(text).split(' ').forEach(function (w) {
+      if (/^(не|без|нет|нету|пропал\w*|пропад\w*|перестал\w*|плохо|слаб\w*)$/.test(w) || /^(пропал|пропад|перестал|слаб)/.test(w)) { no = true; return; }
+      if (!w || STOP[w]) return;
+      if (LESS.test(w)) { if (!ask) words[w] = ''; return; }
+      var k = root(w);
+      if (ask && !rare[k] && w.length > 4) { var like = Object.keys(words).filter(function (x) { return x.length > 4 && near(x, w); })[0]; if (like) k = words[like]; } // опечатка
+      if (!ask) words[w] = k;
+      if (k.length > 1) m[(no ? '!' : '') + k] = w;
+      no = false;
+    });
+    return m;
+  }
+  function root(w) { for (var i = 0; i < ROOTS.length; i++) if (ROOTS[i].test(w)) return '#' + i; return stem(w.replace(/(ся|сь)$/, '')); }
+  var docs = null, rare = {}, words = {};
+  function study() {
+    docs = [];
+    function doc(kind, id, strong, weak) {
+      var d = {kind: kind, id: id, s: mean(strong), w: mean(weak)}, all = {}; docs.push(d);
+      [d.s, d.w].forEach(function (m) { Object.keys(m).forEach(function (k) { all[k.replace('!', '')] = 1; }); });
+      Object.keys(all).forEach(function (k) { rare[k] = (rare[k] || 0) + 1; });
+    }
+    Object.keys(V.faults).forEach(function (k) { var f = V.faults[k]; doc('f', k, f.n + ' ' + (f.kw || '') + ' ' + f.signs, f.chk.join(' ')); });
+    V.symptoms.forEach(function (s) { doc('s', s.id, s.n + ' ' + s.kw, Object.keys(s.steps).map(function (k) { var q = s.steps[k]; return q.q ? q.q + ' ' + q.o.map(function (o) { return o[0]; }).join(' ') : ''; }).join(' ')); });
+    Object.keys(V.slots).forEach(function (k) { var u = V.slots[k]; if (u.f && !u.na) doc('u', k, u.s + ' ' + u.f.join(' ') + ' ' + (u.kw || ''), ''); });
+  }
+  function value(k) { return Math.log(1 + docs.length / (rare[k] || 6)); }
+  function same(m, k) { // насколько слово из описания совпало со словами поломки
+    var b = k.replace('!', '');
+    return m[k] ? 1 : m[k === b ? '!' + b : b] ? .35 : 0;
+  }
+  function describe(text) { // f — поломки по порядку, s — симптомы с вопросами, u — предохранители и реле; hits — понятые слова
+    if (!docs) study();
+    if (!/[а-яё]/i.test(text)) text = relayout(text);
+    var q = mean(text, 1), ks = Object.keys(q), out = {f: [], s: [], u: []};
+    var total = ks.reduce(function (a, k) { return a + value(k.replace('!', '')); }, 0);
+    docs.forEach(function (d) {
+      var sc = 0, hits = [];
+      ks.forEach(function (k) {
+        if (d.kind === 'u' && k === '!#26') { sc += value('#26'); return; } // «не работает» подходит к любому предохранителю
+        var v = Math.max(same(d.s, k), same(d.w, k) * .45); if (v) { sc += v * value(k.replace('!', '')); if (v >= .35) hits.push(q[k]); }
+      });
+      var part = sc / total; // какую долю описания это объясняет
+      if (hits.some(function (w) { return !/^(работ|включ)/.test(w); }) && part >= (d.kind === 'u' ? .55 : .3) && (hits.length > 1 || ks.length < 3)) out[d.kind].push({id: d.id, part: part, hits: hits});
+    });
+    ['f', 's', 'u'].forEach(function (k) { out[k].sort(function (a, b) { return b.part - a.part; }); });
+    out.f = out.f.filter(function (x) { return x.part >= out.f[0].part * .6; }).slice(0, 5); out.s = out.s.slice(0, 2); out.u = out.u.slice(0, 3);
+    return out;
+  }
+
+  // ---------- номер детали: A 638 730 03 35, WK842/13, 0 281 002 498
+  function clean(q) { return String(q).toUpperCase().replace(/[АВСЕКМНОРТХУ]/g, function (c) { return 'ABCEKMHOPTXY'['АВСЕКМНОРТХУ'.indexOf(c)]; }); }
+  function part(q, any) { // null — на номер не похоже; any — поле именно для номера, поэтому годятся и короткие: TC931
+    var s = clean(q).trim().replace(/\s+/g, ' '), n = s.replace(/[^A-Z0-9]/g, ''), digits = n.replace(/\D/g, '').length;
+    if (/[А-ЯЁ]/.test(s) || digits < (any ? 3 : 5) || n.length < (any ? 4 : 6) || !any && digits < n.length / 2) return null;
+    if (n.length === 17 && /^[A-Z]{3}/.test(n)) return {vin: true};
+    if (n.length > 16) return null;
+    var m = /^A?(\d{3})(\d{3})(\d{2})(\d{2})(\d{0,6})$/.exec(n); // номер Mercedes: десять цифр, иногда с хвостом цвета или версии
+    if (m && (n[0] === 'A' || n.length === 10 && /^[1-9]/.test(n))) return {n: n.replace('A', ''), mb: true, show: 'A ' + m.slice(1, 5).join(' ') + (m[5] ? ' ' + m[5] : '')};
+    return {n: n, show: s};
+  }
+  function shops(p) { // [название, адрес, зачем]
+    var g = p.mb ? '"A' + p.n + '" OR "' + p.n + '" OR "' + p.show + '"' : p.n === p.show ? '"' + p.n + '"' : '"' + p.show + '" OR "' + p.n + '"', e = encodeURIComponent, go = 'https://www.google.com/search?q=';
+    return [['Картинки', go + e(g) + '&tbm=isch', 'та ли это деталь'], ['Google', go + e(g), 'название и аналоги'], ['Prom.ua', 'https://prom.ua/ua/search?search_term=' + e(p.n), 'новые и аналоги'], ['OLX', 'https://www.olx.ua/uk/list/q-' + e(p.n) + '/', 'с разборки'],
+      ['Avto.pro', go + e('site:avto.pro ' + p.n), 'цены, через Google'], ['Exist.ua', go + e('site:exist.ua ' + p.n), 'цены, через Google']];
+  }
+  function partsIn(lines) { // номера в прочитанном с фото тексте: сначала похожие на Mercedes, потом длинные
+    var out = [];
+    lines.forEach(function (l) { [l].concat(l.split(' ')).forEach(function (x, i) { var p = part(x.replace(/^[^A-Z0-9]+|[^A-Z0-9]+$/g, ''), i); if (p && !p.vin && (i || p.mb || /^[\d .\/-]+$/.test(x)) && !out.some(function (o) { return o.n === p.n; })) out.push(p); }); });
+    return out.sort(function (a, b) { return (b.mb ? 100 : 0) + b.n.length - (a.mb ? 100 : 0) - a.n.length; }).slice(0, 6).map(function (p) { return p.show; });
   }
 
   // ---------- геометрия схемы: сетка в 3 колонки, размеры коробок зависят от ширины экрана
@@ -128,6 +217,6 @@ var CORE = (function () {
     }
     return d + 'L' + P[P.length - 1].x.toFixed(1) + ' ' + P[P.length - 1].y.toFixed(1);
   }
-  return {linksOf: linksOf, faultsOf: faultsOf, viewsOf: viewsOf, source: source, search: search, relayout: relayout, geom: geom, box: box, route: route, path: path};
+  return {linksOf: linksOf, faultsOf: faultsOf, viewsOf: viewsOf, boxOf: boxOf, slotView: slotView, slotName: slotName, slotsOf: slotsOf, source: source, search: search, describe: describe, part: part, shops: shops, partsIn: partsIn, relayout: relayout, geom: geom, box: box, route: route, path: path};
 })();
 if (typeof module !== 'undefined') module.exports = CORE;

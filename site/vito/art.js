@@ -25,7 +25,21 @@ var ART = (function () {
   function pedal(col) { return l('M34 6C38 22 46 30 52 38', '#8b979d', 7) + l('M34 6C38 22 46 30 52 38', '#d9e1e4', 2.4) + p('M42 42l24-12 6 10-24 12Z', 'vdk') + l('M49 43l14-7M52 47l14-7', '#90a0a7', 1.6) + r(14, 8, 22, 15, col, 3) + l('M14 13H5M14 18H5', '#20c36b', 1.6); }
   function cam(lobes) { return r(6, 25, 84, 7, 'vmt', 3) + lobes.map(function (x, i) { return '<ellipse cx="' + x + '" cy="' + (28 + (i % 2 ? 5 : -5)) + '" rx="4.4" ry="13" fill="url(#vmh)" stroke="#0b1012" stroke-width=".8"/>'; }).join('') + gear(82, 28, 12, 12, 'vmt'); }
   function relay(col) { return p('M28 14l8-7h34l-8 7Z', 'vmh') + p('M62 14l8-7v27l-8 7Z', 'vdk') + r(28, 14, 34, 27, col, 2) + l('M33 21h14M33 26h22', 'rgba(255,255,255,.55)', 1.6) + [32, 40, 48, 56].map(function (x) { return r(x, 41, 3.4, 9, 'vbr', 1); }).join(''); }
+  function fuse(x, y, f, k) { return '<g transform="translate(' + x + ' ' + y + ') scale(' + (k || 1) + ')">' + r(4, 13, 6, 14, 'vmt', 1) + r(18, 13, 6, 14, 'vmt', 1) + r(0, 0, 28, 17, f, 3) + l('M7 12V7q0-3 3.5-3T14 8t3.5 4T21 9V5', 'rgba(10,16,18,.55)', 1.6) + '</g>'; }
+  // замок двери: корпус, вырез под ответную часть, мотор снизу
+  function latch(extra) { return p('M20 6h40q6 0 6 6v32q0 6-6 6H20Z', 'vmh') + p('M20 16h20q8 0 8 7t-8 7H20Z', '#11181b') + p('M34 17q9 0 9 6t-9 6l-3-4h5v-4h-5Z', 'vbr') + r(28, 34, 30, 13, 'vdk', 3) + c(58, 13, 2.6, 'vmt') + c(27, 11, 2.2, 'vmt') + r(65, 36, 11, 9, 'vwh', 1) + l('M76 38.5h12M76 42.5h12', '#20c36b', 1.6) + (extra || ''); }
+  // кузов сбоку, нужная дверь выделена
+  function bus(d) { return '<g transform="translate(66 1) scale(.3)"><path d="M4 40V30l14-4 12-14q3-3 7-3h53q5 0 5 5v26Z" fill="#26343a" stroke="#c9d2d6" stroke-width="4" stroke-linejoin="round"/><path d="' + d + '" fill="#ffb020"/></g>'; }
+  var AMP = {7.5: 'vbr', 10: 'vrd', 15: 'vbl', 20: 'vyl', 25: 'vwh', 30: 'vgn', 40: 'vrs', 50: 'vrd', 60: 'vbl'};
   var A = {
+    lfuse: fuse(12, 14, 'vwh', 1.15) + fuse(52, 14, 'vbl', 1.15) + l('M4 50h88', '#ff4d43', 2.6),
+    lock: r(18, 8, 60, 32, 'vdk', 4) + r(24, 13, 34, 14, 'vwh', 1) + l('M28 18h22M28 22h16', '#5f6b71', 1.4) + c(68, 20, 5, 'vyl') + r(66.6, 20, 2.8, 8, 'vyl', 1, '') + r(24, 39, 22, 9, 'vwh', 2) + r(50, 39, 22, 9, 'vwh', 2) + l('M28 48v6M33 48v6M38 48v6M42 48v6', '#20c36b', 1.6) + l('M54 48v6M59 48v6', '#ff4d43', 1.6) + l('M64 48v6M68 48v6', '#20c36b', 1.6),
+    lbtn: r(16, 8, 64, 40, 'vdk', 5) + r(28, 12, 40, 32, 'hdk', 3) + r(40, 24, 16, 12, 'vyl', 2) + '<path d="M43 24v-4a5 5 0 0 1 10 0v4" fill="none" stroke="#f0b400" stroke-width="2.4"/>' + c(48, 30, 1.8, '#0b1012'),
+    lwire: p('M4 6h20v44H4Z', 'vmh') + p('M72 6h20v44H72Z', 'vmh') + [26, 33, 40, 47, 54, 61].map(function (x, i) { return r(x, i % 2 ? 17 : 15, 8, i % 2 ? 22 : 26, 'vdk', 3); }).join('') + l('M6 22h17M73 22h17', '#2fa257', 2) + l('M6 28h17M73 28h17', '#f0b400', 2) + l('M6 34h17M73 34h17', '#2f7fd0', 2) + l('M44 24l3 4-4 3 4 4', '#ff4d43', 1.8),
+    ldrv: latch(bus('M34 14h16v24H28V24Z')), lpas: latch(bus('M34 14h16v24H28V24Z')), lslide: latch(bus('M52 14h20v24H52Z')), lback: latch(bus('M84 12h10v26H84Z')),
+    lplate: r(8, 8, 32, 40, 'vdk', 3) + r(56, 8, 32, 40, 'vdk', 3) + [14, 23, 32, 41].map(function (y) { return r(30, y - 2.5, 13, 5, 'vbr', 2) + c(62, y, 3.6, 'vbr'); }).join('') + l('M46 28h7', '#ffb020', 1.6) + l('M8 18H2M8 28H2M8 38H2M88 18h6M88 28h6M88 38h6', '#20c36b', 1.6),
+    lflap: r(12, 6, 50, 44, 'vmh', 8) + c(37, 28, 15, 'vdk') + c(37, 28, 10, 'vbr') + r(29, 26, 16, 4, 'vdk', 1) + r(62, 22, 12, 12, 'vdk', 2) + r(56, 26, 8, 4, 'vmt', 1) + l('M74 26h14M74 30h14', '#20c36b', 1.6),
+    lgnd: r(8, 40, 80, 10, 'vmh', 1) + hex(38, 26, 20, 10, 'vmt') + r(42, 14, 12, 13, 'vmt', 1) + p('M22 36h50v4H22Z', 'vbr') + c(66, 38, 0.1, 'vbr') + l('M24 37Q10 34 8 20T4 6', '#7a4516', 4.5) + l('M24 37Q14 32 13 20T10 6', '#a2622b', 3),
     tank: p('M12 20q0-6 6-6h54q12 0 12 12v14q0 6-6 6H18q-6 0-6-6Z', 'vdk') + l('M16 26h62', 'rgba(255,255,255,.18)', 1.5) + p('M15 32h66v8q0 4-4 4H19q-4 0-4-4Z', 'vyl', ' opacity=".85"') + r(26, 8, 16, 7, 'vmh', 2) + l('M34 8V3H52', '#ffb020', 2.6) + r(66, 9, 10, 6, 'vmt', 2),
     filter: r(33, 14, 30, 36, 'hmt', 4) + r(33, 24, 30, 14, 'hwh', 0) + l('M37 28h16M37 32h12', '#5f6b71', 1.4) + r(30, 10, 36, 7, 'vdk', 2) + r(38, 4, 6, 7, 'vmt', 1) + r(53, 4, 6, 7, 'vmt', 1) + l('M41 5V2H20M56 5V2h20', '#ffb020', 2.6),
     preheat: r(30, 22, 36, 18, 'vdk', 5) + c(48, 31, 6, 'vrd') + l('M45 34q3-6 6 0', '#fff', 1.2) + r(14, 26, 17, 6, 'vmt', 2) + r(65, 24, 17, 6, 'vmt', 2) + r(42, 39, 12, 11, 'vmt', 2) + r(42, 12, 12, 11, 'vmt', 2),
@@ -70,6 +84,7 @@ var ART = (function () {
     camin: cam([14, 26, 38, 50, 62]), camex: cam([18, 30, 42, 54, 66]), idler: gear(48, 28, 25, 20, 'vmt'),
     belt: '<path d="M22 12h50a16 16 0 0 1 0 32H22a10 16 0 0 1 0-32Z" fill="none" stroke="#4a585e" stroke-width="8"/><path d="M22 12h50a16 16 0 0 1 0 32H22a10 16 0 0 1 0-32Z" fill="none" stroke="#1a2225" stroke-width="1.4"/>' + c(70, 28, 11, 'vmt') + c(70, 28, 4, 'vdk') + c(24, 28, 9, 'vmt') + c(24, 28, 3, 'vdk')
   };
-  return {defs: defs, svg: function (id) { return '<svg class="art" viewBox="0 0 96 56" aria-hidden="true">' + (A[id] || '') + '</svg>'; }, has: function (id) { return !!A[id]; }};
+  return {defs: defs, svg: function (id) { return '<svg class="art" viewBox="0 0 96 56" aria-hidden="true">' + (A[id] || '') + '</svg>'; },
+    fuse: function (a) { return '<svg class="art" viewBox="0 0 96 56" aria-hidden="true">' + (a ? fuse(23, 7, AMP[a], 1.75) : r(24, 12, 48, 30, '#0b1114', 4, ' stroke="#4a5a61" stroke-width="2" stroke-dasharray="5 4"')) + '</svg>'; }, relay: '<svg class="art" viewBox="0 0 96 56" aria-hidden="true">' + relay('vdk') + '</svg>', has: function (id) { return !!A[id]; }};
 })();
 if (typeof module !== 'undefined') module.exports = ART;

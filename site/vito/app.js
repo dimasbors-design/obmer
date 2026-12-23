@@ -2,10 +2,10 @@
 (function () {
   var V = VITO, C = CORE, $ = function (i) { return document.getElementById(i); };
   var DRIVE = {no: 'Ехать нельзя', care: 'Осторожно, до гаража', ok: 'Ехать можно'};
-  var GROUPS = [['fuel', 'Топливо'], ['air', 'Воздух и выхлоп'], ['vac', 'Вакуум'], ['sens', 'Датчики'], ['elec', 'Электрика и блоки'], ['mech', 'Механика']];
+  var GROUPS = [['fuel', 'Топливо'], ['air', 'Воздух и выхлоп'], ['vac', 'Вакуум'], ['sens', 'Датчики'], ['elec', 'Электрика и блоки'], ['lock', 'Центральный замок'], ['mech', 'Механика']];
   // ширина провода по виду связи: телефон, компьютер
   var WIDTH = {fuel: [4, 6], air: [6, 11], vac: [2.4, 3.4], sig: [2.2, 3], pow: [3.6, 5], can: [2.6, 4], mech: [4, 6]};
-  var st = {tab: 'map', view: 'fuel', node: null, hov: null, sym: null, trail: [], q: '', full: false};
+  var st = {tab: 'map', view: 'fuel', node: null, hov: null, sym: null, trail: [], q: '', say: '', full: false};
   var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]; }); };
   var wide = function () { return matchMedia('(min-width:960px)').matches; };
   var view = function () { return V.views.filter(function (v) { return v.id === st.view; })[0]; };
@@ -23,9 +23,9 @@
   function s1(k) { var s = C.source(k); return s.u ? '<a href="' + esc(s.u) + '" target="_blank" rel="noopener">' + esc(s.t) + '</a>' : esc(s.kind === 'use' ? 'обычная практика' : s.t.toLowerCase()); }
 
   // ---------- поломка
-  function faultHtml(id, open, num, here) {
+  function faultHtml(id, open, num, here, hits) {
     var f = V.faults[id];
-    return '<details class="fl" data-f="' + id + '"' + (open ? ' open' : '') + '><summary><b>' + (num ? num + '. ' : '') + esc(f.n) + '</b><span class="bd ' + f.d + '">' + DRIVE[f.d] + '</span><span class="more">проверка и ремонт</span></summary><div class="in">' +
+    return '<details class="fl" data-f="' + id + '"' + (open ? ' open' : '') + '><summary><b>' + (num ? num + '. ' : '') + esc(f.n) + '</b><span class="bd ' + f.d + '">' + DRIVE[f.d] + '</span><span class="more">проверка и ремонт</span>' + (hits ? '<span class="hits">' + esc(hits) + '</span>' : '') + '</summary><div class="in">' +
       '<h4>Признаки</h4><p>' + esc(f.signs) + '</p>' + (f.why ? '<h4>Почему важно</h4><p>' + esc(f.why) + '</p>' : '') +
       '<h4>Как проверить, от простого к дорогому</h4><ol>' + f.chk.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol>' +
       '<h4>Как исправить</h4><p>' + esc(f.fix) + '</p>' +
@@ -39,16 +39,41 @@
     return '<svg viewBox="0 0 200 92" width="132" aria-hidden="true"><path d="M8 70V58q0-8 10-11l34-6 26-25q5-4 12-4h92q10 0 10 10v48Z" fill="var(--soft)" stroke="var(--muted)" stroke-width="2.4" stroke-linejoin="round"/><path d="M62 40l20-20q3-3 8-3h22v23Z M118 17h32v23h-32Z M156 17h26q4 0 4 4v19h-30Z" fill="none" stroke="var(--muted)" stroke-width="1.8"/><circle cx="42" cy="72" r="13" fill="var(--bg)" stroke="var(--muted)" stroke-width="4"/><circle cx="160" cy="72" r="13" fill="var(--bg)" stroke="var(--muted)" stroke-width="4"/><circle cx="' + p[0] + '" cy="' + p[1] + '" r="13" fill="#ffb020" opacity=".35"/><circle cx="' + p[0] + '" cy="' + p[1] + '" r="6" fill="#ff7a00" stroke="#fff" stroke-width="2"/></svg>';
   }
   function table(rows) { return '<table class="tb">' + rows.map(function (r) { return '<tr><td>' + esc(r[0]) + '<span class="src">' + s1(r[2]) + '</span></td><td>' + esc(r[1]) + '</td></tr>'; }).join('') + '</table>'; }
+  function amp(a) { return String(a).replace('.', ',') + '\u00a0А'; }
+  function slotPic(id) { var u = V.slots[id]; return u.r ? ART.relay : ART.fuse(u.a); }
+  function slotTitle(id) { var u = V.slots[id]; return u.s + (u.a ? ', ' + amp(u.a) : ''); }
+  function slotRow(id) { // строка «предохранитель» в карточке узла
+    return '<button class="lk" data-n="' + id + '"><span class="pic">' + slotPic(id) + '</span><span><b>' + esc(C.slotName(id)) + '. ' + esc(slotTitle(id)) + '</b><span>' + V.boxes[C.boxOf(id)].t + '</span></span></button>';
+  }
+  function slotCard(id) {
+    var u = V.slots[id], b = V.boxes[C.boxOf(id)], z = V.zones[b.z], vw = C.slotView(id);
+    var h = '<div class="ph"><div class="pic">' + slotPic(id) + '</div><div class="t"><h2>' + esc(C.slotName(id)) + '. ' + esc(slotTitle(id)) + '</h2><small>' + b.t + '</small></div>' + tools() + '</div><div class="pb">';
+    h += u.f ? '<p><b>' + (u.r ? 'За что отвечает: ' : 'Что питает: ') + '</b>' + esc(u.f.join('; ')) + '.</p>' : '<p>В вашей версии это место ничего не питает.</p>';
+    if (u.na) h += '<p>У вас это не используется: ' + esc(u.na) + '.</p>';
+    if (u.now > 0 && u.now !== u.a) h += '<div class="box warn"><b>На машине стоит ' + amp(u.now) + ', а по книге нужно ' + amp(u.a) + '.</b> По фото от 23.12.2026.</div>';
+    else if (u.now > 0) h += '<p>На машине стоит ' + amp(u.now) + ', совпадает с книгой (фото от 23.12.2026).</p>';
+    else if (u.now === 0 && !u.na && u.f) h += '<p>На машине это место пустое (фото от 23.12.2026). Обычно так бывает, когда такого оборудования нет. Если оно есть и не работает, поставьте предохранитель ' + amp(u.a) + '.</p>';
+    if (u.note) h += '<p>' + esc(u.note) + '</p>';
+    if (u.c) h += '<h3>Когда есть ток</h3><p>' + (V.circ[u.c][0].toUpperCase() + V.circ[u.c].slice(1)) + ' (цепь ' + u.c + ').</p>';
+    if (u.a2) h += '<div class="box chk"><b>Сверить на машине.</b> ' + (u.a ? 'В другой таблице той же книги здесь ' + amp(u.a2) + '.' : 'По одной таблице книги место пустое, по другой здесь ' + amp(u.a2) + '.') + ' Верьте наклейке на крышке блока.</div>';
+    if (u.to) h += '<h3>С чем связан</h3><div class="chips">' + u.to.map(function (n) { return '<button class="chip" data-n="' + n + '">' + esc(V.nodes[n] ? V.nodes[n].s : C.slotName(n) + ', ' + V.slots[n].s.toLowerCase()) + '</button>'; }).join('') + '</div>';
+    if (u.f) h += '<h3>Что ломается</h3>' + (u.r ? ['rel'] : ['fone', 'fagain']).map(function (f) { return faultHtml(f, false, 0); }).join('');
+    h += '<h3>Где стоит</h3><div class="van">' + van(b.z) + '<span><b>' + z[2] + '</b>' + (st.tab === 'map' && !st.q && st.view === vw ? '' : '<button class="chip" data-v="' + vw + '" data-n="' + id + '">Показать на блоке</button>') + '</span></div><div style="height:14px"></div>' + srcList(u.src);
+    return h + '</div>';
+  }
+  function tools() { return '<button class="ic" id="big" aria-label="' + (st.full ? 'Свернуть карточку' : 'Развернуть карточку') + '">' + (st.full ? '⌄' : '⌃') + '</button>' + (st.node ? '<button class="ic" id="cls" aria-label="Закрыть карточку">✕</button>' : ''); }
   function card(id) {
+    if (V.slots[id]) return slotCard(id);
     var n = V.nodes[id], ls = C.linksOf(id), fs = C.faultsOf(id), vs = C.viewsOf(id), z = n.z && V.zones[n.z];
     var h = '<div class="ph"><div class="pic">' + ART.svg(id) + '</div><div class="t"><h2>' + esc(n.n) + '</h2>' + (n.c ? '<small>Код на схемах: ' + n.c.join(', ') + '</small>' : '') + '</div>' +
-      '<button class="ic" id="big" aria-label="' + (st.full ? 'Свернуть карточку' : 'Развернуть карточку') + '">' + (st.full ? '⌄' : '⌃') + '</button>' + (st.node ? '<button class="ic" id="cls" aria-label="Закрыть карточку">✕</button>' : '') + '</div><div class="pb">';
+      tools() + '</div><div class="pb">';
     h += '<p>' + esc(n.p) + '</p>';
     if (n.warn) h += '<div class="box warn"><b>Внимание.</b> ' + esc(n.warn) + (n.warnSrc ? srcList(n.warnSrc) : '') + '</div>';
     h += '<h3>Что ломается</h3>' + (fs.length ? fs.map(function (f) { return faultHtml(f, false, 0, id); }).join('') : '<p class="src">Отдельных поломок этого узла в источниках не нашлось. Смотрите связанные узлы ниже.</p>');
     h += '<h3>С чем связан</h3>' + ls.map(function (l) {
       return '<button class="lk" data-n="' + l.other + '"><i class="dot" style="' + col(l.type) + '"></i><span><b>' + (l.dir === 'in' ? 'От: ' : l.dir === 'out' ? 'К: ' : 'Обмен: ') + esc(V.nodes[l.other].n) + '</b><span>' + V.types[l.type].t + '. ' + esc(l.text) + '</span></span></button>';
     }).join('');
+    var us = C.slotsOf(id); if (us.length) h += '<h3>Предохранители и реле</h3>' + us.map(slotRow).join('');
     if (n.el) h += '<p class="src" style="margin-top:8px">Номера контактов и цвета проводов: схемы дизеля 638 в ваших файлах нет, поэтому не указаны.</p>';
     h += '<h3>Где стоит</h3><div class="van">' + van(n.z) + '<span>' + (z ? '<b>' + z[2] + '</b>' : '') + esc(n.w) + '</span></div>';
     if (n.facts) h += '<h3>Числа</h3>' + table(n.facts);
@@ -60,6 +85,7 @@
   }
   function drawCard() {
     var id = st.node || (wide() && st.tab === 'map' ? st.hov : null), el = $('card');
+    document.body.classList.toggle('open', !!id);
     el.className = (id ? 'on' : '') + (st.full && id ? ' full' : '');
     var sig = (id || (st.tab !== 'map' || st.q ? '-t' : '-m')) + '|' + st.full + !!st.node;
     if (el.dataset.id === sig) return;
@@ -72,6 +98,7 @@
   // ---------- схема
   function drawMap() {
     var v = view(), m = $('map'); if (!m) return;
+    if (v.box) return drawBox(v, m);
     var g = C.geom(v, m.clientWidth, wide() ? $('main').getBoundingClientRect().bottom - m.getBoundingClientRect().top - $('main').scrollTop - $('info').offsetHeight - 4 : 0), k = g.wide ? 1 : 0, used = {}, w = '';
     m.className = (v.low ? 'low ' : '') + (g.wide ? 'wide ' : ''); m.style.height = g.H + 'px';
     // самое длинное слово «Предохранители» должно помещаться в коробку
@@ -88,13 +115,34 @@
     $('legend').innerHTML = Object.keys(V.types).filter(function (t) { return used[t]; }).map(function (t) { return '<span><i style="' + col(t) + '"></i>' + V.types[t].t + '</span>'; }).join('');
     light();
   }
+  // ---------- блок предохранителей или реле: места стоят как на машине
+  function drawBox(v, m) {
+    var b = V.boxes[v.box], used = {}, few = v.box === 'dash' || v.box === 'col';
+    function slot(id) {
+      var u = V.slots[id], mark = u.na || !u.f ? ' off' : u.now > 0 && u.now !== u.a ? ' bad' : u.now === 0 ? ' emp' : ''; if (u.a) used[u.a] = 1;
+      return '<button class="nd sl' + mark + (u.r ? ' rl' : '') + '" data-id="' + id + '" aria-label="' + esc(C.slotName(id) + '. ' + slotTitle(id)) + '"><i class="no">' + (u.r ? '' : esc(C.slotName(id).replace('№ ', ''))) + '</i>' +
+        (u.r ? '<span class="nm"><b>' + esc(u.n) + '</b>' + esc(u.s) + '</span>' : '<i class="fz a' + String(u.a || 0).replace('.', '') + '">' + (u.a ? String(u.a).replace('.', ',') : '') + '</i><span class="nm">' + esc(u.s) + '</span>') + '</button>';
+    }
+    m.className = 'boxed ' + v.box; m.style.height = '';
+    if (b.grid) m.innerHTML = '<div class="grid3">' + b.grid.map(function (row) { return row.map(function (c) { return '<div>' + c.map(function (k) { return slot('r' + k); }).join('') + '</div>'; }).join(''); }).join('') + '</div>';
+    else m.innerHTML = (b.big ? '<div class="bigs">' + b.big.map(function (k) { return slot(v.box + k); }).join('') + '</div>' : '') + '<div class="cols' + (few ? ' few' : '') + '">' + b.cols.map(function (c, i) { return '<h4>' + b.names[i] + '</h4>' + c.map(function (n) { return slot(v.box + n); }).join(''); }).join('') + '</div>';
+    $('legend').innerHTML = b.grid ? '<span>Верх рисунка совпадает с верхом блока</span>' : '<span>Цвет показывает амперы</span>' + (v.box === 'col' ? '' : '<span><i class="mk bad"></i>стоит другой</span><span><i class="mk emp"></i>на машине пусто</span>') + '<span><i class="mk off"></i>у вас не используется</span>';
+    light();
+  }
   function arrow(a, b, n, W) {
     var dx = Math.sign(Math.round(b.x - a.x)), dy = Math.sign(Math.round(b.y - a.y)), h = Math.max(4, W * .5 + 2.6), x = b.x - dx * n, y = b.y - dy * n;
     return '<path class="arr" d="M' + b.x.toFixed(1) + ' ' + b.y.toFixed(1) + 'L' + (x - dy * h).toFixed(1) + ' ' + (y - dx * h).toFixed(1) + 'L' + (x + dy * h).toFixed(1) + ' ' + (y + dx * h).toFixed(1) + 'Z"/>';
   }
   function light() { // подсветка связей выбранного узла
     var m = $('map'); if (!m) return;
-    var id = st.hov || st.node, v = view(), on = {}; if (!v.at[id]) id = null;
+    var id = st.hov || st.node, v = view(), on = {};
+    if (v.box) {
+      if (!V.slots[id] || C.slotView(id) !== v.id) id = null;
+      m.querySelectorAll('.nd').forEach(function (b) { b.classList.toggle('sel', b.dataset.id === (st.node || id)); });
+      $('info').innerHTML = id ? '<b>' + esc(C.slotName(id) + '. ' + slotTitle(id)) + '.</b> ' + (V.slots[id].f ? esc(V.slots[id].f.join('; ')) + '.' : '') : wide() ? 'Наведите на место: здесь будет написано, что оно питает.' : 'Нажмите на место: откроется, что оно питает.';
+      return;
+    }
+    if (!v.at[id]) id = null;
     m.classList.toggle('lit', !!id);
     if (id) { on[id] = 1; C.linksOf(id).forEach(function (l) { if (v.way[l.key]) on[l.other] = 1; }); }
     m.querySelectorAll('.nd').forEach(function (b) { b.classList.toggle('on', !!on[b.dataset.id]); b.classList.toggle('sel', b.dataset.id === (st.node || id)); });
@@ -110,36 +158,50 @@
 
   // ---------- разделы
   function pageMap() {
-    return '<div class="board"><div class="views" role="tablist">' + V.views.map(function (v) { return '<button data-view="' + v.id + '" role="tab" aria-selected="' + (v.id === st.view) + '" class="' + (v.id === st.view ? 'on' : '') + '">' + v.t + '</button>'; }).join('') + '</div>' +
+    return '<div class="board"><div class="tabs"><div class="views" role="tablist">' + V.views.filter(function (v, i, a) { return !v.sub || a[i - 1].t !== v.t; }).map(function (v) { var on = v.t === view().t; return '<button data-' + (v.sub ? 'grp' : 'view') + '="' + v.id + '" role="tab" aria-selected="' + on + '" class="' + (on ? 'on' : '') + '">' + v.t + '</button>'; }).join('') + '</div>' +
+      (view().sub ? '<div class="subs">' + V.views.filter(function (v) { return v.t === view().t; }).map(function (v) { return '<button data-view="' + v.id + '" class="' + (v.id === st.view ? 'on' : '') + '">' + v.sub + '</button>'; }).join('') + '</div>' : '') + '</div>' +
       '<div class="lead"><b>' + view().d + '</b><span class="legend" id="legend"></span></div><div id="map"></div><div id="info" aria-live="polite"></div></div>';
   }
   function pageSym() {
     var s = V.symptoms.filter(function (x) { return x.id === st.sym; })[0];
-    if (!s) return '<div class="page"><h2>Что случилось?</h2><p>Выберите похожее. Дальше будут простые вопросы и список причин, начиная с дешёвых.</p><div class="grid">' + V.symptoms.map(function (x) { return '<button class="tile" data-sym="' + x.id + '">' + ART.svg({engine: 'cyl', sensor: 'b73', plug: 'glow', pipe: 'exh', dash: 'p15', fuse: 'fuses'}[x.i] || x.i) + x.n + '</button>'; }).join('') + '</div></div>';
+    if (!s) return '<div class="page"><h2>Что случилось?</h2><p>Опишите поломку своими словами. Программа подберёт похожие из каталога.</p><textarea id="say" rows="3" maxlength="400" enterkeyhint="done" aria-label="Описание поломки" placeholder="Например: при заводе замок закрывается и снова открывается">' + esc(st.say) + '</textarea><div id="said" aria-live="polite">' + told() + '</div><h3>Или выберите похожее</h3><p>Дальше будут простые вопросы и список причин, начиная с дешёвых.</p><div class="grid">' + V.symptoms.map(function (x) { return '<button class="tile" data-sym="' + x.id + '">' + ART.svg({engine: 'cyl', sensor: 'b73', plug: 'glow', pipe: 'exh', dash: 'p15', fuse: 'fuses'}[x.i] || x.i) + x.n + '</button>'; }).join('') + '</div></div>';
     var cur = 'a', tr = st.trail.map(function (i) { var q = s.steps[cur], r = '<li>' + esc(q.q) + ' <b>' + esc(q.o[i][0]) + '</b></li>'; cur = q.o[i][1]; return r; }), q = s.steps[cur];
     var h = '<div class="page"><h2>' + s.n + '</h2>' + (tr.length ? '<ul class="trail">' + tr.join('') + '</ul>' : '');
+    if (q.u) h += '<h3>Сначала посмотрите предохранители и реле</h3>' + q.u.map(slotRow).join('');
     if (q.r) h += '<h3>' + (q.r.length > 1 ? 'Проверяйте в таком порядке' : 'Вероятная причина') + '</h3>' + q.r.map(function (f, i) { return faultHtml(f, !i, q.r.length > 1 ? i + 1 : 0); }).join('') + '<p class="src">Это подсказка, где искать. Точный ответ даёт проверка на машине.</p>';
     else h += '<div class="q"><h3>' + esc(q.q) + '</h3>' + (q.h ? '<p>' + esc(q.h) + '</p>' : '') + '<div class="ans">' + q.o.map(function (o, i) { return '<button data-ans="' + i + '">' + esc(o[0]) + '</button>'; }).join('') + '</div></div>';
     return h + '<div class="rowb">' + (st.trail.length ? '<button class="btn" data-back="1">Назад на вопрос</button>' : '') + '<button class="btn" data-sym="">Все симптомы</button></div></div>';
   }
+  function told() { // ответ на описание своими словами
+    if (st.say.trim().length < 3) return '';
+    var r = C.describe(st.say), f = r.f, ask = r.s.length ? '<h3>' + (f.length ? 'Уточнить вопросами' : 'Похоже на это, ответьте на вопросы') + '</h3>' + r.s.map(function (x) { return resRow('s', x.id, 'Вопросы и причины по порядку'); }).join('') : '';
+    var fuse = r.u.length ? '<h3>Предохранители и реле</h3>' + r.u.map(function (x) { return slotRow(x.id); }).join('') : '';
+    if (!f.length && !ask && !fuse) return '<div class="box chk"><b>Похожей поломки в каталоге нет.</b> Гадать программа не будет. Опишите иначе: что именно, когда, какой звук, запах или лампа. Сейчас в каталоге двигатель, топливо, электрика и замок, а подвески, тормозов и коробки ещё нет.</div>';
+    var list = f.length ? '<h3>' + (f.length > 1 ? 'Похожие поломки, сначала самые похожие' : 'Похожая поломка') + '</h3>' + f.map(function (x, i) { return faultHtml(x.id, false, f.length > 1 ? i + 1 : 0, null, 'Совпало: ' + x.hits.join(', ')); }).join('') : '';
+    return (r.s.length && (!f.length || r.s[0].part > f[0].part) ? ask + fuse + list : list + fuse + ask) + '<p class="src">Это подсказка, где искать. Точный ответ даёт проверка на машине.</p>';
+  }
   function resRow(kind, id, extra) {
+    if (kind === 'u') return slotRow(id);
     var o = kind === 'n' ? V.nodes[id] : kind === 'f' ? V.faults[id] : V.symptoms.filter(function (x) { return x.id === id; })[0], pic = kind === 'n' ? id : kind === 'f' ? o.at[0] : null;
     return '<button class="res" data-' + (kind === 'n' ? 'n' : kind === 'f' ? 'fault' : 'sym') + '="' + id + '">' + (pic ? '<span class="pic">' + ART.svg(pic) + '</span>' : '') + '<span><b>' + esc(o.n) + '</b><small>' + extra + '</small></span></button>';
   }
   function pageList() {
-    return '<div class="page"><h2>Все узлы</h2><p>Двигатель и топливо. Подвеска, тормоза, коробка, печка и кузов появятся после проверки этого раздела.</p>' + GROUPS.map(function (g) {
+    return '<div class="page">' + PART.html() + '<h2>Все узлы</h2><p>Двигатель, топливо, электрика и центральный замок. Подвеска, тормоза, коробка, печка и кузов появятся после проверки этих разделов.</p>' + GROUPS.map(function (g) {
       return '<h3>' + g[1] + '</h3>' + Object.keys(V.nodes).filter(function (k) { return V.nodes[k].g === g[0]; }).map(function (k) { return resRow('n', k, (V.nodes[k].c ? V.nodes[k].c[0] + '. ' : '') + esc(V.nodes[k].p.split('. ')[0]).replace(/\.$/, '') + '.'); }).join('');
     }).join('') + '</div>';
   }
   function pageFind() {
-    var r = C.search(st.q), by = function (k) { return r.filter(function (x) { return x.kind === k; }).slice(0, 8); }, s = by('s'), n = by('n'), f = by('f');
+    var r = C.search(st.q), by = function (k) { return r.filter(function (x) { return x.kind === k; }).slice(0, 8); }, s = by('s'), n = by('n'), f = by('f'), u = by('u');
+    var num = C.part(st.q) ? '<section class="part">' + PART.links(st.q) + '</section>' : ''; if (num && !r.length) return '<div class="page">' + num + '</div>';
+    if (!r.length && /\S\s+\S/.test(st.q)) { var say = st.say; st.say = st.q; var t = told(); st.say = say; return '<div class="page"><h2>Поиск по описанию</h2>' + t + '</div>'; }
     if (!r.length) return '<div class="page"><h2>Ничего не нашлось</h2><p>Попробуйте одно слово: название детали, код с детали или симптом. Например: форсунка, B39, дымит.</p></div>';
     var parts = [];
     if (s.length) parts.push([s[0].score, '<h3>Симптомы</h3>' + s.map(function (x) { return resRow('s', x.id, 'Вопросы и причины по порядку'); }).join('')]);
     if (n.length) parts.push([n[0].score, '<h3>Узлы</h3>' + n.map(function (x) { return resRow('n', x.id, esc(V.nodes[x.id].p)); }).join('')]);
     if (f.length) parts.push([f[0].score, '<h3>Поломки</h3>' + f.map(function (x) { return faultHtml(x.id, false); }).join('')]);
+    if (u.length) parts.push([u[0].score, '<h3>Предохранители и реле</h3>' + u.map(function (x) { return slotRow(x.id); }).join('')]);
     parts.sort(function (a, b) { return b[0] - a[0]; });
-    return '<div class="page">' + (r.fixed ? '<p>Понял как «' + esc(r.fixed) + '».</p>' : '') + parts.map(function (x) { return x[1]; }).join('') + '</div>';
+    return '<div class="page">' + num + (r.fixed ? '<p>Понял как «' + esc(r.fixed) + '».</p>' : '') + parts.map(function (x) { return x[1]; }).join('') + '</div>';
   }
   function render(keep) {
     var m = $('main'), y = keep ? (wide() ? m.scrollTop : scrollY) : 0, find = st.q.trim();
@@ -163,9 +225,10 @@
   function apply() {
     var m = /^#(v|n|s)-(\w+)$/.exec(location.hash), was = JSON.stringify([st.tab, st.view, st.sym, st.q]);
     st.hov = null;
-    if (m && m[1] === 'n' && V.nodes[m[2]]) {
+    if (m && m[1] === 'n' && (V.nodes[m[2]] || V.slots[m[2]])) {
       st.node = m[2];
-      if (st.tab === 'map' && !st.q && !view().at[st.node]) st.view = C.viewsOf(st.node)[0];
+      if (st.tab === 'map' && !st.q && V.slots[st.node]) st.view = C.slotView(st.node);
+      else if (st.tab === 'map' && !st.q && !view().at[st.node]) st.view = C.viewsOf(st.node)[0];
     } else {
       st.node = null; st.full = false;
       if (m && m[1] === 'v' && V.views.some(function (v) { return v.id === m[2]; })) { st.tab = 'map'; st.view = m[2]; }
@@ -184,6 +247,7 @@
     var d = t.dataset;
     if (t.classList.contains('nd')) return go(st.node === d.id ? '#v-' + st.view : '#n-' + d.id);
     if (d.k) return wire(d.k);
+    if (d.grp) { st.node = null; return go('#v-' + d.grp); }
     if (d.view) { st.node = null; return go('#v-' + d.view); }
     if (d.tab) { st.q = $('q').value = ''; var h = d.tab === 'map' ? '#v-' + st.view : '#' + d.tab; if (location.hash === h) { if (d.tab === 'sym') { st.sym = null; st.trail = []; } render(false); } else go(h); return; }
     if (d.v) { st.view = d.v; st.tab = 'map'; st.q = $('q').value = ''; st.full = false; st.node = d.n; $('main').innerHTML = ''; return go('#n-' + d.n); }
@@ -213,10 +277,11 @@
     if ($('ov').className) $('ov').className = ''; else if (st.node) $('cls').click(); else if (st.q) $('clr').click();
   });
   $('q').addEventListener('input', function () { st.q = this.value; if (st.node && !wide()) { st.node = null; st.full = false; } render(false); });
+  document.addEventListener('input', function (e) { if (e.target.id === 'say') { st.say = e.target.value; $('said').innerHTML = told(); } });
   $('q').addEventListener('keydown', function (e) { if (e.key === 'Enter') this.blur(); });
 
   function help() {
-    $('ovb').innerHTML = '<h2>Как пользоваться</h2><ul><li><b>Схема.</b> ' + (wide() ? 'Наведите на деталь, и загорятся её провода и трубки, справа откроется карточка. Щелчок закрепляет карточку.' : 'Нажмите на деталь: загорятся её провода и трубки, снизу откроется карточка. Стрелка разворачивает её на весь экран.') + '</li><li><b>Что случилось.</b> Выберите симптом и ответьте на вопросы. Причины идут от вероятных и дешёвых к дорогим.</li><li><b>Поиск.</b> Пишите обычными словами или код с детали: «нет тяги», «B39». Опечатка и забытая раскладка не мешают.</li></ul>' +
+    $('ovb').innerHTML = '<h2>Как пользоваться</h2><ul><li><b>Схема.</b> ' + (wide() ? 'Наведите на деталь, и загорятся её провода и трубки, справа откроется карточка. Щелчок закрепляет карточку.' : 'Нажмите на деталь: загорятся её провода и трубки, снизу откроется карточка. Стрелка разворачивает её на весь экран.') + '</li><li><b>Предохранители и реле.</b> Места стоят как на машине. Нажмите на место, и откроется, что оно питает.</li><li><b>Что случилось.</b> Опишите поломку своими словами или выберите симптом и ответьте на вопросы. Причины идут от вероятных и дешёвых к дорогим.</li><li><b>Поиск.</b> Пишите обычными словами или код с детали: «нет тяги», «B39». Опечатка и забытая раскладка не мешают. Можно вставить и номер детали.</li><li><b>Номер детали.</b> Раздел «Все узлы», сверху. Введите номер или снимите наклейку, и программа откроет поиск по магазинам. Фото остаётся в телефоне.</li></ul>' +
       '<p><span class="bd no">Ехать нельзя</span> <span class="bd care">Осторожно, до гаража</span> <span class="bd ok">Ехать можно</span></p>' +
       '<h3>Откуда данные</h3><ul><li>«Книга» это ваше руководство Mercedes Vito CDI 1998–2004, рядом номер страницы.</li><li>Ссылки ведут на форумы и сайты. Они найдены поиском, целиком все страницы не перечитаны, часть написана про похожие Mercedes с тем же двигателем.</li><li>«Обычная практика» значит, что в ваших файлах этого нет.</li><li>«Сверить на машине» стоит там, где источники расходятся.</li><li>Линии на схеме показывают, что с чем связано, а не настоящую укладку проводов и трубок.</li></ul><button class="btn" id="ovc">Понятно</button>';
     $('ov').className = 'on'; $('ovc').focus();
