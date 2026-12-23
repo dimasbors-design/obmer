@@ -474,7 +474,7 @@ async function showPlan(kind) {
   for (const k of ['sort', 'add', 'sync']) $('#' + k + 'Result').classList.toggle('hidden', k !== kind);
   const c = p.counts;
   const chips = kind === 'sync' ? [['scopy', 'Дописать в копию'], ['smove', 'Переложить в копии'], ['sdel', 'Убрать из копии (в корзину)'], ['error', 'Ошибки']] : kind === 'sort'
-    ? [['move', 'Переедут'], ['rename', 'Только новое имя'], ['ask', 'Дата под вопросом (не трогаем)'], ['placed', p.move ? 'Уже на месте (не трогаем)' : 'Уже разложены (копия как есть)'], ['same', 'Такой же уже есть'], ['error', 'Ошибки']]
+    ? [['move', 'Переедут'], ['rename', 'Только новое имя'], ['ask', 'Дата под вопросом ' + (p.move ? '(не трогаем)' : '(копия как есть)')], ['placed', p.move ? 'Уже на месте (не трогаем)' : 'Уже разложены (копия как есть)'], ['same', 'Такой же уже есть'], ['error', 'Ошибки']]
     : [['new', 'Новые'], ['nodate', 'Новые без даты'], ['exists', 'Уже в архиве'], ['srcdup', 'Повторы внутри источника'], ['error', 'Ошибки']];
   const kinds = ['фото', 'видео', 'HEIC', 'RAW'].map(k => c['k:' + k] ? `${k}: ${fmtN(c['k:' + k])}` : '').filter(Boolean).join(', ');
   const todo = kind === 'sync' ? (c.scopy || 0) + (c.smove || 0) + (c.sdel || 0) : kind === 'sort' ? (c.move || 0) + (c.rename || 0) + (p.move ? 0 : (c.placed || 0) + (c.ask || 0)) : (c.new || 0) + (c.nodate || 0);
