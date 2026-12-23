@@ -109,6 +109,9 @@ func main() {
 	tb := make([]byte, 16)
 	rand.Read(tb)
 	takeData(dataDir)
+	if os.Getenv("PICI_DATA") == "" {
+		checkPlace(lastPlaceFile(), herePlace()) // данные взяты — теперь помним новое место
+	}
 	h := &Hub{dir: exeDir(), dataDir: dataDir, token: hex.EncodeToString(tb), optState: "off"}
 	os.WriteFile(filepath.Join(dataDir, "token"), []byte(h.token), 0o600)
 	os.WriteFile(filepath.Join(dataDir, "port"), []byte(strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)), 0o600)

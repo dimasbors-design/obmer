@@ -745,7 +745,9 @@ func (m *MyFiles) view() map[string]any {
 		if len(f.Targets) == 0 {
 			v.Worst = "none"
 		}
+		other := false
 		for _, t := range f.Targets {
+			other = other || t.Other
 			tv := mfTargetView{Dir: t.Dir, Sub: t.Sub, Other: t.Other, Common: t.Common, Status: t.Status, Msg: t.Msg}
 			if t.Status == "ok" {
 				tv.Ago = agoText(t.LastOK)
@@ -761,7 +763,7 @@ func (m *MyFiles) view() map[string]any {
 		if f.Missing {
 			v.Worst = "err"
 		}
-		if v.Worst == "conflict" || v.Worst == "err" || v.Worst == "none" {
+		if v.Worst == "conflict" || v.Worst == "err" || v.Worst == "none" || other {
 			attention++
 		}
 		files = append(files, v)

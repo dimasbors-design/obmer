@@ -285,7 +285,7 @@ const Move = {
       const pct = m.total ? Math.min(100, 100 * m.done / m.total) : (m.running ? 5 : 100);
       h += `<div class="job"><div class="meter big"><i class="ok" style="width:${pct}%"></i></div><div class="note">${esc(m.text || '')} ${m.total ? '· ' + fmtSize(m.done) + ' из ' + fmtSize(m.total) : ''}</div>
         ${m.running ? `<div class="tbtns"><button class="btn" data-m="stop" title="Уже скопированное останется. Потом можно продолжить с того же места">■ Остановить</button></div>` : ''}
-        ${m.result && !m.running ? `<p>${lamp('ok', 'Готово')} <span class="note">${esc(m.result)}</span></p>` : ''}${m.err ? `<p class="tmsg bad">${esc(m.err)}</p>` : ''}</div>`;
+        ${m.result && !m.running ? `<p>${/^Остановлено/.test(m.text) ? lamp('wait', 'Сделано не всё') : m.err ? lamp('wait', 'Готово, но скопировалось не всё') : lamp('ok', 'Готово')} <span class="note">${esc(m.result)}</span></p>` : ''}${m.err ? `<p class="tmsg bad">${esc(m.err)}</p>` : ''}</div>`;
     }
     let total = 0;
     h += `<div class="parts">`;
