@@ -17,7 +17,15 @@ jobs:
           cache: false
       - name: Проверки Чистки PiCi (Корзина, свободное место, пути Windows)
         working-directory: pici
+        env:
+          SHOTS: ${{ github.workspace }}/shots
         run: go test -v -skip TestSecFolderWalk .   # эта проверка не про фото и на сервере GitHub не проходит
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: miniatyury
+          path: shots
+          if-no-files-found: ignore
   prosmotr:
     runs-on: windows-latest
     env:
@@ -44,6 +52,8 @@ jobs:
         run: python foto/tests/edit_check.py shots
       - name: Связка с укладчиком, даты, ящики
         run: python foto/tests/link_check.py shots
+      - name: Следующий снимок заранее, кадры из видео
+        run: python foto/tests/ahead_check.py shots
       - name: Проверка окна
         run: python foto/tests/ui_check.py - shots
       - uses: actions/upload-artifact@v4

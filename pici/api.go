@@ -108,11 +108,13 @@ func (a *App) routes() http.Handler {
 	api("/api/dupes/scan", a.hDupesScan)
 	api("/api/dupes/groups", a.hDupesGroups)
 	api("/api/dupes/mark", a.hDupesMark)
+	api("/api/dupes/small", a.hDupesSmall)
 	api("/api/dupes/rule", a.hDupesRule)
 	api("/api/dupes/marked", a.hDupesMarked)
 	api("/api/dupes/delete", a.hDupesDelete)
 	api("/api/sort/plan", a.hSortPlan)
 	api("/api/add/plan", a.hAddPlan)
+	api("/api/plan/folders", a.hPlanFolders)
 	api("/api/plan/rows", a.hPlanRows)
 	api("/api/plan/apply", a.hPlanApply)
 	api("/api/overview", a.hOverview)
@@ -351,7 +353,6 @@ type itemView struct {
 	Best   bool     `json:"best"`
 	Video  bool     `json:"video"`
 	Ext    string   `json:"ext"`
-	Thumb  bool     `json:"thumb"`
 	Why    []string `json:"why,omitempty"`
 }
 
@@ -361,7 +362,6 @@ func (a *App) item(root string, r *Rec) itemView {
 		Path: r.Path, Rel: rel, Folder: filepath.Dir(rel), Name: filepath.Base(r.Path),
 		Size: humanSize(r.Size), Bytes: r.Size, W: r.W, H: r.H, Date: fmtDate(r), Sharp: r.Sharp,
 		Del: a.marks[r.Path], Video: r.Kind == KindVideo, Ext: strings.TrimPrefix(r.Ext, "."),
-		Thumb: decodableExt[r.Ext],
 	}
 }
 
@@ -458,6 +458,32 @@ func (a *App) hDupesMark(w http.ResponseWriter, r *http.Request) {
 	}
 	a.mu.Unlock()
 	a.hDupesMarked(w, r)
+}
+
+// hDupesSmall: одной кнопкой отметить (или снова оставить) уменьшенные копии во всех группах «Похожих».
+func (a *App) hDupesSmall(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Set bool `json:"set"`
+		Del bool `json:"del"`
+	}
+	readBody(r, &req)
+	a.mu.Lock()
+	n, marked := 0, 0
+	if a.dupes != nil {
+		for _, p := range smallCopies(a.dupes) {
+			if req.Set && req.Del {
+				a.marks[p] = true
+			} else if req.Set {
+				delete(a.marks, p)
+			}
+			n++
+			if a.marks[p] {
+				marked++
+			}
+		}
+	}
+	a.mu.Unlock()
+	writeJSON(w, map[string]int{"n": n, "marked": marked})
 }
 
 func (a *App) hDupesRule(w http.ResponseWriter, r *http.Request) {
@@ -635,7 +661,7 @@ func (a *App) hSortPlan(w http.ResponseWriter, r *http.Request) {
 		a.plan = pl
 		a.mu.Unlock()
 		a.ix.Save()
-		return "План готов. Проверьте таблицу и нажмите «Выполнить».", nil
+		return "План готов. Посмотрите папки ниже и нажмите «Выполнить».", nil
 	})
 	if err != nil {
 		writeErr(w, err.Error())
@@ -701,7 +727,7 @@ func (a *App) hAddPlan(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) hPlanRows(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	st := q.Get("status")
+	st, folder := q.Get("status"), q.Get("folder")
 	off, _ := strconv.Atoi(q.Get("offset"))
 	lim, _ := strconv.Atoi(q.Get("limit"))
 	if lim <= 0 {
@@ -715,7 +741,7 @@ func (a *App) hPlanRows(w http.ResponseWriter, r *http.Request) {
 	}
 	rows := []PlanRow{}
 	for _, row := range a.plan.Rows {
-		if st == "" || row.Status == st {
+		if (st == "" || row.Status == st) && (folder == "" || pathKey(planFolder(&row)) == folder) {
 			rows = append(rows, row)
 		}
 	}
@@ -828,7 +854,6 @@ func (a *App) hViewList(w http.ResponseWriter, r *http.Request) {
 		M    string `json:"m"`
 		D    string `json:"d"`
 		V    bool   `json:"v"`
-		T    bool   `json:"t"`
 		Ext  string `json:"e"`
 		Ts   int64  `json:"s"`
 		W    int    `json:"w,omitempty"`
@@ -860,7 +885,7 @@ func (a *App) hViewList(w http.ResponseWriter, r *http.Request) {
 			m = t.Format("2006-01")
 			key = t.Unix()
 		}
-		out = append(out, vi{P: rec.Path, N: filepath.Base(rec.Path), F: tf, M: m, D: fmtDate(rec), V: rec.Kind == KindVideo, T: decodableExt[rec.Ext], W: rec.W, H: rec.H, B: humanSize(rec.Size), C: label[rec], Q: dateQuestion(rec), Ext: strings.TrimPrefix(rec.Ext, "."), sort: key, Ts: key})
+		out = append(out, vi{P: rec.Path, N: filepath.Base(rec.Path), F: tf, M: m, D: fmtDate(rec), V: rec.Kind == KindVideo, W: rec.W, H: rec.H, B: humanSize(rec.Size), C: label[rec], Q: dateQuestion(rec), Ext: strings.TrimPrefix(rec.Ext, "."), sort: key, Ts: key})
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].sort > out[j].sort })
 	writeJSON(w, map[string]any{"items": out, "scanned": recs != nil})
@@ -880,8 +905,16 @@ func (a *App) hThumb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rec := a.ix.Refresh(p, st)
-	if !decodableExt[rec.Ext] {
-		http.NotFound(w, r)
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	big := r.URL.Query().Get("big") != ""
+	if big || !decodableExt[rec.Ext] {
+		tp, ok := a.otherThumb(rec, big)
+		if !ok {
+			w.Header().Set("Cache-Control", "no-store")
+			http.NotFound(w, r)
+			return
+		}
+		http.ServeFile(w, r, tp)
 		return
 	}
 	tp := thumbFile(a.dataDir, rec)
@@ -898,7 +931,6 @@ func (a *App) hThumb(w http.ResponseWriter, r *http.Request) {
 		un()
 		<-thumbSem
 	}
-	w.Header().Set("Cache-Control", "private, max-age=86400")
 	http.ServeFile(w, r, tp)
 }
 

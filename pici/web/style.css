@@ -373,3 +373,48 @@ kbd { display: inline-block; margin-left: 6px; padding: 0 7px; border: 1px solid
 .hrow .done { width: 84px; text-align: center; }
 .hfiles { padding: 0 10px 12px 82px; max-height: 340px; overflow: auto; }
 .embed .hcard { border-color: var(--edge); box-shadow: 0 4px 0 var(--shadow); }
+
+/* миниатюра видео: кадр и значок поверх него */
+.vmark { position: absolute; left: 6px; bottom: 6px; padding: 3px 7px 3px 9px; border-radius: 6px; background: rgba(0,0,0,.65); color: #fff; font-size: 12px; line-height: 1; pointer-events: none; }
+.card .img, .film .fr, .pics span { position: relative; }
+
+/* крупный просмотр: приближение */
+#pvMedia { overflow: hidden; }
+#pvMedia img { transform-origin: 0 0; }
+#pvMedia.zoomed, .duoPane.zoomed { cursor: grab; }
+
+/* два кадра рядом */
+#duo { background: #0b0d10; }
+#duo .pvTop b { font-size: 18px; }
+.duoBody { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 0 10px; }
+.duoSide { display: flex; flex-direction: column; min-width: 0; min-height: 0; border: 4px solid var(--keep); border-radius: 8px; overflow: hidden; }
+.duoSide.del { border-color: var(--del); }
+.duoPane { flex: 1; min-height: 0; position: relative; overflow: hidden; background: #0d0f12; display: grid; place-items: center; }
+.duoPane img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; transform-origin: 0 0; }
+.duoBar { display: flex; align-items: center; gap: 12px; padding: 9px 12px; background: #1b1e23; }
+.duoName { flex: 1; min-width: 0; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.duoName b { font-size: 16px; margin-right: 8px; }
+#duo .badge { background: #dcfce7; color: #14532d; vertical-align: 2px; }
+.duoBar .btn { min-width: 130px; padding: 11px 16px; font-size: 16px; color: #fff; }
+.duoBar .btn.keep { background: var(--keep); border-color: var(--keep); }
+.duoBar .btn.del { background: var(--del); border-color: var(--del); }
+#duoFilm { padding: 8px 10px 10px; height: 96px; margin: 0; justify-content: center; }
+#duoFilm .fr.left { outline-color: #9ca3af; cursor: default; }
+#duoFilm .fr.del img { opacity: .4; }
+
+/* план по папкам */
+.part { border: 1px solid var(--line); border-radius: 8px; margin: 10px 0; }
+.part summary { padding: 11px 14px; cursor: pointer; list-style: none; }
+.part summary::-webkit-details-marker { display: none; }
+.part summary:hover .ph > b { text-decoration: underline; }
+.ph { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.ph > b { font-size: 18px; }
+.ph > b::before { content: "▸ "; color: var(--accent); }
+.part[open] .ph > b::before { content: "▾ "; }
+.ph i { font-style: normal; color: var(--accent); }
+.ph .pn { font-size: 16px; }
+.ph .pfrom { margin-left: auto; font-size: 13px; }
+.pics { display: flex; gap: 8px; margin-top: 9px; height: 84px; overflow: hidden; flex-wrap: wrap; }
+.pics span { width: 118px; height: 84px; flex: none; border-radius: 6px; overflow: hidden; background: rgba(0,0,0,.25); display: grid; place-items: center; font-size: 13px; font-weight: 700; color: var(--muted); }
+.pics img { width: 100%; height: 100%; object-fit: cover; min-height: 0; }
+.part table.plan { margin: 0; }

@@ -15,7 +15,7 @@ let monthItems = [], curMonth = null; // плитка: выбранный мес
 let viewMode = '';           // left — не разобрано, all — весь архив
 let shotPath = '', shotAt = 0; // «по одному»: какое фото на экране
 let leftStart = 0;           // сколько было не разобрано, когда начали
-let viewSel = new Set(), lastClick = -1, seriesBest = new Set();
+let viewSel = new Set(), lastClick = -1, seriesBest = new Set(), series = [];
 let boxPage = 0, boxCounts = {}, boxDone = {};
 
 const viewAs = () => S.settings.viewAs === 'grid' ? 'grid' : 'one';
@@ -164,7 +164,6 @@ function showOne(byMonth) {
 const shotItem = () => shotList[shotAt];
 function shotGo(i) { if (i < 0 || i >= shotList.length || i === shotAt) return false; shotAt = i; renderShot(); return true; }
 
-const shown = ['jpg', 'jpeg', 'jpe', 'png', 'gif', 'webp', 'bmp'];
 let shotHTML = '';
 function renderShot() {
   const it = shotItem(), box = $('#shotMedia');
@@ -172,7 +171,7 @@ function renderShot() {
   $$('#shotOpen, #shotFolder, #shotSkip, #shotTrash').forEach(b => b.disabled = !it);
   $('#shotEdit').disabled = !it || it.v;
   $('#shotPrev').disabled = shotAt <= 0; $('#shotNext').disabled = shotAt >= shotList.length - 1;
-  zoomReset();
+  zoom.reset();
   if (!it) {
     shotHTML = '';
     const done = viewMode === 'left' && viewAll.length;
@@ -181,10 +180,9 @@ function renderShot() {
     return;
   }
   const html = it.v ? `<video src="${fileURL(it.p)}" controls autoplay></video>`
-    : shown.includes(it.e.toLowerCase()) ? `<img src="${fileURL(it.p)}" alt="" draggable="false">`
-      : `<div class="shotempty">${esc(it.e.toUpperCase())}: здесь этот формат не показывается.<br><button class="btn" data-shotopen title="Открыть в программе, которая назначена в Windows">Открыть</button></div>`;
+    : bigHTML(it.p, it.e);
   if (html !== shotHTML) box.innerHTML = shotHTML = html; // то же фото не перерисовываем, чтобы не мигало
-  $('#zoomTip').textContent = it.v || !html.startsWith('<img') ? '' : 'колесо: приблизить';
+  $('#zoomTip').textContent = it.v ? '' : 'колесо: приблизить';
   const dir = it.p.slice(0, -it.n.length - 1), arch = (S.settings.archive || '').replace(/[\\/]+$/, '');
   const ask = { none: 'Даты съёмки нет: показана дата файла', placed: 'Даты съёмки нет: показана дата файла', mismatch: 'Дата не совпадает с годом папки' }[it.q];
   $('#shotInfo').innerHTML = `<b title="${esc(it.n)}">${esc(it.n)}</b>
@@ -194,13 +192,13 @@ function renderShot() {
     <span>${fmtN(shotAt + 1)} из ${fmtN(shotList.length)}</span>`;
   renderFilm();
   const next = shotList[shotAt + 1];
-  if (next && !next.v && shown.includes(next.e.toLowerCase())) new Image().src = fileURL(next.p); // следующее готово заранее
+  if (next && !next.v) new Image().src = bigURL(next.p, next.e); // следующее готово заранее
 }
 function fmtDay(it) {
   if (!it.s) return 'без даты';
   return new Date(it.s * 1000).toLocaleString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }).replace(' г. в ', ', ').replace(' г., ', ', ');
 }
-const pic = it => it.t ? `<img loading="lazy" src="${thumbURL(it.p)}" alt="" draggable="false">` : (it.v ? '🎬 ' : '') + esc(it.e.toUpperCase());
+const pic = it => picHTML(it.p, it.e, it.v);
 function renderFilm() {
   const n = Math.max(5, Math.floor(($('#film').clientWidth || 1200) / 132));
   const from = Math.max(0, Math.min(shotAt - 2, shotList.length - n));
@@ -215,36 +213,12 @@ $('#shotTrash').onclick = () => trashSel(picked);
 $('#shotOpen').onclick = () => { const it = shotItem(); if (it) safe(() => api('/api/open', { p: it.p, how: 'open' })); };
 $('#shotEdit').onclick = () => { const it = shotItem(); if (it && !it.v) editShot(it.p); };
 $('#shotFolder').onclick = () => { const it = shotItem(); if (it) safe(() => api('/api/open', { p: it.p, how: 'folder' })); };
-$('#shotMedia').addEventListener('click', e => { if (e.target.dataset.shotopen !== undefined) $('#shotOpen').click(); });
-addEventListener('resize', () => { if (inView() && viewAs() === 'one' && shotItem()) { zoomReset(); renderFilm(); } });
+addEventListener('resize', () => { if (inView() && viewAs() === 'one' && shotItem()) { zoom.reset(); renderFilm(); } });
 
-// приближение: колесо — к точке под курсором, потянуть — сдвинуть, двойной щелчок — настоящий размер и обратно
-const zoom = { z: 1, x: 0, y: 0, drag: null };
-const shotImg = () => $('#shotMedia img');
-function zoomReset() { zoom.z = 1; zoom.x = zoom.y = 0; zoom.drag = null; zoomApply(); }
-function zoomApply() {
-  const img = shotImg(), st = $('#shotMedia');
-  if (!img) return;
-  const lim = (v, size) => Math.min(0, Math.max(size * (1 - zoom.z), v));
-  zoom.x = lim(zoom.x, st.clientWidth); zoom.y = lim(zoom.y, st.clientHeight);
-  img.style.transform = zoom.z > 1 ? `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.z})` : '';
-  st.classList.toggle('zoomed', zoom.z > 1);
-  if (zoom.z > 1) $('#zoomTip').textContent = `${Math.round(100 * zoom.z * fitScale(img))}% · двойной щелчок: целиком`;
-  else if (shotItem()) $('#zoomTip').textContent = 'колесо: приблизить';
-}
-const fitScale = img => Math.min(1, img.clientWidth / (img.naturalWidth || 1), img.clientHeight / (img.naturalHeight || 1));
-function zoomTo(z, e) {
-  const img = shotImg(); if (!img) return;
-  const r = $('#shotMedia').getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
-  z = Math.max(1, Math.min(Math.max(4, 3 / fitScale(img)), z));
-  zoom.x = mx - (mx - zoom.x) * z / zoom.z; zoom.y = my - (my - zoom.y) * z / zoom.z; zoom.z = z;
-  zoomApply();
-}
-$('#shotMedia').addEventListener('wheel', e => { if (!shotImg()) return; e.preventDefault(); zoomTo(zoom.z * (e.deltaY < 0 ? 1.25 : 0.8), e); }, { passive: false });
-$('#shotMedia').addEventListener('dblclick', e => { const img = shotImg(); if (img) zoomTo(zoom.z > 1 ? 1 : Math.max(2, 1 / fitScale(img)), e); });
-$('#shotMedia').addEventListener('pointerdown', e => { if (zoom.z > 1 && e.button === 0) { zoom.drag = [e.clientX - zoom.x, e.clientY - zoom.y]; e.target.setPointerCapture(e.pointerId); } });
-$('#shotMedia').addEventListener('pointermove', e => { if (zoom.drag) { zoom.x = e.clientX - zoom.drag[0]; zoom.y = e.clientY - zoom.drag[1]; zoomApply(); } });
-$('#shotMedia').addEventListener('pointerup', () => { zoom.drag = null; });
+const zoom = zoomer([$('#shotMedia')], zm => {
+  if (!$('#shotMedia img')) return;
+  $('#zoomTip').textContent = zm.z > 1 ? `${Math.round(100 * zm.z * zm.scale())}% · двойной щелчок: целиком` : 'колесо: приблизить';
+});
 
 // ---------- плитка ----------
 function showGrid(byMonth, total) {
@@ -267,7 +241,7 @@ function showGrid(byMonth, total) {
 const fmtEv = s => { const d = new Date(s * 1000); return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', timeZone: 'UTC' }) + ' ' + d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }); };
 function showMonth(items) {
   monthItems = items || [];
-  seriesBest = new Set();
+  seriesBest = new Set(); series = [];
   for (const p of [...viewSel]) if (!monthItems.some(it => it.p === p)) viewSel.delete(p);
   const g = $('#grid'); g.innerHTML = '';
   // события: подряд идущие снимки без перерыва больше EVENT_GAP
@@ -432,7 +406,7 @@ function boxKey(e) {
   if (m) return +m[1] - 1;
   return /^[1-9]$/.test(e.key) ? +e.key - 1 : -1;
 }
-const typing = e => !$('#modal').classList.contains('hidden') || !$('#preview').classList.contains('hidden') || e.target.matches('input, select, textarea');
+const typing = e => !$('#modal').classList.contains('hidden') || !$('#preview').classList.contains('hidden') || !$('#duo').classList.contains('hidden') || e.target.matches('input, select, textarea');
 const isUndoKey = e => (e.ctrlKey || e.metaKey) && !e.shiftKey && (e.code === 'KeyZ' || e.key === 'z' || e.key === 'я');
 document.addEventListener('keydown', e => {
   if (!inView() || typing(e)) return;
@@ -458,7 +432,7 @@ document.addEventListener('keydown', e => {
     else if (e.key === 'Home') { e.preventDefault(); shotGo(0); }
     else if (e.key === 'End') { e.preventDefault(); shotGo(shotList.length - 1); }
     else if (e.key === 'Delete') { e.preventDefault(); if (!e.repeat) $('#shotTrash').click(); }
-    else if (e.key === 'Escape') { if (zoom.z > 1) zoomReset(); else shotToGrid(); }
+    else if (e.key === 'Escape') { if (zoom.z > 1) zoom.reset(); else shotToGrid(); }
     return;
   }
   if ((e.ctrlKey || e.metaKey) && e.code === 'KeyA') { e.preventDefault(); monthItems.forEach(it => viewSel.add(it.p)); markSel(); }
@@ -474,8 +448,30 @@ $('#viewSeries').onclick = async () => {
   const r = await safe(() => api('/api/view/series', { paths: monthItems.filter(it => !it.v).map(it => it.p) }));
   b.disabled = false; b.textContent = 'Серии похожих';
   if (!r) return;
+  series = r.groups;
   seriesBest = new Set(r.groups.map(g => g.best));
   viewSel.clear(); r.groups.forEach(g => g.others.forEach(p => viewSel.add(p)));
   markSel();
-  toast(r.groups.length ? `Серий: ${r.groups.length}. Самые резкие кадры отмечены ★ и остаются, лишние (${viewSel.size}) выделены: Delete — в Корзину, Esc — снять выделение.` : 'Серий похожих снимков в этом месяце нет.');
+  toast(r.groups.length ? `Серий: ${r.groups.length}. Самые резкие кадры отмечены ★ и остаются, лишние (${viewSel.size}) выделены. Посмотрите их кнопкой «Сравнить рядом»; Delete отправит в Корзину, Esc снимет выделение.` : 'Серий похожих снимков в этом месяце нет.');
+};
+
+// два кадра рядом: найденные серии по очереди или выбранные фото. «Лишний» здесь значит «выделен»
+$('#viewDuo').onclick = () => {
+  const at = new Map(monthItems.map(it => [it.p, it]));
+  const conv = p => { const it = at.get(p); return { p, n: it.n, e: it.e, info: `${it.w ? it.w + '×' + it.h + ' · ' : ''}${it.b} · ${it.d}`, mark: seriesBest.has(p) ? 'самый резкий' : '' }; };
+  const list = series.map(g => [g.best, ...g.others].filter(p => at.has(p))).filter(g => g.length > 1);
+  const sel = [...viewSel].filter(p => !at.get(p).v), ours = sel.every(p => list.some(g => g.includes(p)));
+  let groups = list, first = sel.length === 1 ? list.findIndex(g => g.includes(sel[0])) : 0;
+  if (!list.length || !ours) {
+    if (sel.length < 2) { toast(viewSel.size ? 'Выберите хотя бы два фото: Ctrl+щелчок.' : 'Найдите «Серии похожих» или выберите два фото: щелчок и Ctrl+щелчок.'); return; }
+    groups = [monthItems.filter(it => sel.includes(it.p)).map(it => it.p)];
+    first = 0;
+    viewSel.clear(); // теперь выделение означает «лишний»: его поставят в сравнении
+  }
+  openDuo(groups.map(g => ({ items: g.map(conv) })), first, {
+    title: groups === list ? 'Серия' : 'Выбранные фото:',
+    isDel: x => viewSel.has(x.p),
+    setDel: (grp, x, del) => { if (del) viewSel.add(x.p); else viewSel.delete(x.p); markSel(); },
+  });
+  markSel();
 };

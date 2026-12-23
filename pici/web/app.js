@@ -240,11 +240,11 @@ function scanArchive(cb, fail) {
 }
 
 // ---------- 1. дубликаты ----------
-let dupesLoaded = false, curKind = 'exact', groupsOffset = 0, groupsData = [], curPair = '';
+let dupesLoaded = false, curKind = 'exact', groupsOffset = 0, groupsData = [], groupsTotal = 0, curPair = '';
 const kindHelp = {
   exact: 'Файлы с одинаковым содержимым байт в байт (фото и видео). Отмечено к удалению всё, кроме одной копии — по правилу «Что оставлять». Щелчок по карточке меняет «оставить / удалить».',
-  similar: 'Одно и то же фото в разном качестве: уменьшенные, пережатые копии (из мессенджеров, из соцсетей). Ничего не отмечено — выберите сами: похожими бывают и разные версии одного документа. Значок «лучшее» — подсказка по правилу «Что оставлять».',
-  series: 'Кадры, снятые подряд с разницей в несколько секунд (моргнул, палец, чуть сдвинулся). Ничего не отмечено — выберите сами. Значок «самый резкий» — подсказка. 🔍 — открыть крупно, стрелки ← → листают.',
+  similar: 'Одно и то же фото в разном качестве: уменьшенные, пережатые копии (из мессенджеров, из соцсетей). Само ничего не отмечается: похожими бывают и разные версии одного документа. Значок «лучшее» — подсказка по правилу «Что оставлять».',
+  series: 'Кадры, снятые подряд с разницей в несколько секунд (моргнул, палец, чуть сдвинулся). Ничего не отмечено — выберите сами. Значок «самый резкий» — подсказка. «Сравнить рядом» показывает два кадра с общим приближением: сразу видно, где моргнул или смазано.',
   bad: 'Смазанные, очень тёмные, пересвеченные и очень маленькие фото. Ничего не отмечено — щёлкните по тем, что не нужны. Список отсортирован: сверху самые плохие.',
 };
 function resetDupes() { dupesLoaded = false; $('#dupesBody').classList.add('hidden'); $('#delbar').classList.add('hidden'); $('#dupesEmpty').classList.remove('hidden'); $('#dupesStats').textContent = ''; }
@@ -289,11 +289,11 @@ async function loadGroups(reset) {
   if (reset) { groupsOffset = 0; groupsData = []; $('#groups').innerHTML = ''; }
   $('#kindHelp').textContent = kindHelp[curKind];
   $('#sensRow').classList.toggle('hidden', curKind !== 'bad');
-  if (reset) renderPairs();
+  if (reset) { renderPairs(); smallRow(); }
   const lim = curKind === 'bad' ? 120 : 25;
   const r = await safe(() => api(`/api/dupes/groups?kind=${curKind}&offset=${groupsOffset}&limit=${lim}&pair=${curKind === 'exact' ? encodeURIComponent(curPair) : ''}`));
   if (!r) return;
-  groupsOffset += r.groups.length;
+  groupsOffset += r.groups.length; groupsTotal = r.total;
   groupsData.push(...r.groups);
   if (!r.total) $('#groups').innerHTML = '<div class="center muted">Ничего не найдено 👍</div>';
   if (curKind === 'bad') {
@@ -305,6 +305,31 @@ async function loadGroups(reset) {
   }
   $('#moreGroups').classList.toggle('hidden', groupsOffset >= r.total);
   $('#moreGroups').textContent = `Показать ещё (осталось ${fmtN(r.total - groupsOffset)})`;
+}
+
+// уменьшенные копии во всех группах «Похожих»: отметить разом или снова оставить
+async function smallRow(set, del) {
+  $('#simRow').classList.toggle('hidden', curKind !== 'similar');
+  if (curKind !== 'similar') return;
+  const r = await safe(() => api('/api/dupes/small', { set: !!set, del: !!del }));
+  if (!r) return;
+  const all = r.n > 0 && r.marked === r.n, b = $('#simSmall');
+  b.disabled = !r.n;
+  b.textContent = all ? 'Снять эти отметки' : 'Отметить уменьшенные копии во всех группах';
+  b.title = all ? 'Снова оставить все уменьшенные копии' : 'В каждой группе останется самый крупный снимок, всё, что меньше его, будет отмечено к удалению. Копии того же размера не трогаются';
+  b.onclick = async () => { await smallRow(true, !all); loadGroups(true); refreshMarked(); };
+  $('#simText').textContent = !r.n ? 'Уменьшенных копий нет.' : all ? `Отмечено: ${files(r.n)}. Удаление начнётся только после красной кнопки внизу.` : `Нашлось: ${files(r.n)}, рядом есть тот же снимок крупнее.`;
+}
+
+// два кадра рядом: все группы вкладки по очереди
+function duoGroups(g) {
+  const conv = g => ({ src: g, items: g.items.map(it => ({ it, p: it.path, n: it.name, e: it.ext, info: `${it.w ? it.w + '×' + it.h + ' · ' : ''}${it.size} · ${it.date}`, mark: it.best ? 'лучшее' : it.hint ? 'самый резкий' : '' })) });
+  const list = groupsData.map(conv);
+  openDuo(list, groupsData.indexOf(g), {
+    title: curKind === 'series' ? 'Серия' : 'Группа', total: () => groupsTotal,
+    isDel: x => x.it.del, setDel: (grp, x, del) => markMany(grp.src, [x.p], del),
+    more: async () => { await loadGroups(false); list.push(...groupsData.slice(list.length).map(conv)); },
+  });
 }
 
 // ---------- одинаковые файлы по парам папок ----------
@@ -344,6 +369,7 @@ function groupEl(g) {
   d.innerHTML = `<div class="ghead"><span>${g.items.length} файла(ов)${folders.size > 1 ? ' · в разных папках' : ''}</span><span class="sp"></span></div><div class="cards"></div>`;
   const head = $('.ghead', d);
   const mk = (text, fn) => { const b = document.createElement('button'); b.className = 'btn small'; b.textContent = text; b.onclick = fn; head.appendChild(b); };
+  if (g.kind === 'similar' || g.kind === 'series') mk('Сравнить рядом', () => duoGroups(g));
   mk('Оставить все', () => markMany(g, g.items.map(i => i.path), false));
   if (g.kind === 'series') {
     const hint = g.items.find(i => i.hint);
@@ -357,11 +383,6 @@ function groupEl(g) {
   return d;
 }
 
-function mediaHTML(it) {
-  if (it.thumb) return `<img loading="lazy" src="${thumbURL(it.path)}" alt="" onerror="this.replaceWith(document.createTextNode('${it.ext.toUpperCase()}'))">`;
-  return it.video ? '🎬 ' + esc(it.ext.toUpperCase()) : esc(it.ext.toUpperCase());
-}
-
 function cardEl(it, g) {
   const c = document.createElement('div');
   c.className = 'card' + (it.del ? ' del' : '');
@@ -369,7 +390,7 @@ function cardEl(it, g) {
   const badges = [];
   if (it.best) badges.push('<span class="badge best">лучшее</span>');
   if (it.hint) badges.push('<span class="badge sharp">самый резкий</span>');
-  c.innerHTML = `<div class="img">${mediaHTML(it)}</div>
+  c.innerHTML = `<div class="img">${picHTML(it.path, it.ext, it.video)}</div>
     <span class="tag">${it.del ? 'УДАЛИТЬ' : 'ОСТАВИТЬ'}</span><div class="badges">${badges.join('')}</div>
     <div class="info"><div class="fold" title="${esc(it.rel)}">${esc(it.folder === '.' ? '(корень архива)' : it.folder)}</div>
     <div title="${esc(it.name)}">${esc(it.name)}</div>
@@ -423,11 +444,8 @@ function renderPreview() {
   $('#pvInfo').textContent = [it.rel || it.f, it.w ? it.w + '×' + it.h : '', it.size, it.date || it.d, `${pv.i + 1} из ${pv.items.length}`].filter(Boolean).join(' · ');
   const ext = (it.ext || it.e || '').toLowerCase();
   const isVideo = it.video || it.v;
-  let html;
-  if (isVideo) html = `<video src="${fileURL(path)}" controls autoplay></video>`;
-  else if (['jpg', 'jpeg', 'jpe', 'png', 'gif', 'webp', 'bmp'].includes(ext)) html = `<img src="${fileURL(path)}" alt="">`;
-  else html = `<div>Этот формат (${esc(ext.toUpperCase())}) браузер не показывает. Нажмите «Открыть».</div>`;
-  $('#pvMedia').innerHTML = html;
+  const html = isVideo ? `<video src="${fileURL(path)}" controls autoplay></video>` : bigHTML(path, ext);
+  if (pv.html !== html) { $('#pvMedia').innerHTML = pv.html = html; pvZoom.reset(); } // отметка «удалить» не сбивает приближение
   const t = $('#pvToggle');
   if (pv.group) { t.classList.remove('hidden'); t.className = 'btn small ' + (it.del ? 'del' : 'keep'); t.textContent = it.del ? 'Будет удалено — оставить' : 'Оставлено — удалить'; }
   else t.classList.add('hidden');
@@ -435,12 +453,12 @@ function renderPreview() {
 $('#pvToggle').onclick = () => { const it = pv.items[pv.i]; markMany(pv.group, [it.path], !it.del); };
 $('#pvOpen').onclick = () => { const it = pv.items[pv.i]; api('/api/open', { p: it.path || it.p, how: 'open' }); };
 $('#pvFolder').onclick = () => { const it = pv.items[pv.i]; api('/api/open', { p: it.path || it.p, how: 'folder' }); };
-$('#pvClose').onclick = () => { $('#preview').classList.add('hidden'); $('#pvMedia').innerHTML = ''; };
+$('#pvClose').onclick = () => { $('#preview').classList.add('hidden'); $('#pvMedia').innerHTML = pv.html = ''; };
 $('#pvPrev').onclick = () => { if (pv.i > 0) { pv.i--; renderPreview(); } };
 $('#pvNext').onclick = () => { if (pv.i < pv.items.length - 1) { pv.i++; renderPreview(); } };
 document.addEventListener('keydown', e => {
   if ($('#preview').classList.contains('hidden')) return;
-  if (e.key === 'Escape') $('#pvClose').click();
+  if (e.key === 'Escape') { if (pvZoom.z > 1) pvZoom.reset(); else $('#pvClose').click(); }
   if (e.key === 'ArrowLeft') $('#pvPrev').click();
   if (e.key === 'ArrowRight') $('#pvNext').click();
   if ((e.key === ' ' || e.key === 'Delete') && pv.group) { e.preventDefault(); $('#pvToggle').click(); }
@@ -448,7 +466,7 @@ document.addEventListener('keydown', e => {
 
 // ---------- 2 и 3. план ----------
 const stName = { ask: 'дата под вопросом', scopy: 'дописать', smove: 'переложить', sdel: 'в корзину', move: 'переедет', rename: 'новое имя', new: 'новое', nodate: 'без даты', placed: 'уже на месте', same: 'такой же уже есть', exists: 'уже в архиве', srcdup: 'повтор в источнике', error: 'ошибка' };
-let planFilter = '', planOffset = 0;
+let planFilter = '', planOffset = 0, planKind = '';
 
 $('#monthMin').onchange = e => { const v = Math.max(0, Math.min(999, parseInt(e.target.value) || 0)); e.target.value = v; S.settings.monthMin = v; saveSettings(); };
 $('#sortSimplify').onclick = () => startJob('/api/sort/plan', { move: true, simplify: true }, j => { if (!j.err) showPlan('sort'); });
@@ -485,28 +503,53 @@ async function showPlan(kind) {
     ${todo ? `<div class="applyRow"><span>${kind === 'sync' ? 'Изменений в копии' : kind === 'sort' ? (p.move ? 'Будет перемещено или переименовано' : 'Будет скопировано') : 'Будет скопировано в архив'}: <b>${fmtN(todo)}</b> файлов (${fmtB(p.bytes)}).</span>
       ${p.space ? `<span class="space${p.lack ? ' bad' : ''}">Нужно ${fmtB(p.need)} · свободно ${fmtB(p.free)}</span>` : ''}
       <button class="btn primary" id="applyBtn"${p.lack ? ' disabled' : ''}>Выполнить</button></div>${p.lack ? `<div class="hint" style="border-color:#dc2626;color:#ef4444">${esc(p.lack)}</div>` : ''}` : `<div class="hint">Делать ничего не нужно — всё уже на месте.${kind === 'sort' && p.move ? ' Если нужна копия в другую папку — отметьте «Скопировать в другую папку».' : ''}</div>`}
-    <table class="plan"><thead><tr><th>Состояние</th><th>Файл (было)</th><th>${kind === 'sort' ? 'Станет' : kind === 'sync' ? 'Куда в копии' : 'Куда / где уже есть'}</th><th>Дата</th><th>Откуда дата</th><th>Примечание</th></tr></thead><tbody></tbody></table>
+    <div class="parts"></div>
     <div class="center"><button class="btn hidden" id="planMore">Показать ещё</button></div>`;
+  planKind = kind;
   planFilter = ''; planOffset = 0;
-  $$('.chip', box).forEach(ch => ch.onclick = () => { $$('.chip', box).forEach(x => x.classList.toggle('active', x === ch)); planFilter = ch.dataset.st; planOffset = 0; $('tbody', box).innerHTML = ''; loadRows(box); });
-  $('#planMore', box).onclick = () => loadRows(box);
+  $$('.chip', box).forEach(ch => ch.onclick = () => { $$('.chip', box).forEach(x => x.classList.toggle('active', x === ch)); planFilter = ch.dataset.st; planOffset = 0; $('.parts', box).innerHTML = ''; loadParts(box); });
+  $('#planMore', box).onclick = () => loadParts(box);
   const ab = $('#applyBtn', box);
   if (ab) ab.onclick = () => applyPlan(kind, p, todo);
-  loadRows(box);
+  loadParts(box);
 }
 
-async function loadRows(box) {
-  const r = await safe(() => api(`/api/plan/rows?status=${planFilter}&offset=${planOffset}&limit=200`));
+// план по папкам: «Дача → 2025\05, 51 фото»; строки по файлам открываются щелчком
+async function loadParts(box) {
+  const filter = planFilter;
+  const r = await safe(() => api(`/api/plan/folders?status=${planFilter}&offset=${planOffset}`));
+  if (!r || filter !== planFilter) return;
+  const many = f => [f.photos ? `${fmtN(f.photos)} фото` : '', f.videos ? `${fmtN(f.videos)} видео` : '', f.size].filter(Boolean).join(', ');
+  const from = f => !f.from.length ? '' : 'из ' + f.from.slice(0, 2).map(x => x ? q(x) : 'корня архива').join(', ') + (f.from.length > 2 ? ` и ещё ${f.from.length - 2}` : '');
+  $('.parts', box).insertAdjacentHTML('beforeend', r.folders.map(f => `<details class="part" data-key="${esc(f.key)}">
+    <summary title="Показать файлы этой папки"><div class="ph"><b>${esc(f.event || 'Корень архива')}${f.date ? ' <i>→</i> ' + esc(f.date) : ''}</b><span class="pn">${many(f)}</span>
+      ${Object.keys(stName).filter(k => f.counts[k]).map(k => `<span class="stx ${k}">${stName[k]}: ${fmtN(f.counts[k])}</span>`).join('')}<span class="muted pfrom" title="${esc(f.from.join('\n'))}">${esc(from(f))}</span></div>
+      <div class="pics">${f.thumbs.map(p => `<span>${picHTML(p, p.split('.').pop())}</span>`).join('')}</div></summary>
+    <table class="plan"><thead><tr><th>Состояние</th><th>Файл (было)</th><th>${planKind === 'sort' ? 'Станет' : planKind === 'sync' ? 'Куда в копии' : 'Куда / где уже есть'}</th><th>Дата</th><th>Откуда дата</th><th>Примечание</th></tr></thead><tbody></tbody></table>
+    <div class="center"><button class="btn hidden" data-rows>Показать ещё</button></div></details>`).join(''));
+  $$('.part:not([data-on])', box).forEach(d => {
+    d.dataset.on = 1;
+    d.ontoggle = () => { if (d.open && !$('tbody', d).children.length) loadRows(d); };
+    $('[data-rows]', d).onclick = () => loadRows(d);
+  });
+  planOffset += r.folders.length;
+  const more = $('#planMore', box);
+  more.classList.toggle('hidden', planOffset >= r.total);
+  more.textContent = `Показать ещё папки (осталось ${fmtN(r.total - planOffset)})`;
+}
+
+async function loadRows(part) {
+  const had = $('tbody', part).children.length;
+  const r = await safe(() => api(`/api/plan/rows?status=${planFilter}&folder=${encodeURIComponent(part.dataset.key)}&offset=${had}&limit=200`));
   if (!r) return;
   const rel = (root, p) => p && root && p.toLowerCase().startsWith(root.toLowerCase()) ? p.slice(root.length).replace(/^[\\/]/, '') : p;
   const html = r.rows.map(x => `<tr><td class="st"><span class="stx ${x.status}">${stName[x.status] || x.status}</span></td>
     <td title="${esc(x.from)}">${esc(rel(r.root, x.from) !== x.from ? rel(r.root, x.from) : (r.dest && x.from.toLowerCase().startsWith(r.dest.toLowerCase()) ? 'копия: ' + rel(r.dest, x.from) : x.from))}</td><td title="${esc(x.to)}">${esc(rel(r.dest || r.root, x.to) || '—')}</td>
     <td class="st">${esc(x.date)}</td><td class="st">${esc(x.dsrc)}</td><td>${esc(x.note)}</td></tr>`).join('');
-  $('tbody', box).insertAdjacentHTML('beforeend', html);
-  planOffset += r.rows.length;
-  const more = $('#planMore', box);
-  more.classList.toggle('hidden', planOffset >= r.total);
-  more.textContent = `Показать ещё (осталось ${fmtN(r.total - planOffset)})`;
+  $('tbody', part).insertAdjacentHTML('beforeend', html);
+  const more = $('[data-rows]', part), left = r.total - had - r.rows.length;
+  more.classList.toggle('hidden', left <= 0);
+  more.textContent = `Показать ещё (осталось ${fmtN(left)})`;
 }
 
 async function applyPlan(kind, p, todo) {

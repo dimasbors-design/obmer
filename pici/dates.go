@@ -171,7 +171,6 @@ func (a *App) dateRoutes(api func(string, http.HandlerFunc)) {
 			F      string `json:"f"`
 			E      string `json:"e"`
 			V      bool   `json:"v"`
-			T      bool   `json:"t"`
 			Date   string `json:"date"`   // дата внутри снимка
 			Folder int    `json:"folder"` // год папки
 			File   string `json:"file"`   // дата файла
@@ -194,7 +193,7 @@ func (a *App) dateRoutes(api func(string, http.HandlerFunc)) {
 			}
 			_, y, _, _, _ := folderDate(filepath.Dir(rec.Path))
 			o := row{P: rec.Path, N: filepath.Base(rec.Path), F: relPath(s.Archive, filepath.Dir(rec.Path)), E: strings.TrimPrefix(rec.Ext, "."),
-				V: rec.Kind == KindVideo, T: decodableExt[rec.Ext], Folder: y, File: time.Unix(0, rec.MTime).Format("02.01.2006 15:04")}
+				V: rec.Kind == KindVideo, Folder: y, File: time.Unix(0, rec.MTime).Format("02.01.2006 15:04")}
 			if t, ok := rec.DateTime(); ok {
 				o.Date = t.Format("02.01.2006 15:04")
 			}

@@ -73,6 +73,10 @@
       </div>
       <div id="kindHelp" class="hint"></div>
       <div id="pairs"></div>
+      <div id="simRow" class="row hidden">
+        <button id="simSmall" class="btn"></button>
+        <span class="muted" id="simText"></span>
+      </div>
       <div id="sensRow" class="row hidden">
         <label class="field">Строгость:
           <select id="sens">
@@ -164,6 +168,7 @@
       <select id="viewKind" title="Фото, видео или всё вместе"><option value="">Фото и видео</option><option value="photo">Только фото</option><option value="video">Только видео</option></select>
       <select id="viewMonth" class="onlyOne" title="Показать только один месяц"></select>
       <button id="viewSeries" class="btn onlyGrid" title="Подряд снятые почти одинаковые кадры: самый резкий отмечается ★, остальные выделяются, Delete отправит их в Корзину">Серии похожих</button>
+      <button id="viewDuo" class="btn onlyGrid" title="Два кадра рядом с общим приближением: сразу видно, где моргнул или смазано. Работает для найденных серий и для выбранных фото">Сравнить рядом</button>
       <button id="viewScan" class="btn" title="Прочитать папку архива заново: пригодится, если файлы меняли в Проводнике">⟳</button>
       <div class="vleft"><span id="vleftText"></span><div class="vbar"><div id="vleftFill"></div></div></div>
     </div>
@@ -270,9 +275,22 @@
     <button id="pvClose" class="btn small">Закрыть (Esc)</button></div>
   <div class="pvBody"><button class="pvNav" id="pvPrev">‹</button><div id="pvMedia"></div><button class="pvNav" id="pvNext">›</button></div>
 </div>
+<div id="duo" class="preview hidden">
+  <div class="pvTop"><b id="duoTitle"></b><span class="muted" id="duoTip"></span>
+    <button id="duoSwap" class="btn small" title="Поменять кадры местами: левый остаётся на месте, правый меняется стрелками">⇄ Местами</button>
+    <button id="duoPrevG" class="btn small" title="Предыдущая группа (PageUp)">‹ Назад</button>
+    <button id="duoNextG" class="btn small" title="Следующая группа (PageDown)">Дальше ›</button>
+    <button id="duoClose" class="btn small">Закрыть (Esc)</button></div>
+  <div class="duoBody">
+    <div class="duoSide"><div class="duoPane"></div><div class="duoBar"><div class="duoName"></div><button class="btn duoDel"></button></div></div>
+    <div class="duoSide"><div class="duoPane"></div><div class="duoBar"><div class="duoName"></div><button class="btn duoDel"></button></div></div>
+  </div>
+  <div class="film hidden" id="duoFilm"></div>
+</div>
 <button id="toTop" class="btn hidden" title="Наверх страницы">▲ Наверх</button>
 <div id="toasts"></div>
 <script src="app.js"></script>
+<script src="duo.js"></script>
 <script src="view.js"></script>
 <script src="home.js"></script>
 <script>start();</script>

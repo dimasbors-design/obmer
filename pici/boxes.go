@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"sync"
 )
@@ -240,7 +239,7 @@ func (a *App) boxRoutes(api func(string, http.HandlerFunc)) {
 		}
 		writeJSON(w, map[string]any{"folders": a.topFolders(), "boxes": a.boxList()})
 	})
-	// серии похожих снимков: подряд (не дальше 20 с) и почти одинаковые картинки; лучший — самый резкий
+	// серии похожих снимков, правило общее с «Дубликатами»; лучший — самый резкий
 	api("/api/view/series", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			Paths []string `json:"paths"`
@@ -255,50 +254,16 @@ func (a *App) boxRoutes(api func(string, http.HandlerFunc)) {
 		parallel(recs, 4, nil, func(r *Rec) { analyzeLocked(r, a.dataDir) })
 		a.ix.Touch()
 		a.ix.Save()
-		ts := map[*Rec]int64{}
-		for _, r := range recs {
-			if t, _ := r.EffectiveDate(true); !t.IsZero() {
-				ts[r] = t.Unix()
-			}
-		}
-		sort.SliceStable(recs, func(i, j int) bool { return ts[recs[i]] < ts[recs[j]] })
-		var groups [][]*Rec
-		var cur []*Rec
-		flush := func() {
-			if len(cur) > 1 {
-				groups = append(groups, cur)
-			}
-			cur = nil
-		}
-		for _, r := range recs {
-			if r.AnErr != "" || ts[r] == 0 {
-				flush()
-				continue
-			}
-			if len(cur) > 0 {
-				p := cur[len(cur)-1]
-				if ts[r]-ts[p] > 20 || hamming(p, r) > 12 {
-					flush()
-				}
-			}
-			cur = append(cur, r)
-		}
-		flush()
 		type grp struct {
 			Best   string   `json:"best"`
 			Others []string `json:"others"`
 		}
 		out := []grp{}
-		for _, g := range groups {
-			bi := 0
-			for i, r := range g {
-				if r.Sharp > g[bi].Sharp || (r.Sharp == g[bi].Sharp && r.Pixels() > g[bi].Pixels()) {
-					bi = i
-				}
-			}
-			gg := grp{Best: g[bi].Path}
-			for i, r := range g {
-				if i != bi {
+		for _, g := range seriesOf(recs, true) {
+			best := sharpest(g)
+			gg := grp{Best: best.Path}
+			for _, r := range g {
+				if r != best {
 					gg.Others = append(gg.Others, r.Path)
 				}
 			}

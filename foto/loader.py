@@ -1,5 +1,6 @@
 """Чтение снимков разных форматов и сведений о них. Без окон: работает и в проверках."""
 import io
+import json
 import os
 
 from PIL import ExifTags, Image, ImageOps
@@ -98,6 +99,21 @@ def load_pil(path, thumb=None):
     if thumb:
         im.thumbnail((thumb * 2, thumb), Image.LANCZOS)
     return im
+
+
+def thumbs_cli(task):
+    """Миниатюры для укладчика, когда Windows не знает формат. В файле task список [[откуда, куда, размер], …]."""
+    with open(task, encoding='utf-8') as f:
+        jobs = json.load(f)
+    for src, dst, size in jobs:
+        try:
+            im = load_pil(src, thumb=size)
+            im.thumbnail((size, size), Image.LANCZOS)
+            im.convert('RGB').save(dst + '.tmp', 'JPEG', quality=82)
+            os.replace(dst + '.tmp', dst)
+        except Exception:                       # не открылся: укладчик подпишет его форматом
+            pass
+    return 0
 
 
 def dimensions(path):

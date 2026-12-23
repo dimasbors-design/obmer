@@ -284,7 +284,9 @@ func (u *uf) union(a, b int) { u.p[u.find(a)] = u.find(b) }
 const (
 	similarMax = 10 // из 128 бит — «та же картинка», допускает пережатие и уменьшение
 	seriesMax  = 34 // «та же сцена»
-	seriesGap  = 6  // секунд между кадрами серии
+	seriesGap  = 6  // секунд между кадрами одной сцены
+	nearMax    = 12 // «почти тот же кадр»
+	nearGap    = 20 // секунд между почти одинаковыми кадрами
 )
 
 func aspectClose(a, b *Rec) bool {
@@ -308,6 +310,92 @@ func sameShot(a, b *Rec) bool {
 		return true
 	}
 	return false
+}
+
+func copyOf(a, b *Rec) bool {
+	return hamming(a, b) <= similarMax && aspectClose(a, b) && sameShot(a, b)
+}
+
+// sameSeries: два кадра сняты подряд. gap — секунд между ними. До 20 секунд считаем серией почти одинаковые кадры,
+// до 6 секунд одной камерой — и просто ту же сцену: человек моргнул, повернулся, чуть сдвинулся.
+func sameSeries(a, b *Rec, gap int64) bool {
+	d := hamming(a, b)
+	return gap <= nearGap && d <= nearMax ||
+		gap <= seriesGap && d <= seriesMax && a.DateSrc == SrcExif && b.DateSrc == SrcExif && a.Model == b.Model && a.Pixels() == b.Pixels()
+}
+
+// seriesOf — серии среди снимков. Правило одно и для «Дубликатов», и для «Разбора»; разница только в копиях:
+// в «Дубликатах» у них своя вкладка, а в «Разборе» они попадают в серию вместе с остальными.
+func seriesOf(recs []*Rec, copies bool) [][]*Rec {
+	at := map[*Rec]int64{}
+	var ser []*Rec
+	for _, r := range recs {
+		if t, _ := r.EffectiveDate(true); r.AnDone && r.AnErr == "" && !t.IsZero() {
+			at[r] = t.Unix()
+			ser = append(ser, r)
+		}
+	}
+	sort.Slice(ser, func(i, j int) bool {
+		a, b := ser[i], ser[j]
+		if at[a] != at[b] {
+			return at[a] < at[b]
+		}
+		return a.SubSec+a.Path < b.SubSec+b.Path
+	})
+	u := newUF(len(ser))
+	linked := make([]bool, len(ser))
+	for i, a := range ser {
+		for k := i + 1; k < len(ser) && at[ser[k]]-at[a] <= nearGap; k++ {
+			if b := ser[k]; sameSeries(a, b, at[b]-at[a]) && (copies || !copyOf(a, b)) {
+				u.union(i, k)
+				linked[i], linked[k] = true, true
+			}
+		}
+	}
+	var out [][]*Rec
+	num := map[int]int{}
+	for i, r := range ser {
+		if !linked[i] {
+			continue
+		}
+		root := u.find(i)
+		if _, ok := num[root]; !ok {
+			num[root] = len(out)
+			out = append(out, nil)
+		}
+		out[num[root]] = append(out[num[root]], r)
+	}
+	return out
+}
+
+// sharpest — самый резкий кадр серии. Уменьшенная копия выглядит резче оригинала, поэтому выбираем среди самых крупных.
+func sharpest(g []*Rec) *Rec {
+	best := g[0]
+	for _, r := range g[1:] {
+		if r.Pixels() > best.Pixels() || r.Pixels() == best.Pixels() && r.Sharp > best.Sharp {
+			best = r
+		}
+	}
+	return best
+}
+
+// smallCopies — уменьшенные копии во всех группах «Похожих»: рядом есть тот же снимок крупнее.
+func smallCopies(d *DupeResult) []string {
+	var out []string
+	for _, g := range d.Similar {
+		var big *Rec
+		for _, p := range g.Paths {
+			if r := d.Recs[p]; r != nil && (big == nil || r.Pixels() > big.Pixels()) {
+				big = r
+			}
+		}
+		for _, p := range g.Paths {
+			if r := d.Recs[p]; r != nil && r.Pixels() > 0 && r.Pixels() < big.Pixels() && aspectClose(r, big) {
+				out = append(out, p)
+			}
+		}
+	}
+	return out
 }
 
 func findDupes(root string, recs []*Rec, c ruleCtx) *DupeResult {
@@ -353,23 +441,14 @@ func findDupes(root string, recs []*Rec, c ruleCtx) *DupeResult {
 	res.Photos = ph
 	n := len(ph)
 	u := newUF(n)
-	type pair struct{ i, j int }
-	var seriesPairs []pair
 	for i := 0; i < n; i++ {
-		a := ph[i]
 		for k := i + 1; k < n; k++ {
-			b := ph[k]
-			d := hamming(a, b)
-			if d > seriesMax {
-				continue
-			}
-			if d <= similarMax && aspectClose(a, b) && sameShot(a, b) {
+			if copyOf(ph[i], ph[k]) {
 				u.union(i, k)
 			}
 		}
 	}
 	comp := map[int][]*Rec{}
-	inSimilar := map[string]bool{}
 	for i, r := range ph {
 		comp[u.find(i)] = append(comp[u.find(i)], r)
 	}
@@ -382,67 +461,16 @@ func findDupes(root string, recs []*Rec, c ruleCtx) *DupeResult {
 		grp := &Group{ID: id, Kind: "similar"}
 		for _, r := range g {
 			grp.Paths = append(grp.Paths, r.Path)
-			inSimilar[r.Path] = true
 		}
 		res.Similar = append(res.Similar, grp)
 	}
-	// серии: кадры одной камеры с разницей в секунды и похожей сценой
-	var ser []*Rec
-	for _, r := range ph {
-		if r.DateSrc == SrcExif {
-			ser = append(ser, r)
-		}
-	}
-	sort.Slice(ser, func(i, j int) bool {
-		if ser[i].Date != ser[j].Date {
-			return ser[i].Date < ser[j].Date
-		}
-		return ser[i].SubSec+ser[i].Path < ser[j].SubSec+ser[j].Path
-	})
-	su := newUF(len(ser))
-	linked := make([]bool, len(ser))
-	for i := range ser {
-		for k := i + 1; k < len(ser) && ser[k].Date-ser[i].Date <= seriesGap; k++ {
-			a, b := ser[i], ser[k]
-			if a.Model != b.Model || a.W*a.H != b.W*b.H && a.W*a.H != b.H*b.W {
-				continue
-			}
-			if sameShot(a, b) && hamming(a, b) <= similarMax {
-				continue // это копия — уже в «похожих»
-			}
-			if hamming(a, b) <= seriesMax {
-				su.union(i, k)
-				linked[i], linked[k] = true, true
-				seriesPairs = append(seriesPairs, pair{i, k})
-			}
-		}
-	}
-	scomp := map[int][]*Rec{}
-	for i, r := range ser {
-		if linked[i] {
-			scomp[su.find(i)] = append(scomp[su.find(i)], r)
-		}
-	}
-	for _, g := range scomp {
-		if len(g) < 2 {
-			continue
-		}
-		sort.Slice(g, func(i, j int) bool {
-			if g[i].Date != g[j].Date {
-				return g[i].Date < g[j].Date
-			}
-			return g[i].Path < g[j].Path
-		})
+	// серии: копии сюда не попадают, они уже в «похожих»
+	for _, g := range seriesOf(ph, false) {
 		id++
-		grp := &Group{ID: id, Kind: "series"}
-		sharp := g[0]
+		grp := &Group{ID: id, Kind: "series", Hint: sharpest(g).Path}
 		for _, r := range g {
 			grp.Paths = append(grp.Paths, r.Path)
-			if r.Sharp > sharp.Sharp {
-				sharp = r
-			}
 		}
-		grp.Hint = sharp.Path
 		res.Series = append(res.Series, grp)
 	}
 	sortGroups := func(gs []*Group) {
@@ -467,7 +495,6 @@ func findDupes(root string, recs []*Rec, c ruleCtx) *DupeResult {
 			res.Stats["videos"]++
 		}
 	}
-	_ = seriesPairs
 	return res
 }
 

@@ -19,6 +19,17 @@ GAP = 8                             # поле вокруг плитки
 TICK = 24                           # кружок выбора
 
 
+def play_mark(p, r):
+    """Значок видео поверх кадра: тёмная плашка с треугольником."""
+    p.setRenderHint(QPainter.Antialiasing)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor(0, 0, 0, 165))
+    p.drawRoundedRect(r, 4, 4)
+    c, k = r.center(), r.height() / 3.4
+    p.setBrush(QColor(255, 255, 255))
+    p.drawPolygon([QPointF(c.x() - k * .7, c.y() - k), QPointF(c.x() - k * .7, c.y() + k), QPointF(c.x() + k, c.y())])
+
+
 class _Signal(QObject):
     done = Signal(str, int, QImage)
 
@@ -81,7 +92,8 @@ class _Delegate(QStyledItemDelegate):
         p.drawRoundedRect(QRectF(r).adjusted(1.5, 1.5, -1.5, -1.5), 7, 7)
         box = QRect(r.x() + 6, r.y() + 6, r.width() - 12, t.side)
         pm = t.cache.get(path)
-        if loader.is_video(path) and pm is None:
+        video = loader.is_video(path)
+        if video and (pm is None or pm[1] is None):
             self._video(p, box)
         elif pm is None or pm[1] is None:
             p.setPen(QColor(th.muted))
@@ -90,8 +102,10 @@ class _Delegate(QStyledItemDelegate):
             s = pm[1].size().scaled(box.size(), Qt.KeepAspectRatio)
             if s.width() > pm[1].width():               # маленький значок не растягиваем
                 s = pm[1].size()
-            p.drawPixmap(QRect(box.x() + (box.width() - s.width()) // 2, box.y() + (box.height() - s.height()) // 2,
-                               s.width(), s.height()), pm[1])
+            at = QRect(box.x() + (box.width() - s.width()) // 2, box.y() + (box.height() - s.height()) // 2, s.width(), s.height())
+            p.drawPixmap(at, pm[1])
+            if video:
+                play_mark(p, QRectF(at.x() + 6, at.bottom() - 29, 32, 24))
         f = p.font()
         f.setPixelSize(12)
         p.setFont(f)
@@ -189,8 +203,11 @@ class Tiles(QWidget):
     asked = Signal(str)                     # кнопка над плиткой: delete, move, convert
     changed = Signal()                      # изменился выбор
 
-    def __init__(self, theme, side=180):
+    def __init__(self, theme, side=180, film=None):
         super().__init__()
+        self.film = film                    # достаёт кадры из видео; None, если видео не поддерживается
+        if film:
+            film.done.connect(self._film)
         self.theme = theme
         self.side = side
         self.cell = QSize(side, side)
@@ -372,6 +389,12 @@ class Tiles(QWidget):
             if p in self.cache:
                 self.cache.move_to_end(p)
         self._feed()
+        if self.film:
+            self.film.ask('плитка', [p for p in want if loader.is_video(p) and p not in self.cache])
+
+    def _film(self, path, q):
+        if self.isVisible():
+            self._done(path, SIZES[-1], q)
 
     def _feed(self):
         while self.queue and len(self.busy) < JOBS:

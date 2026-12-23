@@ -19,7 +19,7 @@ if hasattr(sys.stdout, 'reconfigure'):
 os.environ['XDG_CONFIG_HOME'] = os.environ['XDG_DATA_HOME'] = os.environ['DOMOPLAN_DIR'] = shared = tempfile.mkdtemp()
 
 from PIL import Image
-from PySide6.QtCore import QEventLoop, Qt, QTimer
+from PySide6.QtCore import QEventLoop, QSettings, Qt, QTimer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
@@ -179,6 +179,8 @@ shot('Входящие/без даты.jpg', n=9)
 tell(boxes=order, noBox=['Черновики', 'Входящие'])
 app = QApplication(sys.argv[:1])
 app.setStyle('Fusion')
+if os.environ.get('GITHUB_ACTIONS'):          # в Windows настройки общие с прошлой проверкой
+    QSettings('DomoPlan', 'Foto').clear()
 w = foto.Window()
 w.resize(1400, 900)
 w.show()

@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QFileSystem
 try:                                   # видео: если модуля нет, программа работает только с фото
     from PySide6.QtMultimedia import QAudioOutput, QMediaMetaData, QMediaPlayer
     from PySide6.QtMultimediaWidgets import QVideoWidget
+    from film import Film
     VIDEO = True
 except Exception:
     VIDEO = False
@@ -30,6 +31,7 @@ import link
 import loader
 import ops
 import scan
+from ahead import Ahead, read
 from boxbar import BoxBar
 from canvas import Canvas
 from dialogs import (ButtonsDialog, ColorDialog, CombineDialog, ConvertDialog, PlaceDialog, PuzzleDialog, free_name,
@@ -39,7 +41,7 @@ from icons import TickBox, icon
 from legodialog import LegoDialog
 from link import Layout, Link, tidy_up
 from theme import Stripes, Theme
-from tiles import Tiles
+from tiles import Tiles, play_mark
 
 APP = 'Просмотр фото'
 VERSION = '0.4'
@@ -277,6 +279,8 @@ class Window(QMainWindow):
         self.pool.setThreadPriority(QThread.LowPriority)    # миниатюры не мешают остальной работе
         self.thumb_sig = ThumbSignal()
         self.thumb_sig.done.connect(self.thumb_done)
+        self.ahead = Ahead()
+        self.way = 1                                        # куда листают: вперёд или назад
         self.full_sig = FullSignal()
         self.full_sig.done.connect(self.full_done)
         self.full_pool = QThreadPool()
@@ -331,7 +335,10 @@ class Window(QMainWindow):
         self.video_icon = plain_icon(self.video_tile())
         if VIDEO:
             self.stack.addWidget(self.build_video())
-        self.tiles = Tiles(self.theme, int(self.settings.value('tile', 180)))
+        self.film = Film(self) if VIDEO else None
+        self.tiles = Tiles(self.theme, int(self.settings.value('tile', 180)), self.film)
+        if VIDEO:
+            self.film.done.connect(lambda p, q: self.thumb_done(self.gen, p, q))
         self.tiles.opened.connect(self.open_tile)
         self.tiles.asked.connect(lambda tid: self.act[tid].trigger())
         self.tiles.changed.connect(self.tile_changed)
@@ -450,6 +457,7 @@ class Window(QMainWindow):
         self.anim_timer = QTimer(self, singleShot=True, timeout=self.next_frame)
         self.slide_timer = QTimer(self, interval=3500, timeout=self.slide_tick)
         self.full_timer = QTimer(self, singleShot=True, interval=350, timeout=self.start_full)
+        self.ahead_timer = QTimer(self, singleShot=True, interval=150, timeout=self.read_ahead)
         self.note_timer = QTimer(self, singleShot=True, interval=20000, timeout=self.hide_note)
         self.update_actions()
 
@@ -1257,7 +1265,7 @@ class Window(QMainWindow):
         self.strip.blockSignals(True)
         self.strip.clear()
         for p in files:
-            it = QListWidgetItem(self.video_icon if loader.is_video(p) else self.thumbs.get(p) or self.blank, '')
+            it = QListWidgetItem(self.thumbs.get(p) or (self.video_icon if loader.is_video(p) else self.blank), '')
             it.setToolTip(os.path.basename(p))
             it.setSizeHint(QSize(104, 72))
             self.strip.addItem(it)
@@ -1364,11 +1372,17 @@ class Window(QMainWindow):
             first = max(self.idx, 0)
         if last < 0:
             last = first + 20
+        films = []
         for row in range(max(0, first - 6), min(len(self.view), last + 24)):
             p = self.view[row]
-            if p not in self.thumb_asked and not loader.is_video(p):
+            if loader.is_video(p):
+                if p not in self.thumbs:
+                    films.append(p)
+            elif p not in self.thumb_asked:
                 self.thumb_asked.add(p)
                 self.pool.start(ThumbJob(self.thumb_sig, self.gen, p))
+        if VIDEO:
+            self.film.ask('лента', films)
 
     def thumb_done(self, gen, path, q):
         if gen != self.gen or q.isNull():
@@ -1378,7 +1392,10 @@ class Window(QMainWindow):
         s = QPixmap.fromImage(q).scaled(96, 64, Qt.KeepAspectRatio, Qt.SmoothTransformation)
         p = QPainter(pm)
         p.drawPixmap((96 - s.width()) // 2, (64 - s.height()) // 2, s)
+        if loader.is_video(path):
+            play_mark(p, QRectF(5, 41, 22, 18))
         p.end()
+        self.thumbs.pop(path, None)
         self.thumbs[path] = plain_icon(pm)
         if len(self.thumbs) > MAX_THUMBS:           # в огромной папке старые миниатюры убираем из памяти
             old = next(iter(self.thumbs))
@@ -1386,7 +1403,7 @@ class Window(QMainWindow):
             self.thumb_asked.discard(old)
             r = self.row_of.get(old)
             if r is not None and self.strip.item(r):
-                self.strip.item(r).setIcon(self.blank)
+                self.strip.item(r).setIcon(self.video_icon if loader.is_video(old) else self.blank)
         row = self.row_of.get(path)
         if row is not None and self.strip.item(row):
             self.strip.item(row).setIcon(self.thumbs[path])
@@ -1416,6 +1433,7 @@ class Window(QMainWindow):
             new %= len(self.view)
         new = min(max(new, 0), len(self.view) - 1)
         self.fresh = False
+        self.way = 1 if d > 0 else -1
         if new != self.idx and self.leave_ok():
             self.load(new)
 
@@ -1453,12 +1471,10 @@ class Window(QMainWindow):
         if p:
             QApplication.setOverrideCursor(Qt.WaitCursor)
             try:
-                frames = loader.load_frames(p)
+                frames, self.orig = self.ahead.take(p) or read(p)
                 if frames:
                     self.frames = [(qimage(f), ms) for f, ms in frames]
                     self.orig = frames[0][0]
-                else:
-                    self.orig = loader.load_pil(p)
                 self.base = self.orig
             except Exception as err:
                 error = err.args[0].decode('utf-8', 'replace') if err.args and isinstance(err.args[0], bytes) else str(err)
@@ -1478,6 +1494,13 @@ class Window(QMainWindow):
         self.fill_info()
         self.fill_effects()
         self.update_actions()
+        self.ahead_timer.start()
+
+    def read_ahead(self):
+        """Человек смотрит на снимок, а следующий уже читается. Мало свободной памяти: не читается."""
+        i = self.idx + self.way
+        if 0 <= i < len(self.view) and not self.tiling():
+            self.ahead.start(self.view[i])
 
     def next_frame(self):
         if not self.frames or self.dirty():
@@ -2204,6 +2227,8 @@ class Window(QMainWindow):
         name, ok = QInputDialog.getText(self, 'Переименовать', 'Новое имя файла:', text=stem)
         if ok and VIDEO:
             self.stop_video()                  # отпустить файл
+        if ok:
+            self.let_go()
         name = name.strip().rstrip('.')
         if not ok or not name or name == stem:
             return
@@ -2271,6 +2296,13 @@ class Window(QMainWindow):
             QMessageBox.warning(self, APP, '%s (%d):\n%s' % (
                 title, len(bad), '\n'.join('%s: %s' % (os.path.basename(p), err) for p, err in bad[:8])))
 
+    def let_go(self):
+        """Файлы сейчас изменятся: закрыть всё, что программа читает заранее."""
+        self.ahead_timer.stop()
+        self.ahead.drop()
+        if VIDEO:
+            self.film.free()
+
     def take_away(self, kind, paths, title, work, where):
         """Общее для удаления и переноса: сделать, записать для «Вернуть», показать следующий снимок.
         work(путь) возвращает [(где был, где теперь)]: вместе со снимком уходит его пара. Отдаёт, что получилось."""
@@ -2278,6 +2310,7 @@ class Window(QMainWindow):
             if not self.leave_ok():
                 return []
             self.forget()                      # отпустить файл и не спрашивать о правках второй раз
+        self.let_go()
         gone = {}
 
         def once(p):
@@ -2400,6 +2433,7 @@ class Window(QMainWindow):
         restore = files.restore if kind == 'trash' else files.back
         if VIDEO and kind != 'trash' and self.path() in [new for g in groups for _, new in g]:
             self.stop_video()                  # отпустить файл
+        self.let_go()
 
         def back(p):
             for old, now in reversed(first_of[p]):
@@ -2576,6 +2610,7 @@ class Window(QMainWindow):
             self.stop_sam()
             if VIDEO:
                 self.stop_video()
+            self.let_go()
             self.steps.clear()
             self.pool.clear()
             self.pool.waitForDone(2000)
@@ -2590,6 +2625,8 @@ def main():
     args = sys.argv[1:]
     if args and args[0] == '--sam-encode':      # отдельный процесс для нейросети, см. cutout.py
         sys.exit(cutout.encode_cli(args[1], args[2]))
+    if args and args[0] == '--thumbs':          # миниатюры для укладчика, без окна
+        sys.exit(loader.thumbs_cli(args[1]))
     if args and args[0] == '--selftest':
         import selftest
         sys.exit(selftest.run(args[1] if len(args) > 1 else None))

@@ -4,6 +4,7 @@ package main
 
 import (
 	"encoding/json"
+	"image"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -51,6 +52,20 @@ func TestLinkTellsViewer(t *testing.T) {
 func TestMain(m *testing.M) {
 	if out := os.Getenv("LINK_TEST_OUT"); out != "" {
 		os.WriteFile(out, []byte(strings.Join(os.Args[1:], "\n")), 0o644)
+		return
+	}
+	if log := os.Getenv("LINK_TEST_THUMBS"); log != "" && len(os.Args) == 3 && os.Args[1] == "--thumbs" { // просят нарисовать миниатюры
+		f, _ := os.OpenFile(log, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+		f.WriteString("+")
+		f.Close()
+		var jobs [][3]any
+		b, _ := os.ReadFile(os.Args[2])
+		json.Unmarshal(b, &jobs)
+		for _, j := range jobs {
+			if n := int(j[2].(float64)); !strings.Contains(j[0].(string), "нет") {
+				saveJPEG(j[1].(string), image.NewRGBA(image.Rect(0, 0, n, n/2)))
+			}
+		}
 		return
 	}
 	os.Exit(m.Run())

@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 )
 
 const (
@@ -89,8 +91,8 @@ func writeLinkFile(name string, b []byte) error {
 	return os.Rename(p+".tmp", p)
 }
 
-// viewerCmd: чем запустить Просмотр фото; nil — программа не найдена.
-func viewerCmd() []string {
+// knownViewer: чем запустить Просмотр фото, который сам рассказал о себе; nil — такого нет.
+func knownViewer() []string {
 	var v struct {
 		Cmd []string `json:"cmd"`
 	}
@@ -99,7 +101,15 @@ func viewerCmd() []string {
 			return v.Cmd
 		}
 	}
-	for _, dir := range []string{exeDir(), filepath.Dir(exeDir())} { // его ещё не запускали, но он лежит рядом
+	return nil
+}
+
+// viewerCmd: то же, но если его ещё не запускали, поищем рядом с собой.
+func viewerCmd() []string {
+	if cmd := knownViewer(); cmd != nil {
+		return cmd
+	}
+	for _, dir := range []string{exeDir(), filepath.Dir(exeDir())} {
 		for _, sub := range []string{"ProsmotrFoto", "ProsmotrFoto-windows", "Просмотр фото", ""} {
 			p := filepath.Join(dir, sub, "ProsmotrFoto.exe")
 			if _, err := os.Stat(p); err == nil {
@@ -175,6 +185,15 @@ func runViewer(cmd []string, p string) error {
 	}
 	go c.Wait()
 	return nil
+}
+
+// waitViewer запускает Просмотр фото без окна, для работы на пару секунд, и ждёт её конца.
+func waitViewer(cmd []string, limit time.Duration, args ...string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	defer cancel()
+	c := exec.CommandContext(ctx, cmd[0], append(append([]string{}, cmd[1:]...), args...)...)
+	c.Dir = filepath.Dir(cmd[0])
+	return c.Run()
 }
 
 // lookAround сверяет просмотр с папкой на диске: копия с правками появляется, перенесённое и удалённое исчезает.
