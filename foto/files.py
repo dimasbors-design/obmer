@@ -7,8 +7,55 @@ import shutil
 import struct
 import sys
 
+import dates
+
 BIN = '_Корзина ФОТО-укладчика'
 WIN = sys.platform == 'win32'
+
+# какие файлы считает снимками укладчик: от этого зависят пары и папки в ящиках
+PHOTO = ('.jpg', '.jpeg', '.jpe', '.png', '.gif', '.bmp', '.tif', '.tiff', '.heic', '.heif', '.webp')
+RAW = ('.cr2', '.cr3', '.crw', '.nef', '.nrw', '.arw', '.sr2', '.srf', '.dng', '.orf', '.rw2', '.raf', '.pef', '.srw',
+       '.raw', '.3fr', '.erf', '.kdc', '.mrw', '.x3f')
+VIDEO = tuple(sorted(dates.VIDEO))
+LIVE_MAX = 25 << 20         # ролик «живого» фото iPhone короткий; файл больше — обычное видео, оно само по себе
+
+
+def is_media(name):
+    return name.lower().endswith(PHOTO + RAW + VIDEO)
+
+
+def _beside(stem, exts):
+    """Файлы рядом с тем же именем и другим расширением."""
+    got = {}
+    for e in exts:
+        for p in (stem + e, stem + e.upper()):
+            if os.path.isfile(p):
+                got.setdefault(os.path.normcase(p), p)
+    if got and WIN:                         # большие и маленькие буквы берём как на диске
+        folder = os.path.dirname(stem)
+        for name in os.listdir(folder or '.'):
+            p = os.path.join(folder, name)
+            if os.path.normcase(p) in got:
+                got[os.path.normcase(p)] = p
+    return list(got.values())
+
+
+def family(path):
+    """Снимок и всё, что ездит вместе с ним: RAW или ролик «живого» фото под тем же именем и файлы .xmp.
+    Главный файл пары — обычный снимок: за RAW и роликом он сам не идёт."""
+    stem, ext = os.path.splitext(path)
+    ext = ext.lower()
+    mates = []
+    if ext in PHOTO and not any(os.path.splitext(p)[1].lower() < ext for p in _beside(stem, PHOTO)):
+        mates = [p for p in _beside(stem, RAW + ('.mov', '.mp4'))
+                 if os.path.splitext(p)[1].lower() in RAW or os.path.getsize(p) <= LIVE_MAX]
+    out = [path] + mates
+    going = {os.path.normcase(p) for p in out}
+    for p in list(out):
+        out += _beside(p, ('.xmp',))
+    if all(os.path.normcase(p) in going for p in _beside(stem, PHOTO + RAW + VIDEO)):    # общий .xmp больше никому не нужен
+        out += _beside(stem, ('.xmp',))
+    return out
 
 
 def free_path(path):
@@ -52,12 +99,45 @@ def relocate(src, dst):
 
 
 def move(src, folder):
-    """Перенести файл в папку. Возвращает новый путь."""
+    """Перенести снимок со всей его парой в папку. Возвращает [(где был, где теперь)], первый — сам снимок."""
     if os.path.normcase(os.path.abspath(os.path.dirname(src))) == os.path.normcase(os.path.abspath(folder)):
         raise OSError('файл уже лежит в этой папке')
-    dst = free_path(os.path.join(folder, os.path.basename(src)))
+    group = family(src)
+    cut = len(os.path.splitext(src)[0])
+    tails = [p[cut:] for p in group]
+    base = stem = os.path.join(folder, os.path.basename(src)[:-len(tails[0])] if tails[0] else os.path.basename(src))
+    n = 2
+    while any(os.path.lexists(stem + t) for t in tails):       # свободное имя сразу для всей пары
+        stem = '%s (%d)' % (base, n)
+        n += 1
+    return _all(group, lambda p: _to(p, stem + p[cut:]), back)
+
+
+def _to(src, dst):
     relocate(src, dst)
     return dst
+
+
+def _all(group, work, undo):
+    """Всё или ничего: если один файл пары не поддался, остальные возвращаются."""
+    done = []
+    try:
+        for p in group:
+            done.append((p, work(p)))
+    except Exception:
+        for p, now in reversed(done):
+            undo(p, now)
+        raise
+    return done
+
+
+def back(path, where):
+    relocate(where, path)
+
+
+def trash_all(path, root):
+    """Удалить снимок со всей его парой. Возвращает [(где был, где теперь)], первый — сам снимок."""
+    return _all(family(path), lambda p: trash(p, root), restore)
 
 
 def trash(path, root):

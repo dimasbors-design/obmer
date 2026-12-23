@@ -12,7 +12,7 @@ if sys.platform != 'win32':
     os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
-os.environ['XDG_CONFIG_HOME'] = os.environ['XDG_DATA_HOME'] = tempfile.mkdtemp()
+os.environ['XDG_CONFIG_HOME'] = os.environ['XDG_DATA_HOME'] = os.environ['DOMOPLAN_DIR'] = tempfile.mkdtemp()
 
 from PIL import Image
 from PySide6.QtCore import QEventLoop, QPoint, QPointF, QRectF, Qt, QTimer

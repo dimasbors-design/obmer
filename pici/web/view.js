@@ -170,6 +170,7 @@ function renderShot() {
   const it = shotItem(), box = $('#shotMedia');
   shotPath = it ? it.p : '';
   $$('#shotOpen, #shotFolder, #shotSkip, #shotTrash').forEach(b => b.disabled = !it);
+  $('#shotEdit').disabled = !it || it.v;
   $('#shotPrev').disabled = shotAt <= 0; $('#shotNext').disabled = shotAt >= shotList.length - 1;
   zoomReset();
   if (!it) {
@@ -212,6 +213,7 @@ $('#shotNext').onclick = () => shotGo(shotAt + 1);
 $('#shotSkip').onclick = () => { if (!shotGo(shotAt + 1)) toast('Это последнее фото в списке.'); };
 $('#shotTrash').onclick = () => trashSel(picked);
 $('#shotOpen').onclick = () => { const it = shotItem(); if (it) safe(() => api('/api/open', { p: it.p, how: 'open' })); };
+$('#shotEdit').onclick = () => { const it = shotItem(); if (it && !it.v) editShot(it.p); };
 $('#shotFolder').onclick = () => { const it = shotItem(); if (it) safe(() => api('/api/open', { p: it.p, how: 'folder' })); };
 $('#shotMedia').addEventListener('click', e => { if (e.target.dataset.shotopen !== undefined) $('#shotOpen').click(); });
 addEventListener('resize', () => { if (inView() && viewAs() === 'one' && shotItem()) { zoomReset(); renderFilm(); } });
@@ -304,7 +306,30 @@ function showMonth(items) {
 }
 function markSel() { $$('#grid .tile').forEach(t => { const p = monthItems[+t.dataset.i].p; t.classList.toggle('sel', viewSel.has(p)); t.classList.toggle('best', seriesBest.has(p)); }); }
 function setAs(as) { S.settings.viewAs = as; saveSettings(); applyView(); }
+function shotToGrid() { const it = shotItem(); if (it) curMonth = it.m; setAs('grid'); }
 function openOne(p) { shotPath = p; $('#viewMonth').value = ''; setAs('one'); }
+
+// «Править»: снимок открывается в Просмотре фото. Вернулись сюда — подхватим копию с правками и всё, что там перенесли.
+let edited = '';
+async function editShot(p, find) {
+  const r = await safe(() => api('/api/edit', { p, find: !!find }));
+  if (!r || r.cancel) return;
+  if (r.need) {
+    const ok = await modal(`<h3>Где лежит Просмотр фото?</h3>
+      <p>Запустите его один раз, и «Чистка PiCi» запомнит место. Или покажите файл <b>ProsmotrFoto.exe</b> сами.</p>`,
+      [{ text: 'Отмена', value: false }, { text: 'Показать файл…', cls: 'primary', value: true }]);
+    if (ok) editShot(p, true);
+    return;
+  }
+  edited = p;
+  toast('Открываю в Просмотре фото…');
+}
+addEventListener('focus', async () => {
+  if (!edited || !viewAll) return;
+  const r = await safe(() => api('/api/edit/done', { p: edited }));
+  if (r && r.gone) loadView(true); // что-то перенесли или удалили: прочитать архив заново
+  else if (r && r.added) { await loadView(); toast('Копия с правками появилась рядом со снимком.'); }
+});
 
 // ---------- действия ----------
 const undoBtn = () => ({ text: 'Вернуть Ctrl+Z', title: 'Отменить последнее действие', fn: viewUndo });
@@ -416,6 +441,15 @@ document.addEventListener('keydown', e => {
   if (isUndoKey(e)) { e.preventDefault(); viewUndo(); return; }
   const k = boxKey(e);
   if (k >= 0) { e.preventDefault(); if (!e.repeat) sendToBox(k, picked); return; } // зажатая цифра не должна унести всю папку
+  if (!e.ctrlKey && !e.altKey && !e.metaKey && !e.repeat) { // те же буквы, что в Просмотре фото
+    if (e.code === 'KeyT') { e.preventDefault(); if (viewAs() === 'one') shotToGrid(); else if (viewSel.size) openOne([...viewSel][0]); else setAs('one'); return; }
+    if (e.code === 'KeyE') {
+      const it = viewItems.find(x => x.p === picked()[0]);
+      e.preventDefault();
+      if (it && !it.v && picked().length === 1) editShot(it.p);
+      return;
+    }
+  }
   if (viewAs() === 'one') {
     const v = $('#shotMedia video');
     if (e.code === 'Digit0' || e.code === 'Numpad0' || e.key === ' ' && !v) { e.preventDefault(); $('#shotSkip').click(); }
@@ -424,7 +458,7 @@ document.addEventListener('keydown', e => {
     else if (e.key === 'Home') { e.preventDefault(); shotGo(0); }
     else if (e.key === 'End') { e.preventDefault(); shotGo(shotList.length - 1); }
     else if (e.key === 'Delete') { e.preventDefault(); if (!e.repeat) $('#shotTrash').click(); }
-    else if (e.key === 'Escape') { if (zoom.z > 1) zoomReset(); else { const it = shotItem(); if (it) curMonth = it.m; setAs('grid'); } }
+    else if (e.key === 'Escape') { if (zoom.z > 1) zoomReset(); else shotToGrid(); }
     return;
   }
   if ((e.ctrlKey || e.metaKey) && e.code === 'KeyA') { e.preventDefault(); monthItems.forEach(it => viewSel.add(it.p)); markSel(); }

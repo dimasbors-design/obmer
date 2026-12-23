@@ -8,7 +8,7 @@ import tempfile
 import threading
 
 from PIL import Image, ImageChops, ImageFilter
-from PySide6.QtCore import (QDir, QModelIndex, QObject, QPointF, QProcess, QRectF, QRunnable, QSettings, QSize,
+from PySide6.QtCore import (QDir, QEvent, QModelIndex, QObject, QPointF, QProcess, QRectF, QRunnable, QSettings, QSize,
                             QStandardPaths, Qt, QThread, QThreadPool, QTimer, QUrl, Signal)
 from PySide6.QtGui import QAction, QActionGroup, QColor, QDesktopServices, QIcon, QImage, QPainter, QPixmap
 from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QFileSystemModel, QFrame, QGridLayout, QHBoxLayout,
@@ -26,15 +26,18 @@ except Exception:
 
 import cutout
 import files
+import link
 import loader
 import ops
 import scan
+from boxbar import BoxBar
 from canvas import Canvas
 from dialogs import (ButtonsDialog, ColorDialog, CombineDialog, ConvertDialog, PlaceDialog, PuzzleDialog, free_name,
                      qimage)
 from edits import Steps
 from icons import TickBox, icon
 from legodialog import LegoDialog
+from link import Layout, Link, tidy_up
 from theme import Stripes, Theme
 from tiles import Tiles
 
@@ -53,8 +56,9 @@ TOOLS = [
     ('full', 'Во весь экран', 'Во весь экран (F11), выход — Esc', False),
     ('rename', 'Переименовать', 'Переименовать файл (F2)', False),
     ('convert', 'В другой формат', 'Перевести в JPG, PNG, WebP и уменьшить для отправки', False),
-    ('move', 'Перенести в папку', 'Перенести файл в другую папку', False),
+    ('move', 'Перенести в другую папку', 'Перенести файл в любую папку на компьютере', False),
     ('edit', 'Править', 'Все инструменты правки справа (E)', True),
+    ('box', 'В папку', 'Ящики архива, как в «Чистке PiCi»: цифра отправляет фото в папку', True),
     ('delete', 'Удалить', 'Отправить файл в Корзину (Delete)', False),
     ('enhance', 'Улучшить', 'Улучшить снимок одним нажатием', False),
     ('color', 'Цвет', 'Яркость, контраст, цвет и резкость', True),
@@ -72,37 +76,44 @@ TOOLS = [
     ('reset', 'Сбросить правки', 'Вернуть снимок как в файле. Ctrl+Z отменит и это', False),
     ('save', 'Сохранить копию', 'Сохранить правки отдельным файлом рядом с исходным (Ctrl+S)', False),
 ]
-SHORT = {'rotate_left': 'Влево', 'lego': 'Кубики', 'move': 'В папку', 'convert': 'В формат', 'full': 'Весь экран'}
+SHORT = {'rotate_left': 'Влево', 'lego': 'Кубики', 'move': 'Перенести', 'convert': 'В формат', 'full': 'Весь экран'}
 PANEL = ['enhance', 'color', 'effects', 'crop', 'rotate', 'rotate_left', 'flip', 'cut', 'combine', 'lego', 'puzzle', 'pick']
 TOOL_PAGES = ['color', 'effects', 'cut']
-DEFAULT_BAR = ['lens', 'compare', 'info', 'edit', 'delete']
-TILE_TOOLS = ('info', 'rename', 'convert', 'move', 'delete', 'full')    # работают прямо в плитке
+DEFAULT_BAR = ['lens', 'compare', 'info', 'edit', 'box', 'delete']
+TILE_TOOLS = ('info', 'rename', 'convert', 'move', 'box', 'delete', 'full')    # работают прямо в плитке
 CUT_HINT = ('Обведите предмет рамкой или щёлкните по нему: программа найдёт его границы. '
             'Ещё щелчок добавляет часть предмета, щелчок правой кнопкой убирает лишнее.')
 SCOPES = ['Ко всему снимку', 'Только к предмету', 'Только к фону']
 SORTS = ['Сначала новые', 'Сначала старые', 'По имени', 'По размеру файла']
 SLIDERS = [('brightness', 'Яркость'), ('contrast', 'Контраст'), ('saturation', 'Насыщенность'),
            ('warmth', 'Теплее / холоднее'), ('sharpness', 'Резкость')]
-KEYS_HELP = '''← →  листать снимки (или стрелки у краёв снимка)
+KEYS_HELP = '''Клавиши те же, что в «Разборе» укладчика.
+
+1–9  отправить фото в ящик (кнопка «В папку»)
+Ctrl+1, 2, 3  другие ящики: 10–18, 19–27
+0 или Пробел  оставить и показать следующее; на видео Пробел — пауза и пуск
+← →  листать снимки, Backspace — назад
+Delete  удалить в Корзину
+Ctrl+Z  отменить шаг правки, а если правок нет, вернуть удалённый или перенесённый файл
+E  инструменты правки
 T  плитка и обратно
-Пробел  следующий снимок; на видео — пауза и пуск
+Esc  выйти из режима, потом в плитку
+
+Только здесь:
 Колесо мыши  приблизить и отдалить
 Двойной щелчок  настоящий размер и обратно
 L  лупа под курсором
 R  повернуть
 I  сведения о снимке
-E  инструменты правки
-Ctrl+Z  отменить шаг правки, а если правок нет, вернуть удалённый или перенесённый файл
 Ctrl+S  сохранить копию с правками
 Ctrl+O  открыть снимок и всю его папку
 F2  переименовать
-Delete  удалить в Корзину
 F11  во весь экран
-Esc  выйти из режима, потом в плитку
 
 В плитке:
 Ctrl+A  выбрать все, Shift и Ctrl со щелчком  выбрать несколько
 Enter или двойной щелчок  открыть снимок'''
+
 
 def natural(name):
     return [int(s) if s.isdigit() else s for s in re.split(r'(\d+)', name.lower())]
@@ -215,7 +226,9 @@ class Window(QMainWindow):
         self.resize(1280, 820)
         self.setAcceptDrops(True)
         self.settings = QSettings('DomoPlan', 'Foto')
-        self.theme = Theme(self.settings.value('accent', 'orange'), self.settings.value('ground', 'dark'))
+        self.link = Link()      # что рассказал укладчик: архив, ящики, цвета
+        self.theme = self.own_theme()
+        self.layouts = {}       # ящик -> сколько в нём фото по годам и месяцам, см. link.Layout
         self.folder = ''
         self.scan = None        # чтение открытой папки, см. scan.py
         self.scan_left = 0      # сколько дат съёмки ещё не прочитано
@@ -242,7 +255,7 @@ class Window(QMainWindow):
         self.cut_full = None    # она же в размер снимка
         self.cut_emb = None     # (снимок, для которого сеть уже «изучила» картинку, её результат)
         self.steps = Steps()    # шаги правки для Ctrl+Z
-        self.file_log = []      # удалённое и перенесённое за этот запуск: (что сделано, [(где был, где теперь)])
+        self.file_log = []      # удалённое и перенесённое за этот запуск: (что сделано, [[(где был, где теперь)] на снимок])
         self.small = None       # (снимок, он же уменьшенный) для быстрых ползунков
         self.fx_small = None
         self.ticket = 0         # номер последней правки: опоздавшие картинки в полном размере не показываем
@@ -355,7 +368,12 @@ class Window(QMainWindow):
         self.split.setSizes([260, 1020])
         if self.settings.value('split'):
             self.split.restoreState(self.settings.value('split'))
+        self.box_bar = BoxBar(self.theme)
+        self.box_bar.sent.connect(self.send_to)
+        self.box_bar.other.connect(self.do_move)
+        self.box_bar.hide()
         lay.addWidget(self.split, 1)
+        lay.addWidget(self.box_bar)
         lay.addWidget(self.status_row)
         lay.addWidget(self.strip)
         center = QWidget()
@@ -371,6 +389,9 @@ class Window(QMainWindow):
             a.triggered.connect(lambda on=False, t=tid: self.run_tool(t, on))
             self.act[tid] = a
         self.act['lens'].setChecked(self.canvas.lens)
+        if self.settings.value('boxes') == 'true':
+            self.act['box'].setChecked(True)
+            self.do_box(True)
         for b in self.panel_btns:              # панель справа собрана раньше, чем появились сами действия
             b.setDefaultAction(self.act[b.property('tool')])
         self.folders_act = QAction('Папки', self)
@@ -688,10 +709,11 @@ class Window(QMainWindow):
         self.bar_levels.append((self.fill_bar(True, tools), True, tools))
         while True:
             self.bar_levels.append((self.fill_bar(False, tools), False, tools))
-            extra = [t for t in tools if t not in ('edit', 'delete')]     # эти две уходят последними
             if not tools:
                 break
-            tools = [t for t in tools if t != (extra or tools)[-1]]
+            keep = [t for t in tools if t in ('box', 'delete', 'edit')]     # эти уходят последними
+            out = ([t for t in tools if t not in keep] or keep)
+            tools = [t for t in tools if t != (out[-1] if out is not keep else 'box' if 'box' in keep else keep[-1])]
         self.fit_bar()
 
     def fit_bar(self):
@@ -717,7 +739,7 @@ class Window(QMainWindow):
         gap.setStyleSheet('background: transparent')
         self.bar.addWidget(gap)
         for tid in shown:
-            if tid == 'edit' and shown[0] != 'edit':
+            if tid == 'edit' and shown[0] != 'edit':          # слева от черты просмотр, справа то, что меняет
                 self.bar.addSeparator()
             self.bar.addAction(self.act[tid])
         menu = QMenu(self)
@@ -753,12 +775,24 @@ class Window(QMainWindow):
             a.setIcon(look(name))
         self.stripes.color = QColor(t.stripe)
         self.stripes.update()
-        self.tiles.theme = t
+        self.tiles.theme = self.box_bar.theme = t
+        self.box_bar.paint()
         self.tiles.view.viewport().update()
         self.build_bar()
 
     def choose_colors(self):
-        ColorDialog(self, self.theme, self.set_theme).exec()
+        ColorDialog(self, self.theme, self.set_theme, self.like_pici if self.link.accent or self.link.ground else None).exec()
+
+    def own_theme(self):
+        """Цвета выбраны здесь; если не выбирали, то как в «Чистке PiCi»."""
+        return Theme(self.settings.value('accent') or self.link.accent, self.settings.value('ground') or self.link.ground)
+
+    def like_pici(self):
+        self.settings.remove('accent')
+        self.settings.remove('ground')
+        self.theme = self.own_theme()
+        self.paint_theme()
+        return self.theme
 
     def set_theme(self, accent, ground):
         self.settings.setValue('accent', accent)
@@ -790,7 +824,7 @@ class Window(QMainWindow):
                 a.setEnabled(picked > 0)
             elif tid == 'slide':
                 a.setEnabled(bool(self.view))
-            elif tid not in ('lens', 'full'):
+            elif tid not in ('lens', 'full', 'box'):
                 a.setEnabled(has)
         dirty = self.dirty()
         self.act['save'].setEnabled(dirty)
@@ -1203,7 +1237,8 @@ class Window(QMainWindow):
     def add_copy(self, out, src):
         """Новый файл с правками встаёт в ленту рядом с исходным снимком."""
         self.files.append(out)
-        self.meta[out] = (self.meta[src][0] if src in self.meta else loader.date_taken(out), os.path.getsize(out))
+        d, known = self.meta[src][::2] if src in self.meta else self.date_of(out)
+        self.meta[out] = (d, os.path.getsize(out), known)
 
     def refill(self, select=None):
         """Собрать ленту заново: поиск и порядок. select — какой снимок показать."""
@@ -1544,10 +1579,10 @@ class Window(QMainWindow):
             self.setWindowTitle(APP)
             self.zoom_label.setText(' ')
             return
-        date, size = self.meta.get(p, (None, 0))
+        date, size, known = self.meta.get(p, (None, 0, True))
         parts = [os.path.basename(p)]
         if date:
-            parts.append(loader.date_text(date))
+            parts.append(loader.date_text(date) + ('' if known or self.scan_left else ' (дата файла)'))
         if self.video:
             self.zoom_label.setText(' ')
             if self.player.duration() > 0:
@@ -2237,27 +2272,41 @@ class Window(QMainWindow):
                 title, len(bad), '\n'.join('%s: %s' % (os.path.basename(p), err) for p, err in bad[:8])))
 
     def take_away(self, kind, paths, title, work, where):
-        """Общее для удаления и переноса: сделать, записать для «Вернуть», показать следующий снимок."""
+        """Общее для удаления и переноса: сделать, записать для «Вернуть», показать следующий снимок.
+        work(путь) возвращает [(где был, где теперь)]: вместе со снимком уходит его пара. Отдаёт, что получилось."""
         if self.path() in paths:
             if not self.leave_ok():
-                return
+                return []
             self.forget()                      # отпустить файл и не спрашивать о правках второй раз
-        nxt = self.after(paths)
-        done, bad = self.each(paths, title, work)
+        gone = {}
+
+        def once(p):
+            if p in gone:                      # уже ушёл вместе со своей парой
+                return []
+            group = work(p)
+            gone.update(group)
+            return group
+
+        nxt_from = list(paths)
+        paths = sorted(paths, key=lambda p: not p.lower().endswith(files.PHOTO))     # сначала главные файлы пар
+        done, bad = self.each(paths, title, once)
+        done = [group for _, group in done if group]
+        nxt = self.after(set(nxt_from) | set(gone))
         if done:
             self.file_log.append((kind, done))
-            gone = {p for p, _ in done}
             self.files = [p for p in self.files if p not in gone]
-            for p, new in done:
+            for p, new in gone.items():
                 info = self.meta.pop(p, None)
                 self.tiles.forget(p)
-                if info and kind == 'move' and self.in_view(new):      # перенесли внутри открытой папки
+                if info and kind != 'trash' and self.in_view(new):     # перенесли внутри открытой папки
                     self.files.append(new)
                     self.meta[new] = info
-            name = '«%s»' % os.path.basename(done[0][0]) if len(done) == 1 else count_text(len(done))
-            self.show_note('%s %s' % (name, where))
+            name = '«%s»' % os.path.basename(done[0][0][0]) if len(done) == 1 else count_text(len(done))
+            more = len(gone) - len(done)
+            self.show_note('%s%s %s' % (name, ' и его пара' if more and len(done) == 1 else ' с парными файлами' if more else '', where))
         self.refill(nxt if nxt in self.meta else None)
         self.tell_bad('Не получилось', bad)
+        return done
 
     def do_delete(self, *_):
         paths = self.targets()
@@ -2272,7 +2321,7 @@ class Window(QMainWindow):
             box.exec()
             if box.clickedButton() is not yes:
                 return
-        self.take_away('trash', paths, 'Удаляю в Корзину…', lambda p: files.trash(p, self.folder), 'в Корзине')
+        self.take_away('trash', paths, 'Удаляю в Корзину…', lambda p: files.trash_all(p, self.folder), 'в Корзине')
 
     def do_move(self, *_):
         paths = self.targets()
@@ -2289,44 +2338,106 @@ class Window(QMainWindow):
         self.take_away('move', paths, 'Переношу…', lambda p: files.move(p, folder),
                        'в папке «%s»' % (os.path.basename(folder) or folder))
 
+    # ----- ящики архива -----
+    def do_box(self, on):
+        """Показать или убрать полосу ящиков."""
+        self.settings.setValue('boxes', 'true' if on else 'false')
+        if on:
+            self.show_boxes()
+        self.box_bar.setVisible(on and not self.isFullScreen())
+
+    def show_boxes(self):
+        self.layouts.clear()
+        self.box_bar.show_boxes(self.link.boxes(), self.link.archive)
+
+    def box_key(self, digit):
+        """Цифра работает, когда ящики видно. Если их не видно, первое нажатие только показывает их."""
+        if self.box_bar.isVisible():
+            folder = self.box_bar.at(digit)
+            if folder:
+                self.send_to(folder)
+            else:
+                self.show_note('Ящик %d свободен' % digit, False)
+        elif not self.isFullScreen():
+            self.act['box'].trigger()
+
+    def send_to(self, folder):
+        inside = os.path.normcase(folder) + os.sep
+        paths = self.targets()
+        todo = [p for p in paths if not os.path.normcase(os.path.abspath(p)).startswith(inside)]
+        name = os.path.basename(folder)
+        if not todo:
+            self.show_note('Сначала выберите фото' if not paths else 'Фото уже в ящике «%s»' % name, False)
+            return
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            plan = self.layouts.get(folder)
+            if plan is None:
+                plan = self.layouts[folder] = Layout(folder, self.link.month_min, self.dates.read)
+            when = {}
+            for p in todo:
+                when[p] = self.date_of(p) if os.path.exists(p) else (None, False)
+                if when[p][1]:
+                    plan.add(when[p][0].year, when[p][0].month)
+        finally:
+            QApplication.restoreOverrideCursor()
+        done = self.take_away('box', todo, 'Переношу…', lambda p: files.move(p, plan.folder(*when[p])), 'в ящике «%s»' % name)
+        if len(done) < len(todo):               # что-то осталось: посчитать ящик заново в следующий раз
+            self.layouts.pop(folder, None)
+        self.box_bar.tick(folder, len(done))
+
+    def box_of(self, path):
+        """Ящик, в котором лежит файл, или ''."""
+        return next((b for b in self.box_bar.folders if path.startswith(b + os.sep)), '')
+
     def undo_files(self, *_):
         """Вернуть последнее удалённое или перенесённое."""
         if not self.file_log or not self.leave_ok():
             return
-        kind, done = self.file_log.pop()
+        kind, groups = self.file_log.pop()
         self.hide_note()
-        where = dict(done)
-        if kind == 'trash':
-            back, bad = self.each(list(where), 'Возвращаю…', lambda p: files.restore(p, where[p]))
-        else:
-            if VIDEO and self.path() in where.values():
-                self.stop_video()              # отпустить файл
-            back, bad = self.each(list(where), 'Возвращаю…', lambda p: files.relocate(where[p], p))
-        for p, _ in back:
-            old = self.meta.pop(where[p], None)
-            if old:
-                self.files.remove(where[p])
-            if self.in_view(p) and p not in self.meta:
-                self.files.append(p)
-                self.meta[p] = old or (self.date_of(p), os.path.getsize(p))
+        first_of = {g[0][0]: g for g in groups}
+        restore = files.restore if kind == 'trash' else files.back
+        if VIDEO and kind != 'trash' and self.path() in [new for g in groups for _, new in g]:
+            self.stop_video()                  # отпустить файл
+
+        def back(p):
+            for old, now in reversed(first_of[p]):
+                if os.path.lexists(now) or not now:
+                    restore(old, now)
+                elif old == p:
+                    raise OSError('файла уже нет: %s' % now)
+        ok, bad = self.each(list(first_of), 'Возвращаю…', back)
+        for p, _ in ok:
+            for old, now in first_of[p]:
+                info = self.meta.pop(now, None)
+                if info:
+                    self.files.remove(now)
+                if self.in_view(old) and old not in self.meta and self.is_media(old) and os.path.exists(old):
+                    self.files.append(old)
+                    d, known = self.date_of(old)
+                    self.meta[old] = (d, os.path.getsize(old), known)
+            if kind == 'box':
+                now = first_of[p][0][1]
+                box = self.box_of(now)
+                if box:
+                    self.box_bar.tick(box, -1)
+                    self.layouts.pop(box, None)
+                    tidy_up(os.path.dirname(now), box)
         if bad:
-            left = {p for p, _ in bad}
-            self.file_log.append((kind, [d for d in done if d[0] in left]))
-        first = next((p for p, _ in back if p in self.meta), self.path())
+            self.file_log.append((kind, [first_of[p] for p, _ in bad]))
+        first = next((p for p, _ in ok if p in self.meta), self.path())
         self.base = self.orig = None           # вернувшийся снимок читаем заново
         self.refill(first)
-        if back:
+        if ok:
             self.show_note('Возвращено на место: %s' % (
-                '«%s»' % os.path.basename(back[0][0]) if len(back) == 1 else count_text(len(back))), False)
+                '«%s»' % os.path.basename(ok[0][0]) if len(ok) == 1 else count_text(len(ok))), False)
         self.tell_bad('Не вернулись', bad)
 
     def date_of(self, path):
+        """(дата, известна ли дата съёмки)"""
         st = os.stat(path)
-        d = self.dates.get(path, st.st_size, st.st_mtime)
-        if d is None:
-            d = loader.date_taken(path)
-            self.dates.put(path, st.st_size, st.st_mtime, d)
-        return d
+        return self.dates.read(path, st.st_size, st.st_mtime)
 
     def show_note(self, text, back=True):
         self.note.setText(text)
@@ -2351,6 +2462,7 @@ class Window(QMainWindow):
         self.stripes_bar.setVisible(not full)
         self.strip.setVisible(not full and not self.tiling())
         self.status_row.setVisible(not full)
+        self.box_bar.setVisible(not full and self.act['box'].isChecked())
         self.folders.setVisible(not full and self.folders_act.isChecked())
         if full:
             self.side_was = self.side.isVisible()
@@ -2400,6 +2512,12 @@ class Window(QMainWindow):
             self.act['info'].trigger()
         elif not ctrl and letter('E'):
             self.act['edit'].trigger()
+        elif Qt.Key_1 <= k <= Qt.Key_9:
+            if ctrl or e.modifiers() & Qt.AltModifier:
+                if self.box_bar.isVisible():
+                    self.box_bar.turn(k - Qt.Key_1)
+            elif not e.isAutoRepeat():         # зажатая цифра не должна унести всю папку
+                self.box_key(k - Qt.Key_0)
         elif tiling:
             super().keyPressEvent(e)
         elif k in (Qt.Key_Return, Qt.Key_Enter) and self.canvas.mode == 'crop':
@@ -2408,7 +2526,7 @@ class Window(QMainWindow):
             self.go(-1)
         elif k == Qt.Key_Space and self.video:
             self.toggle_play()
-        elif k in (Qt.Key_Right, Qt.Key_PageDown, Qt.Key_Space):
+        elif k in (Qt.Key_Right, Qt.Key_PageDown, Qt.Key_Space, Qt.Key_0):
             self.go(1)
         elif k == Qt.Key_Home:
             self.go(-len(self.view))
@@ -2418,11 +2536,6 @@ class Window(QMainWindow):
             self.canvas.zoom_at(self.canvas.rect().center().toPointF(), 1.25)
         elif k == Qt.Key_Minus:
             self.canvas.zoom_at(self.canvas.rect().center().toPointF(), 0.8)
-        elif k == Qt.Key_0:
-            self.canvas.zoom_fit()
-        elif k == Qt.Key_1:
-            self.canvas.zoom_fit()
-            self.canvas.zoom_actual()
         elif ctrl and letter('S'):
             self.do_save()
         elif not ctrl and letter('R'):
@@ -2431,6 +2544,20 @@ class Window(QMainWindow):
             self.act['lens'].trigger()
         else:
             super().keyPressEvent(e)
+
+    def changeEvent(self, e):
+        super().changeEvent(e)
+        if e.type() == QEvent.ActivationChange and self.isActiveWindow():
+            self.follow()
+
+    def follow(self):
+        """Вернулись в окно: вдруг в укладчике поменяли ящики или цвет."""
+        if self.link.refresh() or self.box_bar.isVisible() and self.link.boxes() != self.box_bar.folders:
+            self.show_boxes()
+            theme = self.own_theme()
+            if (theme.accent_name, theme.ground_name) != (self.theme.accent_name, self.theme.ground_name):
+                self.theme = theme
+                self.paint_theme()
 
     def dragEnterEvent(self, e):
         if e.mimeData().hasUrls():
@@ -2466,9 +2593,13 @@ def main():
     if args and args[0] == '--selftest':
         import selftest
         sys.exit(selftest.run(args[1] if len(args) > 1 else None))
+    edit = args[:1] == ['--edit']               # так снимок присылает укладчик, кнопка «Править»
+    if edit:
+        args = args[1:]
     app = QApplication(sys.argv)
     app.setStyle('Fusion')
     app.setApplicationName(APP)
+    link.tell()
     w = Window()
     w.show()
     if args and args[0] == '--shot':        # проверка сборки: открыть папку, сохранить снимок окна, выйти
@@ -2490,6 +2621,8 @@ def main():
         if os.path.isdir(start) and w.settings.value('tiles') == 'true':
             w.show_tiles(True)
         w.open_path(start)
+        if edit and w.base is not None:
+            w.act['edit'].trigger()
     sys.exit(app.exec())
 
 

@@ -280,7 +280,8 @@ class ButtonsDialog(QDialog):
 class ColorDialog(QDialog):
     """Цвет кнопок и фон, как в «Чистке PiCi». Меняются сразу, пока окно открыто."""
 
-    def __init__(self, parent, theme, apply):
+    def __init__(self, parent, theme, apply, like=None):
+        """like() возвращает цвета «Чистки PiCi»; None, если программа их не знает."""
         super().__init__(parent)
         self.setWindowTitle('Цвет программы')
         self.now = [theme.accent_name, theme.ground_name]
@@ -301,11 +302,21 @@ class ColorDialog(QDialog):
                 row.addWidget(b)
             lay.addLayout(row)
         self.apply = apply
+        lay.addSpacing(8)
+        if like:
+            same = QPushButton('Как в «Чистке PiCi»')
+            same.setToolTip('Цвет и фон будут меняться вместе с «Чисткой PiCi»')
+            same.clicked.connect(lambda: self.mark(like()))
+            lay.addWidget(same)
         ok = QPushButton('Готово')
         ok.setObjectName('primary')
         ok.clicked.connect(self.accept)
-        lay.addSpacing(8)
         lay.addWidget(ok)
+
+    def mark(self, theme):
+        self.now = [theme.accent_name, theme.ground_name]
+        for (i, n), b in self.buttons.items():
+            b.setChecked(n == self.now[i])
 
     def pick(self, part, name):
         self.now[part] = name

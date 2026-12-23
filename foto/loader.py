@@ -1,5 +1,4 @@
 """Чтение снимков разных форматов и сведений о них. Без окон: работает и в проверках."""
-import datetime
 import io
 import os
 
@@ -14,6 +13,8 @@ try:
     import rawpy
 except Exception:
     rawpy = None
+
+import dates
 
 Image.MAX_IMAGE_PIXELS = 400_000_000
 
@@ -144,23 +145,6 @@ def _exif(path):
         return None
 
 
-def date_taken(path, use_exif=True):
-    """Когда снято: из сведений снимка, иначе дата файла."""
-    if use_exif:
-        ex = _exif(path)
-        if ex:
-            try:
-                s = ex[1].get(36867) or ex[0].get(36867) or ex[0].get(306)
-                if s:
-                    return datetime.datetime.strptime(str(s)[:19], '%Y:%m:%d %H:%M:%S')
-            except Exception:
-                pass
-    try:
-        return datetime.datetime.fromtimestamp(os.path.getmtime(path))
-    except OSError:
-        return datetime.datetime.fromtimestamp(0)
-
-
 def date_text(d):
     return '%d %s %d, %02d:%02d' % (d.day, MONTHS[d.month - 1], d.year, d.hour, d.minute)
 
@@ -203,7 +187,8 @@ def info(path, size=None):
         mp = size[0] * size[1] / 1e6
         rows.append(('Разрешение', '%d × %d (%s Мп)' % (size[0], size[1], ('%.1f' % mp).replace('.', ','))))
     ex = _exif(path)
-    rows.append(('Дата', date_text(date_taken(path))))
+    d, known = dates.when(path)
+    rows.append(('Снято' if known else 'Дата файла', date_text(d)))
     gps = None
     if ex:
         main, sub, place = ex

@@ -21,6 +21,7 @@ import (
 func testApp(t *testing.T, files ...string) (*App, string) {
 	t.Helper()
 	root := t.TempDir()
+	t.Setenv("DOMOPLAN_DIR", filepath.Join(root, "связка"))
 	arc := filepath.Join(root, "архив")
 	for i, f := range files {
 		p := filepath.Join(arc, filepath.FromSlash(f))

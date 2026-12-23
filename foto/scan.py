@@ -5,8 +5,8 @@ import os
 import threading
 import time
 
+import dates as taken
 import files
-import loader
 
 LIMIT = 50000           # больше за один раз не показываем
 QUICK = 0.4             # столько секунд можно читать сразу, остальное дочитывает фон
@@ -16,6 +16,11 @@ KEEP = 300000           # сколько дат помнить
 
 def is_root(folder):
     return os.path.dirname(os.path.abspath(folder)) == os.path.abspath(folder)
+
+
+def skip(name):
+    """Служебные папки: скрытые, миниатюры сетевого диска (@eaDir), наша папка-корзина."""
+    return name[:1] in '.$@' or name.lower() in ('system volume information', files.BIN.lower())
 
 
 def walk(folder, nested, is_media):
@@ -33,7 +38,7 @@ def walk(folder, nested, is_media):
                             if is_media(e.name):
                                 st = e.stat()
                                 yield e.path, st.st_size, st.st_mtime
-                        elif nested and e.name[:1] not in '.$' and e.name != files.BIN and e.is_dir(follow_symlinks=False):
+                        elif nested and not skip(e.name) and e.is_dir(follow_symlinks=False):
                             if not getattr(e.stat(follow_symlinks=False), 'st_file_attributes', 0) & HIDDEN:
                                 dirs.append(e.path)
                     except OSError:
@@ -46,7 +51,7 @@ def walk(folder, nested, is_media):
 
 
 class Dates:
-    """Прочитанные даты съёмки: путь → (время файла, размер, дата). Лежат в одном файле, живут между запусками."""
+    """Прочитанные даты съёмки: путь → (время файла, размер, дата, дата ли это съёмки). Живут между запусками."""
 
     def __init__(self, path):
         self.path = path
@@ -66,15 +71,23 @@ class Dates:
         with self.lock:
             self._load()
             r = self.data.get(path)
-        if r and r[0] == int(mtime) and r[1] == size:
-            return datetime.datetime.fromisoformat(r[2])
+        if r and len(r) == 4 and r[0] == int(mtime) and r[1] == size:       # три поля было до общего правила дат
+            return datetime.datetime.fromisoformat(r[2]), bool(r[3])
         return None
 
-    def put(self, path, size, mtime, date):
+    def put(self, path, size, mtime, date, known):
         with self.lock:
             self._load()
-            self.data[path] = [int(mtime), size, date.isoformat(timespec='seconds')]
+            self.data[path] = [int(mtime), size, date.isoformat(timespec='seconds'), int(known)]
             self.changed += 1
+
+    def read(self, path, size, mtime):
+        """Дата из памяти, а если её там нет, из самого файла."""
+        got = self.get(path, size, mtime)
+        if got is None:
+            got = taken.when(path)
+            self.put(path, size, mtime, *got)
+        return got
 
     def save(self):
         with self.lock:
@@ -106,7 +119,7 @@ class Scan:
     def __init__(self, folder, nested, is_media, dates):
         self.source = walk(folder, nested and not is_root(folder), is_media)
         self.dates = dates
-        self.meta = {}              # путь -> (дата, размер файла)
+        self.meta = {}              # путь -> (дата, размер файла, дата ли это съёмки)
         self.wait = []              # у этих дата пока взята у файла: (путь, размер, время файла)
         self.listed = False         # список файлов собран целиком
         self.cut = False            # снимков больше, чем LIMIT
@@ -116,7 +129,7 @@ class Scan:
         """Собирать список до конца или до момента until."""
         for n, (p, size, mtime) in enumerate(self.source, 1):
             d = self.dates.get(p, size, mtime)
-            self.meta[p] = (d or file_date(mtime), size)
+            self.meta[p] = (d[0], size, d[1]) if d else (file_date(mtime), size, False)
             if d is None:
                 self.wait.append((p, size, mtime))
             if len(self.meta) >= LIMIT:
@@ -128,9 +141,8 @@ class Scan:
 
     def _date(self):
         p, size, mtime = self.wait[-1]
-        d = loader.date_taken(p)
-        self.meta[p] = (d, size)
-        self.dates.put(p, size, mtime, d)
+        d, known = self.dates.read(p, size, mtime)
+        self.meta[p] = (d, size, known)
         self.wait.pop()
 
     def open(self):

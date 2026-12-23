@@ -37,7 +37,7 @@ BOX = [float(v) for v in sys.argv[5:9]] if len(sys.argv) > 8 else (0.0, 0.0, 0.5
 selftest.make_samples(work)
 HERE = os.path.dirname(os.path.abspath(__file__))
 shutil.copy(os.path.join(HERE, 'sample.mp4'), os.path.join(work, 'z_video.mp4'))
-os.environ['XDG_CONFIG_HOME'] = os.environ['XDG_DATA_HOME'] = tempfile.mkdtemp()     # настройки проверки не трогают настоящие
+os.environ['XDG_CONFIG_HOME'] = os.environ['XDG_DATA_HOME'] = os.environ['DOMOPLAN_DIR'] = tempfile.mkdtemp()     # настройки проверки не трогают настоящие
 
 app = QApplication(sys.argv[:1])
 app.setStyle('Fusion')

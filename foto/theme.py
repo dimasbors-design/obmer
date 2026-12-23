@@ -60,6 +60,10 @@ QFrame#side QToolButton:checked { background: %(accent)s; }
 QLabel#title { font-size: 17px; font-weight: bold; }
 QFrame#side QLabel#steps { background: %(deep)s; border-radius: 6px; padding: 6px 10px; }
 QLabel#muted, QFrame#side QLabel#muted { color: %(muted)s; }
+QWidget#boxbar { background: %(bg)s; border-top: 1px solid %(line)s; }
+QWidget#boxbar QLabel { background: transparent; font-size: 12px; }
+QPushButton#page { padding: 2px 8px; font-size: 12px; border-bottom-width: 2px; }
+QPushButton#page:checked { background: %(accent)s; color: #141414; }
 QWidget#tilesHead { background: %(card)s; }
 QWidget#tilesHead QLabel { background: transparent; }
 QListView#tiles { background: %(deep)s; border: 0; outline: 0; }

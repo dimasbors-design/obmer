@@ -127,6 +127,7 @@ func (a *App) routes() http.Handler {
 	a.dateRoutes(api)
 	a.dupeRoutes(api)
 	a.histRoutes(api)
+	a.linkRoutes(api)
 	api("/api/openlogs", func(w http.ResponseWriter, r *http.Request) {
 		os.MkdirAll(logDir, 0o755)
 		openPath(logDir)
@@ -249,6 +250,7 @@ func (a *App) hSettings(w http.ResponseWriter, r *http.Request) {
 	a.settings = s
 	a.mu.Unlock()
 	saveSettings(a.dataDir, s)
+	a.writeLink()
 	writeJSON(w, map[string]any{"folders": a.topFolders(), "boxes": a.boxList()})
 }
 

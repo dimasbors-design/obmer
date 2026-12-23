@@ -12,14 +12,14 @@ if sys.platform != 'win32':
     os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
-os.environ['XDG_CONFIG_HOME'] = os.environ['XDG_DATA_HOME'] = tempfile.mkdtemp()
+os.environ['XDG_CONFIG_HOME'] = os.environ['XDG_DATA_HOME'] = os.environ['DOMOPLAN_DIR'] = tempfile.mkdtemp()
 
 from PIL import Image
 from PySide6.QtCore import QEventLoop, Qt, QTimer
 from PySide6.QtWidgets import QApplication, QToolButton
 
+import dates
 import foto
-import loader
 import scan
 import selftest
 
@@ -101,8 +101,8 @@ check(w.settings.value('nested') == 'true' and names() == ['e.jpg'], 'галоч
 folder('Пусто')
 check(until(lambda: w.scan_left == 0 and w.scan.listed) and 'вложенных папках снимков нет' in w.canvas.hint, 'пустая папка говорит об этом')
 
-real = loader.date_taken
-loader.date_taken = lambda p: (time.sleep(.002), real(p))[1]        # как на обычном жёстком диске
+real = dates.when
+dates.when = lambda p: (time.sleep(.002), real(p))[1]        # как на обычном жёстком диске
 t = time.monotonic()
 w.open_folder(many)
 took = time.monotonic() - t
@@ -128,14 +128,14 @@ check(w.path() == keep and w.idx == N - 1 - 1200, 'при смене поряд�
 w.set_sort(0)
 
 w2 = scan.Dates(w.dates.path)
-loader.date_taken = lambda *a: check(False, 'дата прочитана заново')
+dates.when = lambda *a: check(False, 'дата прочитана заново')
 until(lambda: os.path.exists(w.dates.path), 5)
 again = scan.Scan(many, True, w.is_media, w2)
 t = time.monotonic()
 ready = again.open()
 check(ready and again.meta[os.path.join(many, 'm0007.jpg')][0] == D(2019, 1, 1) - datetime.timedelta(days=7),
       'второй раз даты берутся из памяти программы: %.2f с' % (time.monotonic() - t))
-loader.date_taken = real
+dates.when = real
 picture(os.path.join(many, 'm0007.jpg'), D(2022, 2, 2))
 third = scan.Scan(many, True, w.is_media, scan.Dates(w.dates.path))
 third.open()
@@ -163,7 +163,7 @@ for width in (1600, 1280, 1080, 900, 760, 620):
     check('Ещё' in got and 'Править' in got and 'Удалить' in got, 'при ширине %d видны «Править», «Удалить» и «Ещё»' % width)
     check('Порядок' in got and w.search.isVisible(), 'при ширине %d видны порядок и поиск' % width)
     if width >= 1080:
-        check(len(got) == 10, 'при ширине %d на месте все кнопки' % width)
+        check(len(got) == 11, 'при ширине %d на месте все кнопки' % width)
 w.settings.setValue('bar2', ','.join(t[0] for t in foto.TOOLS))
 w.build_bar()
 got, ext, style, right = bar(900)

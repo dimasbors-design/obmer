@@ -108,6 +108,7 @@ func main() {
 	os.WriteFile(filepath.Join(dataDir, "port"), []byte(strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)), 0o600)
 	h.files = loadMyFiles(dataDir)
 	h.netScan = loadNetScan(dataDir)
+	writeLink()
 	go h.files.loop()
 
 	go (&http.Server{Handler: h.routes()}).Serve(ln)
@@ -257,6 +258,7 @@ func (h *Hub) routes() http.Handler {
 		case "dark", "light", "sepia", "navy":
 			os.WriteFile(filepath.Join(h.dataDir, "bg.txt"), []byte(q.Bg), 0o644)
 		}
+		writeLink()
 		hubJSON(w, "ok")
 	})
 	api("/api/info", func(w http.ResponseWriter, r *http.Request) {
