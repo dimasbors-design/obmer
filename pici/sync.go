@@ -342,6 +342,12 @@ func dirOK(p string) bool {
 	return err == nil && st.IsDir()
 }
 
+func (a *App) noteSync(done int) {
+	if done > 0 {
+		a.hist.Note(histSync, "Сверка с копией", done, "Сверку программа не отменяет: главный архив она не меняла, а убранное из копии лежит в Корзине")
+	}
+}
+
 // runMirror — общая часть для кнопки и расписания.
 func runMirror(a *App, j *Job, A, B string) (*Plan, error) {
 	if !dirOK(A) {
@@ -418,7 +424,7 @@ func unreadCovered(A, B string, unreadA []string, bRecs []*Rec) (string, int) {
 func runScheduledSync(dataDir string) {
 	logDir = filepath.Join(dataDir, "журналы") // журнал ведётся и без окна программы
 	s := loadSettings(dataDir)
-	a := &App{dataDir: dataDir, marks: map[string]bool{}, settings: s}
+	a := &App{dataDir: dataDir, marks: map[string]bool{}, settings: s, hist: openHistory(dataDir)}
 	a.ix = newIndex(dataDir)
 	now := time.Now().Format("02.01.2006 15:04")
 	j := &Job{}
@@ -434,7 +440,8 @@ func runScheduledSync(dataDir string) {
 		return
 	}
 	// По расписанию, без человека, из копии ничего не удаляется: лишнее ждёт подтверждения в программе.
-	_, fails := applyMirror(a, j, pl, false)
+	done, fails := applyMirror(a, j, pl, false)
+	a.noteSync(done)
 	extra := pl.Counts["sdel"]
 	msg := fmt.Sprintf("дописано %d, переложено %d", pl.Counts["scopy"], pl.Counts["smove"])
 	if extra > 0 {

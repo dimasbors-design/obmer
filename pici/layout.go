@@ -97,7 +97,7 @@ func (a *App) layoutUnder(dir string, extra []*Rec) *dateLayout {
 	a.ix.mu.Unlock()
 	recs = append(recs, extra...)
 	for _, r := range recs {
-		t, _ := r.EffectiveDate(s.FileDate)
+		t, _ := r.DateTime()
 		d := filepath.Dir(r.Path)
 		if !isUnder(r.Path, dir) {
 			d = dir // новый файл: считается так, будто он уже в ящике

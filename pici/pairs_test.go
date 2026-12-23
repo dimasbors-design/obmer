@@ -41,11 +41,14 @@ func testApp(t *testing.T, files ...string) (*App, string) {
 	a := &App{dataDir: data, token: "t", marks: map[string]bool{}}
 	a.ix = newIndex(data)
 	a.settings = Settings{Archive: arc, Rule: "quality", MonthMin: 10, FileDate: true}
-	boxUndo = nil
+	a.hist = openHistory(data)
 	recs, err := walkMedia(a.ix, arc, nil, &Job{})
 	must(t, err)
 	for _, r := range recs {
 		readMeta(r)
+		if r.DateSrc == SrcNone { // как у снимка с фотоаппарата
+			r.Date, r.DateSrc = wallTime(time.Unix(0, r.MTime)).Unix(), SrcExif
+		}
 	}
 	viewRecs = recs
 	return a, arc
@@ -61,6 +64,17 @@ func call(t *testing.T, a *App, path string, body any) map[string]any {
 	var out map[string]any
 	json.Unmarshal(w.Body.Bytes(), &out)
 	return out
+}
+
+// undoLast — это Ctrl+Z в «Разборе».
+func undoLast(t *testing.T, a *App) map[string]any {
+	t.Helper()
+	r := call(t, a, "/api/history/undo", map[string]any{})
+	res, _ := r["result"].(map[string]any)
+	if res == nil {
+		t.Fatal(r)
+	}
+	return res
 }
 
 func wantFiles(t *testing.T, dir string, want ...string) {
@@ -82,7 +96,7 @@ func TestUndoRestoresDeletedThenMoved(t *testing.T) {
 		t.Fatal(r)
 	}
 	wantFiles(t, arc, "Дача/2021/IMG_1.jpg", "Дача/старое.jpg")
-	r = call(t, a, "/api/boxes/undo", map[string]any{})
+	r = undoLast(t, a)
 	if r["kind"] != "trash" || r["back"] != 1.0 || r["failed"] != 0.0 {
 		t.Fatal(r)
 	}
@@ -97,8 +111,8 @@ func TestUndoRestoresDeletedThenMoved(t *testing.T) {
 	if !seen {
 		t.Fatal("возвращённое фото не появилось в просмотре")
 	}
-	r = call(t, a, "/api/boxes/undo", map[string]any{})
-	if r["kind"] != "move" || r["back"] != 1.0 {
+	r = undoLast(t, a)
+	if r["kind"] != "box" || r["back"] != 1.0 {
 		t.Fatal(r)
 	}
 	wantFiles(t, arc, "IMG_1.jpg", "IMG_2.jpg", "IMG_2.jpg.xmp", "Дача/старое.jpg")
@@ -112,12 +126,12 @@ func TestUndoSameNameTwice(t *testing.T) {
 	time.Sleep(1100 * time.Millisecond)
 	writeText(t, p, "второе")
 	call(t, a, "/api/boxes/trash", map[string]any{"paths": []string{p}})
-	call(t, a, "/api/boxes/undo", map[string]any{})
+	undoLast(t, a)
 	if s := readText(t, p); s != "второе" {
 		t.Fatal(s)
 	}
 	must(t, os.Remove(p))
-	call(t, a, "/api/boxes/undo", map[string]any{})
+	undoLast(t, a)
 	if s := readText(t, p); s != "содержимое A.jpg" {
 		t.Fatal(s)
 	}
@@ -132,7 +146,7 @@ func TestPairsStayTogether(t *testing.T) {
 		t.Fatal(r)
 	}
 	wantFiles(t, arc, "Дача/2021/DSC_1.JPG", "Дача/2021/DSC_1.NEF", "Дача/2021/DSC_1.xmp", "Дача/2021/IMG_5.HEIC", "Дача/2021/IMG_5.MOV", "Дача/x.jpg", "другое.jpg")
-	r = call(t, a, "/api/boxes/undo", map[string]any{})
+	r = undoLast(t, a)
 	if r["back"] != 2.0 || r["failed"] != 0.0 {
 		t.Fatal(r)
 	}
@@ -143,7 +157,7 @@ func TestPairsStayTogether(t *testing.T) {
 		t.Fatal(r)
 	}
 	wantFiles(t, arc, "Дача/x.jpg", "другое.jpg")
-	r = call(t, a, "/api/boxes/undo", map[string]any{})
+	r = undoLast(t, a)
 	if r["back"] != 2.0 || r["failed"] != 0.0 {
 		t.Fatal(r)
 	}
@@ -190,12 +204,12 @@ func TestSortPlanKeepsPairs(t *testing.T) {
 			r.DateSrc, r.Date = SrcVideo, time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC).Unix()
 		}
 	}
-	pl := planSort(arc, "", true, true, recs, renameOpts{Mode: "date", All: true}, 0, false)
+	pl := planSort(arc, "", true, recs, renameOpts{Mode: "date", All: true}, 0, false)
 	j, m := rowFor(pl, "IMG_5.jpg"), rowFor(pl, "IMG_5.MOV")
 	if m.To == "" || stem(j.To) != stem(m.To) || !strings.Contains(m.To, filepath.Join("Отпуск", "2019", "03")) {
 		t.Fatalf("снимок → %s, ролик → %s", j.To, m.To)
 	}
-	done, fails, _ := applyPlan(a, &Job{}, pl)
+	done, fails := applyPlan(a, &Job{}, pl)
 	if done != 3 || fails != 0 {
 		t.Fatal(done, fails, ls(arc))
 	}

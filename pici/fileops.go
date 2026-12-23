@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -182,37 +181,6 @@ func removeEmptyDirs(dirs map[string]bool, root string) {
 			logLine("ПАПКА", "удалена пустая папка "+cur)
 		}
 	}
-}
-
-// ---------- файл операций для отмены ----------
-
-func saveOps(dataDir, kind string, ops []Op) string {
-	dir := filepath.Join(dataDir, "операции")
-	os.MkdirAll(dir, 0o755)
-	p := filepath.Join(dir, kind+"_"+time.Now().Format("2006-01-02_15-04-05")+".json")
-	b, _ := json.MarshalIndent(ops, "", " ")
-	os.WriteFile(p, b, 0o644)
-	return p
-}
-
-func lastOps(dataDir, kind string) (string, []Op) {
-	matches, _ := filepath.Glob(filepath.Join(dataDir, "операции", kind+"_*.json"))
-	if len(matches) == 0 {
-		return "", nil
-	}
-	last := matches[len(matches)-1]
-	for _, m := range matches {
-		if m > last {
-			last = m
-		}
-	}
-	b, err := os.ReadFile(last)
-	if err != nil {
-		return "", nil
-	}
-	var ops []Op
-	json.Unmarshal(b, &ops)
-	return last, ops
 }
 
 // ---------- корзина ----------

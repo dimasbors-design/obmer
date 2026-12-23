@@ -499,9 +499,12 @@ func readMeta(r *Rec) {
 			r.W, r.H = ei.W, ei.H
 		}
 	}
+	base := filepath.Base(r.Path)
 	if r.DateSrc == SrcNone {
-		if t, ok := nameDate(filepath.Base(r.Path)); ok {
+		if t, ok := nameDate(base); ok {
 			r.Date, r.DateSrc = t.Unix(), SrcName
 		}
+	} else if t, ok := ownNameDate(base); ok && (t.Unix()-r.Date > 86400 || r.Date-t.Unix() > 86400) {
+		r.Date, r.DateSrc = t.Unix(), SrcName // дату поставил человек в «Дата под вопросом»
 	}
 }

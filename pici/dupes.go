@@ -119,6 +119,66 @@ type DupeResult struct {
 	Stats   map[string]int
 }
 
+// rename: файл из найденных групп переехал.
+func (d *DupeResult) rename(src string, nr *Rec) bool {
+	if d.Recs[src] == nil {
+		return false
+	}
+	delete(d.Recs, src)
+	d.Recs[nr.Path] = nr
+	for _, gs := range [][]*Group{d.Exact, d.Similar, d.Series} {
+		for _, g := range gs {
+			for i, p := range g.Paths {
+				if p == src {
+					g.Paths[i] = nr.Path
+				}
+			}
+			if g.Hint == src {
+				g.Hint = nr.Path
+			}
+		}
+	}
+	for i, r := range d.Photos {
+		if r.Path == src {
+			d.Photos[i] = nr
+		}
+	}
+	return true
+}
+
+// drop: файлов больше нет; группы, где остался один файл, исчезают.
+func (d *DupeResult) drop(gone map[string]bool) {
+	prune := func(gs []*Group) []*Group {
+		var out []*Group
+		for _, g := range gs {
+			var keep []string
+			for _, p := range g.Paths {
+				if !gone[pathKey(p)] {
+					keep = append(keep, p)
+				}
+			}
+			g.Paths = keep
+			if len(keep) > 1 {
+				out = append(out, g)
+			}
+		}
+		return out
+	}
+	d.Exact, d.Similar, d.Series = prune(d.Exact), prune(d.Similar), prune(d.Series)
+	var ph []*Rec
+	for _, r := range d.Photos {
+		if !gone[pathKey(r.Path)] {
+			ph = append(ph, r)
+		}
+	}
+	d.Photos = ph
+	for p := range d.Recs {
+		if gone[pathKey(p)] {
+			delete(d.Recs, p)
+		}
+	}
+}
+
 type ruleCtx struct {
 	root string
 	prio map[string]int

@@ -25,13 +25,25 @@ async function api(path, body) {
 const thumbURL = p => `/api/thumb?t=${TOKEN}&p=${encodeURIComponent(p)}`;
 const fileURL = p => `/api/file?t=${TOKEN}&p=${encodeURIComponent(p)}`;
 
-function toast(msg, err) {
-  const d = document.createElement('div');
+// act — кнопка внутри сообщения: { text, title, fn }
+function toast(msg, err, act) {
+  const box = $('#toasts'), d = document.createElement('div');
   d.className = 'toast' + (err ? ' err' : '');
   d.textContent = msg;
-  $('#toasts').appendChild(d);
+  if (act) { // «Вернуть» относится к последнему действию, поэтому такая кнопка всегда одна
+    dropActs(); d.classList.add('act');
+    const b = document.createElement('button');
+    b.className = 'link'; b.textContent = act.text; b.title = act.title || '';
+    b.onclick = () => { d.remove(); act.fn(); };
+    d.appendChild(b);
+  }
+  box.appendChild(d);
+  while (box.children.length > 3) box.firstElementChild.remove();
   setTimeout(() => d.remove(), err ? 9000 : 6000);
 }
+const dropActs = () => $$('.toast.act').forEach(x => x.remove());
+const plural = (n, one, few, many) => { const a = n % 10, b = n % 100; return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many; };
+const files = n => `${fmtN(n)} ${plural(n, 'файл', 'файла', 'файлов')}`;
 async function safe(fn) { try { return await fn(); } catch (e) { toast(e.message, true); } }
 
 // ---------- модальное окно ----------
@@ -54,26 +66,32 @@ function modal(html, buttons) {
 }
 
 // ---------- состояние ----------
-let S = { settings: {}, folders: [] };
+let S = { settings: {}, folders: [], boxes: [] };
 let saveTimer = null;
 function saveSettings() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
+    saveTimer = null;
     const r = await safe(() => api('/api/settings', S.settings));
-    if (r) { S.folders = r.folders || []; renderFolders(); renderBoxes(); }
+    if (r && !saveTimer) { S.folders = r.folders || []; S.boxes = r.boxes || []; renderFolders(); boxesChanged(); }
   }, 300);
+}
+// записать настройки сразу: следующий шаг на них опирается
+async function saveNow() {
+  clearTimeout(saveTimer); saveTimer = null;
+  const r = await safe(() => api('/api/settings', S.settings));
+  if (r) { S.folders = r.folders || []; S.boxes = r.boxes || []; renderFolders(); }
+  return r;
 }
 
 async function loadState() {
   const st = await api('/api/state');
   S = st;
   $('#ver').textContent = 'v' + st.version;
-  $('#archive').value = st.settings.archive || '';
   $('#source').value = st.settings.source || '';
   $('#sortDest').value = st.settings.dest || '';
   $('#rule').value = st.settings.rule || 'quality';
   $('#sens').value = st.settings.sens || 'mid';
-  $('#sortFileDate').checked = st.settings.fileDate !== false;
   $('#monthMin').value = st.settings.monthMin ?? 10;
   $('#addFileDate').checked = st.settings.fileDate !== false;
   $$('.renMode').forEach(x => x.value = st.settings.rename || 'date');
@@ -93,16 +111,13 @@ async function loadState() {
 
 // ---------- папки архива ----------
 function renderFolders() {
-  let bx = 0;
   const f = S.folders || [];
-  const boxNo = f.map(x => x.on && bx < 27 ? ++bx : 0);
   for (const slot of $$('.foldersSlot')) {
     if (!slot.firstElementChild) slot.appendChild($('#foldersTpl').content.cloneNode(true));
     const list = $('.folderList', slot);
-    if (!f.length) { list.innerHTML = S.settings.archive ? '<span class="muted">В этой папке нет подпапок событий — обрабатываются все файлы в ней.</span>' : '<span class="muted">Выберите папку архива вверху — здесь появятся её папки.</span>'; continue; }
-    list.innerHTML = f.map((x, i) => `<div class="frow${boxNo[i] ? ' inbox' : ''}" draggable="true" data-fi="${i}" style="${boxNo[i] ? '--bc:' + BOX_COLORS[(boxNo[i] - 1) % 9] : ''}"><span class="pos">${i + 1}.</span>
+    if (!f.length) { list.innerHTML = S.settings.archive ? '<span class="muted">В этой папке нет подпапок событий — обрабатываются все файлы в ней.</span>' : '<span class="muted">Выберите папку архива на странице «Обзор» — здесь появятся её папки.</span>'; continue; }
+    list.innerHTML = f.map((x, i) => `<div class="frow" draggable="true" data-fi="${i}"><span class="pos">${i + 1}.</span>
       <input type="checkbox" data-i="${i}" ${x.on ? 'checked' : ''}>
-      ${boxNo[i] ? `<span class="bxn" title="Ящик ${boxNo[i]} в «Просмотре»: страница ${Math.ceil(boxNo[i] / 9)}, цифра ${(boxNo[i] - 1) % 9 + 1}">${boxNo[i] > 9 ? Math.ceil(boxNo[i] / 9) + '·' : ''}${(boxNo[i] - 1) % 9 + 1}</span>` : ''}
       <span class="fname" title="${esc(x.name)}">${esc(x.name)}</span>
       <button data-up="${i}" title="Выше">↑</button><button data-down="${i}" title="Ниже">↓</button></div>`).join('');
   }
@@ -112,7 +127,7 @@ function moveFolder(i, j) {
   if (i === j || i < 0 || j < 0 || i >= f.length || j >= f.length) return;
   const [x] = f.splice(i, 1); f.splice(j, 0, x);
   S.settings.order = f.map(x => x.name);
-  renderFolders(); renderBoxes(); saveSettings();
+  renderFolders(); saveSettings();
 }
 document.addEventListener('click', e => {
   const up = e.target.dataset.up, down = e.target.dataset.down;
@@ -132,12 +147,19 @@ document.addEventListener('change', e => {
   S.folders[i].on = e.target.checked;
   S.settings.order = S.folders.map(x => x.name);
   S.settings.excluded = S.folders.filter(x => !x.on).map(x => x.name);
-  renderFolders(); renderBoxes(); saveSettings();
+  renderFolders(); saveSettings();
 });
 
-// ---------- верхняя панель ----------
-$('#archive').addEventListener('change', e => { S.settings.archive = e.target.value.trim(); S.settings.order = []; S.settings.excluded = []; saveSettings(); resetDupes(); });
-$('#archiveBrowse').onclick = () => browse('Выберите папку архива', p => { $('#archive').value = p; S.settings.archive = p; S.settings.order = []; S.settings.excluded = []; saveSettings(); resetDupes(); });
+// ---------- папки и имена ----------
+// другой архив: порядок папок и ящики у него свои
+async function setArchive(p) {
+  p = p.trim();
+  if (!p || p === S.settings.archive) return;
+  Object.assign(S.settings, { archive: p, order: [], excluded: [], boxes: null, noBox: null });
+  if (!await saveNow()) return;
+  resetDupes(); viewReset();
+  if (!S.settings.syncA) $('#syncA').value = p;
+}
 $('#source').addEventListener('change', e => { S.settings.source = e.target.value.trim(); saveSettings(); });
 $('#sourceBrowse').onclick = () => browse('Выберите папку первоисточника', p => { $('#source').value = p; S.settings.source = p; saveSettings(); });
 $('#sortDest').addEventListener('input', () => { if ($('#sortDest').value.trim()) $('input[name=sortMode][value=copy]').checked = true; });
@@ -149,9 +171,7 @@ document.addEventListener('change', e => {
   if (e.target.classList.contains('renAll')) { S.settings.renAll = e.target.checked; $$('.renAll').forEach(x => x.checked = e.target.checked); saveSettings(); }
 });
 const renOpts = () => ({ rename: S.settings.rename || 'date', renAll: !!S.settings.renAll });
-for (const id of ['sortFileDate', 'addFileDate']) $('#' + id).addEventListener('change', e => {
-  S.settings.fileDate = e.target.checked; $('#sortFileDate').checked = $('#addFileDate').checked = e.target.checked; saveSettings();
-});
+$('#addFileDate').addEventListener('change', e => { S.settings.fileDate = e.target.checked; saveSettings(); });
 
 async function browse(title, cb) {
   const r = await safe(() => api('/api/browse', { title }));
@@ -160,20 +180,28 @@ async function browse(title, cb) {
 }
 
 // ---------- вкладки ----------
-let curTab = 'dupes';
-$$('.tab[data-tab]').forEach(b => b.onclick = () => {
-  curTab = b.dataset.tab;
-  $$('.tab[data-tab]').forEach(x => x.classList.toggle('active', x === b));
-  $$('.pane').forEach(p => p.classList.toggle('hidden', p.id !== 'tab-' + curTab));
-  $('#delbar').classList.toggle('hidden', curTab !== 'dupes' || !dupesLoaded);
-  if (curTab === 'view') loadView();
-});
+let curTab = 'home';
+const onTab = {}; // что сделать, когда вкладку открыли
+function go(tab) {
+  curTab = tab;
+  $$('.tab[data-tab]').forEach(x => x.classList.toggle('active', x.dataset.tab === tab));
+  $$('main > section').forEach(p => p.classList.toggle('hidden', p.id !== 'tab-' + tab));
+  $('#delbar').classList.toggle('hidden', tab !== 'dupes' || !dupesLoaded);
+  window.scrollTo(0, 0);
+  if (tab !== 'view') viewLeave();
+  if (onTab[tab]) onTab[tab]();
+}
+$$('.tab[data-tab]').forEach(b => b.onclick = () => go(b.dataset.tab));
+document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
+window.addEventListener('scroll', () => $('#toTop').classList.toggle('hidden', scrollY < 700));
+$('#toTop').onclick = () => window.scrollTo({ top: 0, behavior: 'smooth' });
 
 // ---------- задания ----------
-let jobTimer = null, jobDoneCb = null;
+let jobTimer = null, jobDoneCb = null, jobOn = false, afterJob = [];
 function watchJob(cb) {
   if (cb) jobDoneCb = cb;
   clearInterval(jobTimer);
+  jobOn = true;
   setButtonsBusy(true);
   jobTimer = setInterval(async () => {
     const j = await api('/api/job').catch(() => null);
@@ -185,23 +213,34 @@ function watchJob(cb) {
     $('#jobCount').textContent = j.total ? `${fmtN(j.done)} из ${fmtN(j.total)}${left}` : '';
     $('#jobFill').style.width = j.total ? (100 * j.done / j.total).toFixed(1) + '%' : '100%';
     if (!j.running) {
-      clearInterval(jobTimer); setButtonsBusy(false);
+      clearInterval(jobTimer); jobOn = false; setButtonsBusy(false);
       if (j.err) toast(j.err === 'отменено' ? 'Остановлено.' : 'Ошибка: ' + j.err, j.err !== 'отменено');
       else if (j.message) toast(j.message);
       const f = jobDoneCb; jobDoneCb = null;
       if (f) f(j);
+      const q = afterJob; afterJob = []; q.forEach(x => x());
     }
   }, 600);
 }
-function setButtonsBusy(b) { $$('.btn.primary, .btn.danger, #sortUndo, #addUndo').forEach(x => x.disabled = b); }
+function setButtonsBusy(b) { $$('.pane .btn.primary, .pane .btn.danger, #delBtn, #sortUndo, #addUndo').forEach(x => x.disabled = b); }
 $('#jobCancel').onclick = () => api('/api/cancel', {});
-async function startJob(path, body, done) {
+async function startJob(path, body, done, fail) {
   const r = await safe(() => api(path, body));
   if (r !== undefined && r !== null) watchJob(done);
+  else if (fail) fail();
+}
+// чтение списка файлов архива: одно на всех, кто его ждёт
+let scanWait = null;
+function scanArchive(cb, fail) {
+  if (scanWait) { scanWait.push([cb, fail]); return; }
+  if (jobOn) { afterJob.push(() => scanArchive(cb, fail)); return; }
+  scanWait = [[cb, fail]];
+  const end = ok => { const w = scanWait; scanWait = null; w.forEach(x => { const f = x[ok ? 0 : 1]; if (f) f(); }); };
+  startJob('/api/view/scan', {}, j => end(!j.err), () => end(false));
 }
 
 // ---------- 1. дубликаты ----------
-let dupesLoaded = false, curKind = 'exact', groupsOffset = 0, groupsData = [];
+let dupesLoaded = false, curKind = 'exact', groupsOffset = 0, groupsData = [], curPair = '';
 const kindHelp = {
   exact: 'Файлы с одинаковым содержимым байт в байт (фото и видео). Отмечено к удалению всё, кроме одной копии — по правилу «Что оставлять». Щелчок по карточке меняет «оставить / удалить».',
   similar: 'Одно и то же фото в разном качестве: уменьшенные, пережатые копии (из мессенджеров, из соцсетей). Ничего не отмечено — выберите сами: похожими бывают и разные версии одного документа. Значок «лучшее» — подсказка по правилу «Что оставлять».',
@@ -224,7 +263,9 @@ function showDupesSummary(d) {
 }
 $('#dupesScan').onclick = () => startJob('/api/dupes/scan', {}, async j => {
   if (j.err) return;
+  curPair = '';
   const st = await api('/api/state'); if (st.dupes) showDupesSummary(st.dupes);
+  refreshCounts();
 });
 $('#rule').onchange = async e => {
   S.settings.rule = e.target.value;
@@ -248,8 +289,9 @@ async function loadGroups(reset) {
   if (reset) { groupsOffset = 0; groupsData = []; $('#groups').innerHTML = ''; }
   $('#kindHelp').textContent = kindHelp[curKind];
   $('#sensRow').classList.toggle('hidden', curKind !== 'bad');
+  if (reset) renderPairs();
   const lim = curKind === 'bad' ? 120 : 25;
-  const r = await safe(() => api(`/api/dupes/groups?kind=${curKind}&offset=${groupsOffset}&limit=${lim}`));
+  const r = await safe(() => api(`/api/dupes/groups?kind=${curKind}&offset=${groupsOffset}&limit=${lim}&pair=${curKind === 'exact' ? encodeURIComponent(curPair) : ''}`));
   if (!r) return;
   groupsOffset += r.groups.length;
   groupsData.push(...r.groups);
@@ -264,6 +306,36 @@ async function loadGroups(reset) {
   $('#moreGroups').classList.toggle('hidden', groupsOffset >= r.total);
   $('#moreGroups').textContent = `Показать ещё (осталось ${fmtN(r.total - groupsOffset)})`;
 }
+
+// ---------- одинаковые файлы по парам папок ----------
+const q = n => `«${esc(n)}»`;
+let pairsAll = false;
+async function renderPairs() {
+  const box = $('#pairs');
+  if (curKind !== 'exact') { box.innerHTML = ''; return; }
+  const r = await safe(() => api('/api/dupes/pairs'));
+  if (!r || curKind !== 'exact') return;
+  if (curPair && !r.pairs.some(p => p.key === curPair)) { curPair = ''; loadGroups(true); return; }
+  const list = curPair ? r.pairs.filter(p => p.key === curPair) : pairsAll ? r.pairs : r.pairs.slice(0, 6);
+  box.innerHTML = (r.pairs.length ? '<h3>Где лежат одинаковые</h3>' : '') + list.map(p => {
+    const one = p.sides.length === 1;
+    const kept = p.sides.filter(x => x.keep);
+    const all = p.sides.find(x => x.keep === p.groups && kept.length === 1);
+    return `<div class="pair" data-key="${esc(p.key)}">
+      <div class="pt"><b>${one ? 'Внутри папки ' + q(p.sides[0].name) : p.sides.map(x => q(x.name)).join(' и ')}</b>
+        <span>Лишних ${files(p.extra)}, ${esc(p.size)}. ${one ? '' : all ? `Сейчас всё остаётся в ${q(all.name)}.` : 'Сейчас остаётся: ' + kept.map(x => `в ${q(x.name)} ${fmtN(x.keep)}`).join(', ') + '.'}</span></div>
+      <div class="pb">${one ? '' : p.sides.map(x => `<button class="btn${all === x ? ' on' : ''}" data-keep="${esc(x.name)}" title="В каждой группе останется файл из ${q(x.name)}, остальные будут отмечены к удалению">Оставить всё в ${q(x.name)}</button>`).join('')}
+        <button class="btn ghost" data-pair title="${curPair ? 'Показать группы всех папок' : 'Показать ниже только эти группы'}">${curPair ? 'Показать все папки' : 'Показать'}</button></div></div>`;
+  }).join('') + (!curPair && r.pairs.length > 6 ? `<button class="btn" id="pairsMore" title="Показать или свернуть список пар">${pairsAll ? 'Свернуть' : `Ещё ${r.pairs.length - 6}`}</button>` : '');
+}
+$('#pairs').onclick = async e => {
+  if (e.target.id === 'pairsMore') { pairsAll = !pairsAll; renderPairs(); return; }
+  const d = e.target.closest('.pair'); if (!d) return;
+  if (e.target.dataset.pair !== undefined) { curPair = curPair ? '' : d.dataset.key; loadGroups(true); return; }
+  if (e.target.dataset.keep === undefined) return;
+  const r = await safe(() => api('/api/dupes/keep', { key: d.dataset.key, folder: e.target.dataset.keep }));
+  if (r) { showMarked(r); loadGroups(true); toast(`Всё остаётся в «${e.target.dataset.keep}». Удаление начнётся только после красной кнопки внизу.`); }
+};
 
 function groupEl(g) {
   const d = document.createElement('div');
@@ -332,11 +404,12 @@ $('#delBtn').onclick = async () => {
   let warn = '';
   if (r.allGone) warn = `<p style="color:#ef4444"><b>Внимание:</b> в ${fmtN(r.allGone)} групп(ах) отмечены <b>все</b> файлы — от них не останется ни одной копии.</p>`;
   const ok = await modal(`<h3>Удалить ${fmtN(r.count)} файлов (${esc(r.size)})?</h3>
-    <p>Файлы уйдут в <b>корзину Windows</b> вместе с их .xmp. Их можно будет восстановить из корзины. Все действия записываются в журнал.</p>${warn}`,
+    <p>Файлы уйдут в <b>Корзину Windows</b> вместе с их .xmp. Вернуть их можно на странице «История и отмена».</p>${warn}`,
     [{ text: 'Отмена', value: false }, { text: 'Удалить в корзину', cls: 'danger', value: true }]);
   if (!ok) return;
   startJob('/api/dupes/delete', {}, async () => {
     const st = await api('/api/state'); if (st.dupes) showDupesSummary(st.dupes);
+    viewReset(); refreshCounts();
   });
 };
 
@@ -347,7 +420,7 @@ function renderPreview() {
   const it = pv.items[pv.i]; if (!it) return;
   const name = it.name || it.n, path = it.path || it.p;
   $('#pvName').textContent = name;
-  $('#pvInfo').textContent = [it.rel || it.f, it.c ? 'вместе с ним: ' + it.c : '', it.w ? it.w + '×' + it.h : '', it.size, it.date || it.d, `${pv.i + 1} из ${pv.items.length}`].filter(Boolean).join(' · ');
+  $('#pvInfo').textContent = [it.rel || it.f, it.w ? it.w + '×' + it.h : '', it.size, it.date || it.d, `${pv.i + 1} из ${pv.items.length}`].filter(Boolean).join(' · ');
   const ext = (it.ext || it.e || '').toLowerCase();
   const isVideo = it.video || it.v;
   let html;
@@ -374,14 +447,14 @@ document.addEventListener('keydown', e => {
 });
 
 // ---------- 2 и 3. план ----------
-const stName = { scopy: 'дописать', smove: 'переложить', sdel: 'в корзину', move: 'переедет', rename: 'новое имя', new: 'новое', nodate: 'без даты', placed: 'уже на месте', same: 'такой же уже есть', exists: 'уже в архиве', srcdup: 'повтор в источнике', error: 'ошибка' };
+const stName = { ask: 'дата под вопросом', scopy: 'дописать', smove: 'переложить', sdel: 'в корзину', move: 'переедет', rename: 'новое имя', new: 'новое', nodate: 'без даты', placed: 'уже на месте', same: 'такой же уже есть', exists: 'уже в архиве', srcdup: 'повтор в источнике', error: 'ошибка' };
 let planFilter = '', planOffset = 0;
 
 $('#monthMin').onchange = e => { const v = Math.max(0, Math.min(999, parseInt(e.target.value) || 0)); e.target.value = v; S.settings.monthMin = v; saveSettings(); };
-$('#sortSimplify').onclick = () => startJob('/api/sort/plan', { move: true, simplify: true, fileDate: $('#sortFileDate').checked }, j => { if (!j.err) showPlan('sort'); });
+$('#sortSimplify').onclick = () => startJob('/api/sort/plan', { move: true, simplify: true }, j => { if (!j.err) showPlan('sort'); });
 $('#sortPlan').onclick = () => {
   const move = $('input[name=sortMode]:checked').value === 'move';
-  startJob('/api/sort/plan', { move, dest: $('#sortDest').value.trim(), fileDate: $('#sortFileDate').checked, ...renOpts() }, j => { if (!j.err) showPlan('sort'); });
+  startJob('/api/sort/plan', { move, dest: $('#sortDest').value.trim(), ...renOpts() }, j => { if (!j.err) showPlan('sort'); });
 };
 $('#addPlan').onclick = () => {
   S.settings.source = $('#source').value.trim(); saveSettings();
@@ -391,7 +464,7 @@ $('#sortUndo').onclick = () => undo('sort', 'Вернуть файлы посл�
 $('#addUndo').onclick = () => undo('add', 'Отправить в корзину файлы, добавленные в архив последним добавлением? Первоисточник не затрагивается.');
 async function undo(kind, text) {
   const ok = await modal(`<h3>Отмена</h3><p>${text}</p>`, [{ text: 'Нет', value: false }, { text: 'Да, отменить', cls: 'primary', value: true }]);
-  if (ok) startJob('/api/undo', { kind });
+  if (ok) undoAct({ kind });
 }
 
 async function showPlan(kind) {
@@ -401,10 +474,10 @@ async function showPlan(kind) {
   for (const k of ['sort', 'add', 'sync']) $('#' + k + 'Result').classList.toggle('hidden', k !== kind);
   const c = p.counts;
   const chips = kind === 'sync' ? [['scopy', 'Дописать в копию'], ['smove', 'Переложить в копии'], ['sdel', 'Убрать из копии (в корзину)'], ['error', 'Ошибки']] : kind === 'sort'
-    ? [['move', 'Переедут'], ['rename', 'Только новое имя'], ['nodate', 'В «Без даты»'], ['placed', p.move ? 'Уже на месте (не трогаем)' : 'Уже разложены (копия как есть)'], ['same', 'Такой же уже есть'], ['error', 'Ошибки']]
+    ? [['move', 'Переедут'], ['rename', 'Только новое имя'], ['ask', 'Дата под вопросом (не трогаем)'], ['placed', p.move ? 'Уже на месте (не трогаем)' : 'Уже разложены (копия как есть)'], ['same', 'Такой же уже есть'], ['error', 'Ошибки']]
     : [['new', 'Новые'], ['nodate', 'Новые без даты'], ['exists', 'Уже в архиве'], ['srcdup', 'Повторы внутри источника'], ['error', 'Ошибки']];
   const kinds = ['фото', 'видео', 'HEIC', 'RAW'].map(k => c['k:' + k] ? `${k}: ${fmtN(c['k:' + k])}` : '').filter(Boolean).join(', ');
-  const todo = kind === 'sync' ? (c.scopy || 0) + (c.smove || 0) + (c.sdel || 0) : kind === 'sort' ? (c.move || 0) + (c.nodate || 0) + (c.rename || 0) + (p.move ? 0 : (c.placed || 0)) : (c.new || 0) + (c.nodate || 0);
+  const todo = kind === 'sync' ? (c.scopy || 0) + (c.smove || 0) + (c.sdel || 0) : kind === 'sort' ? (c.move || 0) + (c.rename || 0) + (p.move ? 0 : (c.placed || 0) + (c.ask || 0)) : (c.new || 0) + (c.nodate || 0);
   box.innerHTML = `<div class="chips">${chips.filter(([k]) => c[k] || k === chips[0][0]).map(([k, t]) => `<button class="chip c-${k}" data-st="${k}"><b>${fmtN(c[k])}</b>${t}</button>`).join('')}
       <button class="chip active" data-st=""><b>${fmtN(Object.keys(stName).reduce((s, k) => s + (c[k] || 0), 0))}</b>Все</button></div>
     ${kind === 'sync' ? `<div class="muted">Совпадает: ${fmtN(c.same)}</div>` : ''}${p.danger ? '<div class="hint" style="border-color:#dc2626;color:#ef4444"><b>Внимание:</b> из копии уйдёт в корзину много файлов. Проверьте, что главный архив выбран правильно и полностью доступен.</div>' : ''}
@@ -438,13 +511,12 @@ async function loadRows(box) {
 
 async function applyPlan(kind, p, todo) {
   const what = kind === 'sync' ? `привести копию к главному: дописать ${fmtN(p.counts.scopy)}, переложить ${fmtN(p.counts.smove)}, убрать в корзину ${fmtN(p.counts.sdel)}` : kind === 'sort' ? (p.move ? `переместить ${fmtN(todo)} файлов внутри архива` : `скопировать ${fmtN(todo)} файлов в «${esc(p.dest)}»`) : `скопировать ${fmtN(todo)} новых файлов в архив`;
-  const ok = await modal(`<h3>Выполнить?</h3><p>Программа собирается ${what}. Файлы .xmp переедут вместе с фото. Всё записывается в журнал,
-     ${kind === 'sync' ? 'Удалённое из копии можно вернуть из корзины.' : `последнюю операцию можно отменить кнопкой «${kind === 'sort' ? 'Отменить последнюю раскладку' : 'Убрать последнее добавленное'}».`}</p>`,
+  const ok = await modal(`<h3>Выполнить?</h3><p>Программа собирается ${what}. Файлы .xmp переедут вместе с фото. Всё записывается в журнал, ${kind === 'sync' ? 'Удалённое из копии можно вернуть из Корзины.' : 'отменить её можно на странице «История и отмена».'}</p>`,
     [{ text: 'Отмена', value: false }, { text: 'Выполнить', cls: 'primary', value: true }]);
   if (!ok) return;
   startJob('/api/plan/apply', {}, j => {
     $('#' + kind + 'Result').innerHTML = `<div class="hint">${esc(j.message || j.err)}</div>`;
-    resetDupes(); viewLoaded = false;
+    resetDupes(); viewReset(); refreshCounts();
   });
 }
 
@@ -479,13 +551,13 @@ $('#syncSwap').onclick = async () => {
       return;
     }
     S.settings.syncA = B; S.settings.syncB = A;
+    setBoxes(S.boxes, true); // папки в копии те же: ящики остаются в своём порядке
     S.settings.archive = B; S.settings.order = []; S.settings.excluded = [];
-    const r = await safe(() => api('/api/settings', S.settings));
-    if (r) { S.folders = r.folders || []; renderFolders(); }
-    $('#syncA').value = B; $('#syncB').value = A; $('#archive').value = B;
+    await saveNow();
+    $('#syncA').value = B; $('#syncB').value = A;
     $('#syncResult').classList.add('hidden');
-    resetDupes(); viewLoaded = false;
-    toast(`Готово: главный архив теперь ${B}, копия — ${A}. Пункты 1–4 работают с новым главным, расписание сверки тоже.`);
+    resetDupes(); viewReset();
+    toast(`Готово: главный архив теперь ${B}, копия — ${A}. Программа и расписание сверки работают с новым главным.`);
   });
 };
 $('#syncSave').onclick = async () => {
@@ -499,244 +571,9 @@ $('#syncOff').onclick = async () => {
   if (r) { S.settings.syncDays = 0; showSched(S.settings); toast('Автоматическая сверка выключена.'); }
 };
 
-// ---------- 4. просмотр + ящики 1–9 ----------
-let viewLoaded = false, viewItems = [], curMonth = null, monthItems = [], viewSel = new Set(), lastClick = -1, boxCounts = {}, boxHist = [];
-const BOX_COLORS = ['#e07b00', '#2563eb', '#16a34a', '#9333ea', '#dc2626', '#0891b2', '#ca8a04', '#db2777', '#4b5563'];
-const EVENT_GAP = 3 * 3600; // перерыв больше 3 часов — новое событие
-const normP = p => (p || '').replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase();
-// ящики 1–9 — первые 9 папок архива с галочкой (порядок — в «Папки архива», пункт 2)
-function boxSet() {
-  const arch = (S.settings.archive || '').replace(/[\\/]+$/, '');
-  const sep = arch.includes('\\') || !arch.includes('/') ? '\\' : '/';
-  const on = (S.folders || []).filter(x => x.on).slice(0, 27);
-  const pages = Math.max(1, Math.ceil(on.length / 9));
-  if (!(boxPage < pages)) boxPage = 0;
-  const boxes = on.slice(boxPage * 9, boxPage * 9 + 9).map(x => ({ name: x.name, dir: arch + sep + x.name }));
-  while (boxes.length < 9) boxes.push({ name: '', dir: '' });
-  return { boxes, pages, all: on.map(x => arch + sep + x.name) };
-}
-let boxPage = 0;
-function setBoxPage(n) { const { pages } = boxSet(); if (n < 0 || n >= pages || n === boxPage) return; boxPage = n; renderBoxes(); toast(`Ящики ${n * 9 + 1}–${n * 9 + 9}`); }
-function allBoxDirs() { return boxSet().all.map(d => normP(d) + '\\'); }
-function renderBoxes() {
-  if (!$('#boxbar')) return;
-  const set = boxSet();
-  let h = '';
-  if (set.pages > 1) h += `<div class="boxpages" title="Страницы ящиков: Ctrl+1/2/3 или Alt+1/2/3">${[...Array(set.pages).keys()].map(n => `<button class="btn small${n === boxPage ? ' primary' : ''}" data-bpage="${n}">${n * 9 + 1}–${n * 9 + 9}</button>`).join('')}</div>`;
-  set.boxes.forEach((b, i) => {
-    const c = BOX_COLORS[i];
-    h += `<div class="box${b.dir ? '' : ' empty'}" data-box="${i}" style="--bc:${c}" title="${b.dir ? esc(b.dir) + '\nЦифра ' + (i + 1) + ' или перетащите фото сюда' : 'Щёлкните, чтобы создать новую папку в архиве'}">
-      <span class="num">${i + 1}</span><div class="bn">${set.pages > 1 ? `<small>${boxPage * 9 + i + 1}.</small> ` : ''}${esc(b.name || 'свободно')}</div>
-      <div class="bd">${b.dir ? esc(b.dir) : 'новая папка…'}</div>${boxCounts[normP(b.dir)] ? `<span class="cnt">+${boxCounts[normP(b.dir)]}</span>` : ''}</div>`;
-  });
-  h += `<div class="boxhint muted">Ящики — папки архива с галочкой по порядку: 1–9, 10–18, 19–27 (страницы — Ctrl+1/2/3 или Alt+1/2/3). Порядок меняется перетаскиванием в «2. Разложить по датам» → «Папки архива».</div>`;
-  $('#boxbar').innerHTML = h;
-  $('#pvBoxes').innerHTML = $$('#boxbar .box').map(x => x.outerHTML).join('');
-}
-function askText(title, label, value) {
-  return modal(`<h3>${esc(title)}</h3><div class="boxcfg"><span>${esc(label)}</span><input id="askIn" value="${esc(value || '')}"></div>`,
-    [{ text: 'Готово', cls: 'primary', value: 'ok' }, { text: 'Отмена', value: '' }]).then(v => v ? $('#askIn').value.trim() : '');
-}
-// пустой ящик: новая папка в архиве — она встанет в список и займёт этот ящик
-async function configBox(i) {
-  const name = await askText('Новая папка для ящика ' + (i + 1), 'Название папки в архиве', '');
-  if (!name) return;
-  const r = await safe(() => api('/api/boxes/mkdir', { name }));
-  if (!r) return;
-  S.folders = r.folders || S.folders;
-  const k = S.folders.findIndex(x => x.name.toLowerCase() === name.toLowerCase());
-  if (k >= 0) {
-    const [x] = S.folders.splice(k, 1);
-    x.on = true;
-    const on = S.folders.map((f, j) => f.on ? j : -1).filter(j => j >= 0);
-    const at = i < on.length ? on[i] : (on.length ? on[on.length - 1] + 1 : 0); // встать на место ящика i
-    S.folders.splice(at, 0, x);
-    S.settings.order = S.folders.map(x => x.name);
-    S.settings.excluded = S.folders.filter(x => !x.on).map(x => x.name);
-  }
-  renderFolders(); renderBoxes(); saveSettings(); refreshMonth();
-}
-async function sendToBox(i, paths, after) {
-  const b = boxSet().boxes[i];
-  if (!b.dir) { configBox(i); return; }
-  if (!paths.length) { toast('Сначала выберите фото (щелчок, Ctrl+щелчок или Ctrl+A).'); return; }
-  const r = await safe(() => api('/api/boxes/move', { paths, dir: b.dir }));
-  if (!r) return;
-  const k = normP(b.dir); boxCounts[k] = (boxCounts[k] || 0) + r.moved; if (r.moved) boxHist.push([k, r.moved]);
-  toast(`В «${b.name || b.dir}»: ${r.moved}${mateText(r)}${r.failed ? ', не удалось: ' + r.failed : ''}. Ctrl+Z — вернуть.`, !!r.failed);
-  viewSel.clear();
-  await loadView(); renderBoxes();
-  const el = $(`#boxbar .box[data-box="${i}"]`); if (el) { el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 600); }
-  if (after) after();
-}
-async function boxUndo() {
-  const r = await safe(() => api('/api/boxes/undo', {}));
-  if (!r) return;
-  if (r.kind === 'move') { const h = boxHist.pop(); if (h) boxCounts[h[0]] = Math.max(0, (boxCounts[h[0]] || 0) - h[1]); }
-  renderBoxes();
-  const what = r.kind === 'trash' ? 'Возвращено из Корзины' : 'Возвращено из ящика';
-  toast(`${what}: ${r.back === 1 ? baseName(r.paths[0]) : r.back}.${r.failed ? ` Не удалось: ${r.failed}${r.kind === 'trash' ? ' (поищите в Корзине Windows)' : ''}.` : ''}`, !!r.failed);
-  await loadView();
-  // показать возвращённое: открыть его месяц и выделить
-  const at = viewItems.find(it => r.paths.includes(it.p));
-  if (at && at.m !== curMonth) { curMonth = at.m; await loadView(); }
-  viewSel = new Set(r.paths.filter(p => monthItems.some(it => it.p === p))); markSel();
-  const el = $('#grid .tile.sel'); if (el) el.scrollIntoView({ block: 'nearest' });
-  return r;
-}
-const baseName = p => (p || '').split(/[\\/]/).pop();
-const mateText = r => r.mates ? ` вместе с парными файлами (${r.mates})` : '';
-async function trashSel(paths, after) {
-  if (!paths.length) return;
-  const r = await safe(() => api('/api/boxes/trash', { paths }));
-  if (!r) return;
-  toast(`В Корзину: ${r.deleted}${mateText(r)}${r.failed ? ', не удалось: ' + r.failed : ''}. Ctrl+Z — вернуть.`, !!r.failed);
-  viewSel.clear(); await loadView(); if (after) after();
-}
-async function loadView(force) {
-  if (!S.settings.archive) { $('#grid').innerHTML = '<div class="muted">Сначала выберите папку архива.</div>'; return; }
-  renderBoxes();
-  const r = await safe(() => api(`/api/view/list?folder=${encodeURIComponent($('#viewFolder').value)}&kind=${$('#viewKind').value}`));
-  if (!r) return;
-  if (!r.scanned || force) { startJob('/api/view/scan', {}, j => { if (!j.err) loadView(); }); return; }
-  const fsel = $('#viewFolder'), cur = fsel.value;
-  fsel.innerHTML = '<option value="">Все</option>' + r.folders.map(f => `<option${f === cur ? ' selected' : ''}>${esc(f)}</option>`).join('');
-  const dirs = allBoxDirs();
-  const left = r.items.filter(it => { const p = normP(it.p); return !dirs.some(d => p.startsWith(d)); });
-  if (!viewMode) viewMode = left.length ? 'left' : 'all'; // всё разложено — сразу показать архив, а не пустоту
-  $$('#viewMode button').forEach(b => { b.classList.toggle('active', b.dataset.vm === viewMode); $('b', b).textContent = fmtN(b.dataset.vm === 'left' ? left.length : r.items.length); });
-  viewItems = viewMode === 'left' ? left : r.items; viewLoaded = true;
-  const byMonth = new Map();
-  for (const it of viewItems) { if (!byMonth.has(it.m)) byMonth.set(it.m, []); byMonth.get(it.m).push(it); }
-  const months = [...byMonth.keys()];
-  const mn = ['', 'Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
-  let html = '', lastY = '';
-  for (const m of months) {
-    const y = m.slice(0, 4);
-    if (m === 'Без даты') { html += `<div class="yr">Без даты</div>`; }
-    else if (y !== lastY) { html += `<div class="yr">${y}</div>`; lastY = y; }
-    html += `<div class="mo${m === curMonth ? ' active' : ''}" data-m="${m}"><span>${m === 'Без даты' ? 'все' : mn[+m.slice(5)]}</span><span>${byMonth.get(m).length}</span></div>`;
-  }
-  $('#months').innerHTML = html;
-  if (!byMonth.has(curMonth)) curMonth = months[0];
-  $$('#months .mo').forEach(el => el.onclick = () => { curMonth = el.dataset.m; viewSel.clear(); $$('#months .mo').forEach(x => x.classList.toggle('active', x === el)); showMonth(byMonth.get(curMonth)); });
-  const a = $(`#months .mo[data-m="${curMonth}"]`); if (a) a.classList.add('active');
-  showMonth(byMonth.get(curMonth) || []);
-  if (!months.length) {
-    const all = viewMode === 'left' && r.items.length;
-    $('#grid').innerHTML = `<div class="gridempty">${all ? 'Всё разобрано: каждое фото лежит в своём ящике. <button class="btn" data-vm="all">Показать весь архив</button>' : 'Здесь нет фото и видео.'}</div>`;
-  }
-}
-let viewMode = '';
-document.addEventListener('click', e => { const b = e.target.closest('[data-vm]'); if (!b || b.dataset.vm === viewMode && b.closest('#viewMode')) return; viewMode = b.dataset.vm; viewSel.clear(); loadView(); });
-function refreshMonth() { if (viewLoaded) loadView(); }
-const fmtEv = s => { const d = new Date(s * 1000); return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', timeZone: 'UTC' }) + ' ' + d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }); };
-function showMonth(items) {
-  monthItems = items || [];
-  seriesBest = new Set();
-  for (const p of [...viewSel]) if (!monthItems.some(it => it.p === p)) viewSel.delete(p);
-  const g = $('#grid'); g.innerHTML = '';
-  // события: подряд идущие снимки без перерыва больше EVENT_GAP
-  let ev = [];
-  const events = [];
-  monthItems.forEach((it, i) => {
-    if (ev.length && (!it.s || !ev[ev.length - 1].it.s || Math.abs(ev[ev.length - 1].it.s - it.s) > EVENT_GAP)) { events.push(ev); ev = []; }
-    ev.push({ it, i });
-  });
-  if (ev.length) events.push(ev);
-  const multi = events.length > 1;
-  events.forEach((ev, ei) => {
-    if (multi || monthItems.length > 1) {
-      const h = document.createElement('div');
-      h.className = 'evhead';
-      const a = ev[ev.length - 1].it.s, b = ev[0].it.s;
-      h.innerHTML = `<span>${a ? 'Событие: ' + fmtEv(a) + (b && b - a > 600 ? ' – ' + fmtEv(b) : '') : 'Без даты'}</span><span class="muted">${ev.length} шт.</span><button class="btn small" data-ev="${ei}">Выбрать событие</button>`;
-      h.querySelector('button').onclick = () => { const all = ev.every(x => viewSel.has(x.it.p)); ev.forEach(x => all ? viewSel.delete(x.it.p) : viewSel.add(x.it.p)); markSel(); };
-      g.appendChild(h);
-    }
-    for (const { it, i } of ev) {
-      const d = document.createElement('div');
-      d.className = 'tile' + (viewSel.has(it.p) ? ' sel' : '');
-      d.dataset.i = i; d.draggable = true;
-      d.innerHTML = `<div class="img">${it.t ? `<img loading="lazy" src="${thumbURL(it.p)}" alt="" draggable="false">` : (it.v ? '🎬 ' : '') + esc(it.e.toUpperCase())}${it.c ? `<span class="pairtag" title="Рядом лежит второй файл этого снимка. Он переезжает и удаляется вместе с фото">+ ${esc(it.c)}</span>` : ''}</div><div class="cap" title="${esc(it.f + ' / ' + it.n)}">${esc(it.d)}</div>`;
-      d.onclick = e => {
-        if (e.shiftKey && lastClick >= 0) { const [x, y] = [Math.min(lastClick, i), Math.max(lastClick, i)]; for (let k = x; k <= y; k++) viewSel.add(monthItems[k].p); }
-        else if (e.ctrlKey || e.metaKey) { viewSel.has(it.p) ? viewSel.delete(it.p) : viewSel.add(it.p); }
-        else { const only = viewSel.size === 1 && viewSel.has(it.p); viewSel.clear(); if (!only) viewSel.add(it.p); }
-        lastClick = i; markSel();
-      };
-      d.ondblclick = () => openPreview(monthItems, i, null);
-      d.ondragstart = e => { if (!viewSel.has(it.p)) { viewSel.clear(); viewSel.add(it.p); markSel(); } e.dataTransfer.setData('text/plain', 'boxes'); };
-      g.appendChild(d);
-    }
-  });
-}
-function markSel() { $$('#grid .tile').forEach(t => { const p = monthItems[+t.dataset.i].p; t.classList.toggle('sel', viewSel.has(p)); t.classList.toggle('best', seriesBest.has(p)); }); }
-// ящики: щелчок и перетаскивание
-document.addEventListener('click', e => {
-  const pg = e.target.closest('[data-bpage]'); if (pg) { setBoxPage(+pg.dataset.bpage); return; }
-  const b = e.target.closest('.box[data-box]'); if (!b) return;
-  const i = +b.dataset.box;
-  if (!boxSet().boxes[i].dir) { configBox(i); return; }
-  if (b.closest('#pvBoxes')) { pvToBox(i); return; }
-  if (!viewSel.size) { toast('Сначала выберите фото (щелчок, Ctrl+щелчок или Ctrl+A).'); return; }
-  sendToBox(i, [...viewSel]);
-});
-document.addEventListener('dragover', e => { if (dragFolder >= 0) return; const b = e.target.closest('#boxbar .box'); if (b) { e.preventDefault(); b.classList.add('drop'); } });
-document.addEventListener('dragleave', e => { const b = e.target.closest('#boxbar .box'); if (b) b.classList.remove('drop'); });
-document.addEventListener('drop', e => { const b = e.target.closest('#boxbar .box'); if (!b) return; e.preventDefault(); b.classList.remove('drop'); sendToBox(+b.dataset.box, [...viewSel]); });
-function boxKey(e) {
-  if (e.ctrlKey || e.altKey || e.metaKey) return -1;
-  const m = /^(?:Digit|Numpad)([1-9])$/.exec(e.code || '');
-  if (m) return +m[1] - 1;
-  return /^[1-9]$/.test(e.key) ? +e.key - 1 : -1;
-}
-// режим «по одному»: в крупном просмотре цифра переносит текущее фото и показывает следующее
-function pvToBox(i) {
-  if (pv.group) return;
-  const it = pv.items[pv.i]; if (!it) return;
-  const idx = pv.i;
-  sendToBox(i, [it.p || it.path], () => { pv.items = monthItems; if (!pv.items.length) { $('#pvClose').click(); return; } pv.i = Math.min(idx, pv.items.length - 1); renderPreview(); });
-}
-document.addEventListener('keydown', e => {
-  if (curTab !== 'view' || $('#modal').classList.contains('hidden') === false) return;
-  if (e.target.matches('input, select, textarea')) return;
-  const inPv = !$('#preview').classList.contains('hidden');
-  if (inPv && pv.group) return;
-  const pk = /^(?:Digit|Numpad)([1-3])$/.exec(e.code || '');
-  if (pk && (e.ctrlKey || e.altKey) && !e.shiftKey) { e.preventDefault(); setBoxPage(+pk[1] - 1); return; }
-  const k = boxKey(e);
-  if (k >= 0) { e.preventDefault(); inPv ? pvToBox(k) : sendToBox(k, [...viewSel]); return; }
-  if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'я' || e.code === 'KeyZ')) { e.preventDefault(); boxUndo().then(r => { if (!inPv || !monthItems.length) return; pv.items = monthItems; const at = r ? monthItems.findIndex(it => r.paths.includes(it.p)) : -1; pv.i = at >= 0 ? at : Math.min(pv.i, monthItems.length - 1); renderPreview(); }); return; }
-  if (inPv) {
-    if (e.key === ' ' || e.code === 'Digit0' || e.code === 'Numpad0') { e.preventDefault(); $('#pvNext').click(); }
-    if (e.key === 'Backspace') { e.preventDefault(); $('#pvPrev').click(); }
-    if (e.key === 'Delete') { e.preventDefault(); const it = pv.items[pv.i], idx = pv.i; trashSel([it.p || it.path], () => { pv.items = monthItems; if (!pv.items.length) { $('#pvClose').click(); return; } pv.i = Math.min(idx, pv.items.length - 1); renderPreview(); }); }
-    return;
-  }
-  if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyA')) { e.preventDefault(); monthItems.forEach(it => viewSel.add(it.p)); markSel(); }
-  if (e.key === 'Escape') { viewSel.clear(); markSel(); }
-  if (e.key === 'Delete' && viewSel.size) { e.preventDefault(); trashSel([...viewSel]); }
-  if (e.key === 'Enter' && viewSel.size) { const i = monthItems.findIndex(it => viewSel.has(it.p)); if (i >= 0) openPreview(monthItems, i, null); }
-});
-$('#viewFolder').onchange = () => { viewMode = ''; loadView(); };
-$('#viewKind').onchange = () => loadView();
-$('#viewScan').onclick = () => loadView(true);
-// серии похожих: лучший кадр — ★, остальные выделяются (Delete — в корзину)
-let seriesBest = new Set();
-$('#viewSeries').onclick = async () => {
-  if (!monthItems.length) return;
-  const b = $('#viewSeries'); b.disabled = true; b.textContent = 'Ищу серии…';
-  const r = await safe(() => api('/api/view/series', { paths: monthItems.filter(it => !it.v).map(it => it.p) }));
-  b.disabled = false; b.textContent = 'Серии похожих';
-  if (!r) return;
-  seriesBest = new Set(r.groups.map(g => g.best));
-  viewSel.clear(); r.groups.forEach(g => g.others.forEach(p => viewSel.add(p)));
-  markSel();
-  toast(r.groups.length ? `Серий: ${r.groups.length}. Самые резкие кадры отмечены ★ и остаются, лишние (${viewSel.size}) выделены: Delete — в Корзину, Esc — снять выделение.` : 'Серий похожих снимков в этом месяце нет.');
-};
-
 // ---------- запуск ----------
-setInterval(() => api('/api/ping', {}).catch(() => { }), 5000);
-api('/api/ping', {}).catch(() => { });
-loadState().catch(e => toast('Не удалось связаться с программой: ' + e.message, true));
+function start() {
+  setInterval(() => api('/api/ping', {}).catch(() => { }), 5000);
+  api('/api/ping', {}).catch(() => { });
+  loadState().then(() => go('home')).catch(e => toast('Не удалось связаться с программой: ' + e.message, true));
+}
