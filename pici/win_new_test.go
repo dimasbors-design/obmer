@@ -301,3 +301,142 @@ func TestWindowsDriverRoundTrip(t *testing.T) {
 	}
 	t.Skip("на сервере нет свободных драйверов")
 }
+
+// Весь путь вкладки «Программы», как по кнопкам: список, удаление двух пробных программ (для всех и только для себя),
+// поиск остатков, уборка в карантин и возврат. Точка восстановления и права администратора настоящие.
+func TestWindowsProgsWholePath(t *testing.T) {
+	if os.Getenv("GITHUB_ACTIONS") == "" {
+		t.Skip("только на сервере GitHub")
+	}
+	d := t.TempDir()
+	h := &Hub{dir: filepath.Join(d, "программа"), dataDir: filepath.Join(d, "данные")}
+	os.MkdirAll(h.dataDir, 0o755)
+	run := func(name string, a ...string) {
+		t.Helper()
+		if o, err := exec.Command(name, a...).CombinedOutput(); err != nil {
+			t.Fatal(name, a, oemText(o))
+		}
+	}
+	type app struct{ name, root, key, dir, cfg, lnk string }
+	apps := []app{{name: "Писи Проба Общая", root: "HKLM"}, {name: "Писи Проба Своя", root: "HKCU"}}
+	for i := range apps {
+		a := &apps[i]
+		a.key = a.root + `\Software\Microsoft\Windows\CurrentVersion\Uninstall\` + a.name
+		a.dir = filepath.Join(os.Getenv("ProgramFiles"), a.name)
+		a.cfg = filepath.Join(os.Getenv("APPDATA"), a.name)
+		a.lnk = filepath.Join(os.Getenv("USERPROFILE"), "Desktop", a.name+".lnk")
+		os.MkdirAll(a.dir, 0o755)
+		os.MkdirAll(a.cfg, 0o755)
+		os.WriteFile(filepath.Join(a.dir, "prog.exe"), []byte("x"), 0o644)
+		os.WriteFile(filepath.Join(a.cfg, "настройки.ini"), []byte("x"), 0o644)
+		// удаление убирает только свою запись, всё остальное бросает
+		os.WriteFile(filepath.Join(a.dir, "un.cmd"), []byte("@chcp 65001 >nul\r\n@reg delete \""+a.key+"\" /f\r\n"), 0o644)
+		run("reg", "add", a.key, "/v", "DisplayName", "/d", a.name+" 1.2", "/f")
+		run("reg", "add", a.key, "/v", "UninstallString", "/d", filepath.Join(a.dir, "un.cmd"), "/f")
+		run("reg", "add", a.key, "/v", "InstallLocation", "/d", a.dir, "/f")
+		run("reg", "add", `HKCU\Software\`+a.name, "/v", "x", "/d", "1", "/f")
+		run("reg", "add", `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, "/v", a.name, "/d", `"`+filepath.Join(a.dir, "prog.exe")+`" /фон`, "/f")
+		run("powershell", "-NoProfile", "-Command", `$s=(New-Object -ComObject WScript.Shell).CreateShortcut('`+a.lnk+`'); $s.TargetPath='`+filepath.Join(a.dir, "prog.exe")+`'; $s.Save()`)
+		defer func() {
+			exec.Command("reg", "delete", a.key, "/f").Run()
+			exec.Command("reg", "delete", `HKCU\Software\`+a.name, "/f").Run()
+			exec.Command("reg", "delete", `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, "/v", a.name, "/f").Run()
+			os.RemoveAll(a.dir)
+			os.RemoveAll(a.cfg)
+			os.Remove(a.lnk)
+		}()
+	}
+	wait := func(what string) {
+		t.Helper()
+		start := time.Now()
+		for time.Since(start) < 3*time.Minute {
+			time.Sleep(300 * time.Millisecond)
+			w := h.secWork("prog")
+			if w["fixBusy"] != true && !h.progsBusy() {
+				t.Logf("%s: %v, %v", what, time.Since(start), w["fixMsg"])
+				for _, j := range w["journal"].([]secJournal) {
+					t.Logf("    %s | %s | %s | отмен: %d", j.Title, j.State, j.Msg, len(j.Undo))
+				}
+				return
+			}
+		}
+		t.Fatal(what, ": не дождался")
+	}
+	h.progsScan()
+	var keys []string
+	for _, p := range h.progs.list {
+		if strings.HasPrefix(p.Name, "Писи Проба") {
+			t.Logf("%+v", p)
+			keys = append(keys, p.Key)
+		}
+	}
+	if len(keys) != 2 {
+		t.Fatal("в списке не обе пробные программы: ", keys)
+	}
+	if err := h.progsRemove(keys); err != nil {
+		t.Fatal(err)
+	}
+	wait("удаление")
+	for _, a := range apps {
+		if hasKey(a.key) {
+			t.Error("осталась запись: " + a.name)
+		}
+	}
+	if len(h.progs.left) != 2 {
+		t.Fatalf("остатки: %+v", h.progs.left)
+	}
+	for len(h.progs.left) > 0 {
+		l := h.progs.left[0]
+		var all []int
+		kinds := map[string]int{}
+		for i, it := range l.Items {
+			t.Logf("  остаток %s: %+v", l.Name, it)
+			kinds[it.Kind]++
+			all = append(all, i)
+		}
+		if kinds["dir"] != 2 || kinds["lnk"] != 1 || kinds["run"] != 1 || kinds["reg"] != 1 || len(l.Items) != 5 {
+			t.Errorf("%s: нашлось не то: %v", l.Name, kinds)
+		}
+		n := len(h.progs.left)
+		if err := h.progsClean(l.ID, all, false); err != nil {
+			t.Fatal(err)
+		}
+		wait("уборка")
+		if len(h.progs.left) >= n {
+			time.Sleep(time.Second)
+			if len(h.progs.left) >= n {
+				t.Fatal("остатки не ушли из списка")
+			}
+		}
+	}
+	there := func(a app) string {
+		s := ""
+		for _, x := range []bool{pathExists(filepath.Join(a.dir, "prog.exe")), pathExists(filepath.Join(a.cfg, "настройки.ini")), pathExists(a.lnk), hasKey(`HKCU\Software\` + a.name),
+			exec.Command("reg", "query", `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, "/v", a.name).Run() == nil} {
+			if x {
+				s += "1"
+			} else {
+				s += "0"
+			}
+		}
+		return s
+	}
+	for _, a := range apps {
+		if s := there(a); s != "00000" {
+			t.Errorf("%s: после уборки осталось %s", a.name, s)
+		}
+	}
+	for _, j := range h.secWork("prog")["journal"].([]secJournal) {
+		if strings.HasPrefix(j.Title, "Остатки") {
+			if err := h.secUndo(j.ID); err != nil {
+				t.Fatal(err)
+			}
+			wait("возврат")
+		}
+	}
+	for _, a := range apps {
+		if s := there(a); s != "11111" {
+			t.Errorf("%s: вернулось не всё: %s", a.name, s)
+		}
+	}
+}
