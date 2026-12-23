@@ -2,7 +2,7 @@
 const {chromium} = require('playwright');
 const BASE = process.env.VITO_BASE || 'http://127.0.0.1:8765', SHOTS = process.env.SHOTS || '/tmp', U = BASE + '/vito/';
 let bad = 0; const ok = (n, c, x) => { if (!c) bad++; console.log((c ? 'PASS ' : 'FAIL ') + n + (c || x === undefined ? '' : ': ' + JSON.stringify(x))); };
-const VIEWS = ['fuel', 'air', 'vac', 'sens', 'elec', 'mech', 'fseat', 'fdash', 'fcol', 'relay', 'light', 'lock', 'win', 'wip', 'heat', 'ac', 'absv'];
+const VIEWS = ['fuel', 'air', 'vac', 'sens', 'elec', 'mech', 'fseat', 'fdash', 'fcol', 'relay', 'light', 'lock', 'win', 'wip', 'heat', 'ac', 'fsus', 'rsus', 'steer', 'brk', 'hbr', 'absv'];
 // надписи не вылезают из коробок, страница не ездит вбок
 const fit = () => {
   const e = [];
@@ -18,7 +18,7 @@ const fit = () => {
   for (const [w, h] of [[360, 640], [390, 844], [768, 1024], [1024, 700], [1366, 768], [1920, 1080]]) {
     const c = await b.newContext({viewport: {width: w, height: h}, isMobile: w < 800, hasTouch: w < 800, serviceWorkers: 'block'}), p = watch(await c.newPage()), e = [];
     await p.goto(U);
-    for (const v of VIEWS) { if (v === 'fseat' || v === 'win') await p.click('[data-grp=' + v + ']'); else await p.click('[data-view=' + v + ']'); await p.waitForSelector('.on[data-view=' + v + ']'); (await p.evaluate(fit)).forEach(x => e.push(v + ' ' + x)); }
+    for (const v of VIEWS) { if (['fseat', 'win', 'fsus'].includes(v)) await p.click('[data-grp=' + v + ']'); else await p.click('[data-view=' + v + ']'); await p.waitForSelector('.on[data-view=' + v + ']'); (await p.evaluate(fit)).forEach(x => e.push(v + ' ' + x)); }
     ok('надписи помещаются, ' + w + '×' + h, !e.length, e);
     await c.close();
   }
@@ -125,12 +125,20 @@ const fit = () => {
   for (const [w, h] of [[1024, 700], [1188, 731], [1366, 768], [1920, 1080]]) {
     await d.setViewportSize({width: w, height: h}); const e = [];
     for (const v of VIEWS) {
-      if (v === 'fseat' || v === 'win') await d.click('[data-grp=' + v + ']'); else await d.click('[data-view=' + v + ']'); await d.waitForSelector('.on[data-view=' + v + ']');
+      if (['fseat', 'win', 'fsus'].includes(v)) await d.click('[data-grp=' + v + ']'); else await d.click('[data-view=' + v + ']'); await d.waitForSelector('.on[data-view=' + v + ']');
       const over = await d.evaluate(() => { const m = document.querySelector('main'); return m.scrollHeight - m.clientHeight; }); if (over > 1) e.push(v + ' не помещается на ' + over);
     }
     const part = await d.evaluate(() => document.querySelector('#card').offsetWidth / innerWidth); if (part < .5) e.push('описанию отдано только ' + Math.round(part * 100) + '%');
     ok('схемы целиком на экране, описанию половина окна, ' + w + '×' + h, !e.length, e);
   }
+  // ходовая: проверяют руками, поэтому вместо «тестером» свои таблицы
+  const hc = await b.newContext({viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true, serviceWorkers: 'block'}), hp = watch(await hc.newPage());
+  await hp.goto(U + '#n-fball'); await hp.waitForSelector('#card.on');
+  ok('у шаровой «Как проверить» без слова «тестер»', await hp.evaluate(() => { const t = document.querySelector('#card').innerText; return /Как проверить/.test(t) && !/тестер/i.test(t) && /162 Нм/.test(t) && /Ехать нельзя/.test(t); }));
+  await hp.tap('#card .chip[data-g=torq]'); await hp.waitForSelector('.gd'); ok('из карточки открываются моменты затяжки', /Гайка ступицы\s+435/.test(await hp.innerText('main')));
+  await hp.goto(U + '#s-knock'); await hp.reload(); await hp.waitForSelector('[data-ans]'); await hp.tap('[data-ans="0"]'); await hp.tap('[data-ans="0"]');
+  ok('стук на кочках спереди: первыми стойки стабилизатора', /^1\. Разбиты стойки стабилизатора/.test(await hp.innerText('main .fl summary >> nth=0')));
+  await hc.close();
   ok('ошибок на странице нет', !errs.length, errs);
   await b.close(); process.exit(bad ? 1 : 0);
 })();
