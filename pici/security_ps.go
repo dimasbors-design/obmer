@@ -331,7 +331,7 @@ function Halt { if ($flag -and (Test-Path -LiteralPath ($flag + '.стоп'))) {
 # Ждём, пока закончит программа удаления и все, кого она запустила (многие копируют себя во временную папку и продолжают оттуда).
 function Watch-Uninstall([int]$id, $t0, [string]$key) {
   $ids = @{}; if ($id) { $ids[$id] = 1 }
-  $until = (Get-Date).AddMinutes(40); $gone = $null; $quiet = Get-Date
+  $until = (Get-Date).AddMinutes($(if ($id) { 40 } else { 10 })); $gone = $null; $quiet = Get-Date
   $skip = $flag + '.дальше'
   while ((Get-Date) -lt $until) {
     Start-Sleep -Milliseconds 800

@@ -1,7 +1,7 @@
 // ================= 10. Удаление программ =================
 const Progs = {
   st: null, sel: new Set(), view: 'all', find: '', sort: 'size', left: {},
-  LOCK: { need: 'нужна другим', drv: 'драйвер', win: 'часть Windows', off: 'диск не подключён', none: 'своего удаления нет', self: 'эта программа' },
+  LOCK: { need: 'нужна другим', drv: 'драйвер', win: 'часть Windows', off: 'диск не подключён', none: 'своего удаления нет' },
   VIEW: { all: ['Все', () => true], big: ['Большие', p => p.size >= 1 << 29], game: ['Игры', p => p.kind === 'game'], store: ['Из магазина Windows', p => p.kind === 'store'], broken: ['Битые записи', p => p.kind === 'broken'] },
   async render() {
     $('#page').innerHTML = `<div class="phead"><h1>Удаление программ</h1><span class="note">Удаляет программы их собственным удалением, потом находит остатки.</span><span class="sp"></span><button class="btn" data-pg="refresh">⟳ Обновить список</button></div>
