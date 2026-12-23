@@ -173,7 +173,7 @@
     var mayContain = TRACE_RE.test(text);
     var n = p.nutr || {};
     var levels = nutrLevels(n, lang);
-    var ns = p.nutriscore ? {grade: String(p.nutriscore).toUpperCase(), src: 'off'} : nutriScore(n, res);
+    var ns = p.nutriscore ? {grade: String(p.nutriscore).toUpperCase(), src: 'off'} : (isDrink(p) ? drinkScore(p, res, adds) : nutriScore(n, res));
     var nova = p.nova ? {group: +p.nova, src: 'off'} : novaEstimate(res, adds);
     var reasons = [], score = 0;
     if (ns && ns.grade) { var g = {A: 2, B: 1, C: 0, D: -1, E: -2}[ns.grade]; if (g != null) { score += g; reasons.push([g, 'Nutri-Score ' + ns.grade]); } }
@@ -217,6 +217,31 @@
     var s = N >= 11 && fvp < 5 ? N - fib - fvp : N - fib - pro - fvp;
     var g = s <= -1 ? 'A' : s <= 2 ? 'B' : s <= 10 ? 'C' : s <= 18 ? 'D' : 'E';
     return {grade: g, points: s, src: 'calc'};
+  }
+  // Напитки: своя таблица Nutri-Score 2023 года на 100 мл. По таблице для твёрдой еды кола получала B вместо E.
+  // Сухие чай, кофе и какао (много калорий или белка на 100 г) сюда не попадают.
+  function isDrink(p) {
+    var n = p.nutr || {};
+    if (n.kcal > 150 || n.protein > 6) return false;
+    if (p.cat && CATMAP[p.cat]) return p.cat === 'drink';
+    var g = guessCategory({kind: p.kind, name: p.name, generic: p.generic, categories: String(p.categories || '').replace(/plant-based foods and beverages/ig, '')});
+    // «Coca-Cola» латиницей раздел не подсказывает: смотрим на марку и на объём в миллилитрах или литрах
+    return g === 'drink' || (g === 'food_other' && (/[^a-z](coca|cola|pepsi|fanta|sprite|schweppes|red bull)/.test(' ' + norm(p.name || '')) || /\d\s*(мл|л|ml|cl|l)([^a-zа-яіїєґ]|$)/i.test(p.quantity || '')));
+  }
+  function drinkScore(p, items, adds) {
+    var n = p.nutr || {}, name = ' ' + norm(p.name || '');
+    if (n.kcal == null || n.sugars == null || n.sat == null || n.salt == null) return null;
+    // алкоголю Nutri-Score не ставят
+    if (!/без ?алкогол/.test(name) && (/[^a-zа-яіїєґ'](пиво|вино|сидр|водка|горілка|коньяк|beer|wine)/.test(name) || items.some(function (r) { return !r.trace && (r.flags || []).indexOf('alc') >= 0; }))) return null;
+    function over(v, lims) { return v == null ? 0 : lims.filter(function (x) { return v > x + 1e-9; }).length; }
+    var saltLims = [], satLims = []; for (var i = 1; i <= 20; i++) saltLims.push(i * 0.2); for (i = 1; i <= 10; i++) satLims.push(i);
+    var sweet = adds.some(function (x) { return x.add && x.add.flags.indexOf('sweet') >= 0; });
+    var N = over(n.kcal * 4.184, [30, 90, 150, 210, 240, 270, 300, 330, 360, 390]) + over(n.sugars, [0.5, 2, 3.5, 5, 6, 7, 8, 9, 10, 11]) + over(n.sat, satLims) + over(n.salt, saltLims) + (sweet ? 4 : 0);
+    var fv = 0, real = items.filter(function (r) { return !r.trace; });
+    real.forEach(function (r) { if ((r.flags || []).indexOf('whole') >= 0 || /(^|[^a-zа-яіїєґ'])(сок|сік|пюре|juice)/.test(norm(r.raw))) fv += r.pct || (real.length === 1 ? 100 : 0); });
+    var s = N - over(n.protein, [1.2, 1.5, 1.8, 2.1, 2.4, 2.7, 3]) - over(n.fiber, [3, 4.1, 5.2, 6.3, 7.4]) - (fv > 80 ? 6 : fv > 60 ? 4 : fv > 40 ? 2 : 0);
+    var water = N === 0 && (/[^a-zа-яіїєґ'](вода|води|water)/.test(name) || /waters/i.test(p.categories || '')) && real.length <= 2 && adds.every(function (x) { return x.code === 'E290'; });
+    return {grade: water ? 'A' : s <= 2 ? 'B' : s <= 6 ? 'C' : s <= 9 ? 'D' : 'E', points: s, src: 'calc'};
   }
   function novaEstimate(items, adds) {
     if (!items.length) return null;
@@ -315,6 +340,21 @@
       if (cond.asthma) warn(L(lang, 'При астме осторожно: есть сульфиты.', 'При астмі обережно: є сульфіти.'));
     }
     return W;
+  }
+  // Можно ли проверить товар для этого человека. null — можно; 'none' — состава нет; 'bad' — состав есть, но не прочитан;
+  // 'part' — прочитан не весь, а человеку важен именно состав; 'nutr' — нет соли или сахара, которые ему важны
+  function checkGap(profile, p, an) {
+    if (p.kind && p.kind !== 'food') return null;
+    var c = profile.cond || {}, n = p.nutr || {}, age = ageYears(profile.birth), real = an.items.filter(function (r) { return !r.trace; }).length;
+    if (!real) return 'none';
+    if (an.unknown >= real) return 'bad';
+    if (an.unknown && isStrict(profile)) return 'part';
+    if ((c.diabetes && n.sugars == null) || ((c.pressure || (age != null && age < 3)) && n.salt == null)) return 'nutr';
+    return null;
+  }
+  function isStrict(profile) {
+    var c = profile.cond || {}, age = ageYears(profile.birth);
+    return !!((profile.allergies || []).length || c.lactose || c.gluten || c.asthma || c.pku || c.diabetes || (age != null && age < 16));
   }
   function fmt(v) { return (Math.round(v * 10) / 10).toString().replace('.', ','); }
 
@@ -573,7 +613,7 @@
   }
 
   var api = {norm: norm, eanValid: eanValid, gs1Country: gs1Country, findE: findE, splitIngredients: splitIngredients, matchIngredient: matchIngredient,
-    analyze: analyze, nutrLevels: nutrLevels, nutriScore: nutriScore, novaEstimate: novaEstimate, warningsFor: warningsFor, ageYears: ageYears,
+    analyze: analyze, nutrLevels: nutrLevels, nutriScore: nutriScore, novaEstimate: novaEstimate, warningsFor: warningsFor, checkGap: checkGap, isStrict: isStrict, isDrink: isDrink, ageYears: ageYears,
     ALLERGENS: ALLERGENS, kcalNorm: kcalNorm, portion: portion, parseNutritionText: parseNutritionText, nutrBad: nutrBad, mergeNutr: mergeNutr, storeCode: storeCode, fromOFF: fromOFF, decodeEnt: decodeEnt, CATS: CATS, CATMAP: CATMAP, guessCategory: guessCategory, categoryOf: categoryOf, stems: stems, matchRecipe: matchRecipe, isStaple: isStaple, ingrName: ingrName, fmt: fmt};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.EDA = api;
 })(this);

@@ -248,6 +248,26 @@
     if (g === '' || isNaN(+g)) return false;
     return Math.abs(+g - ans) < 1e-9;
   };
+  // Копия поверх живого профиля: от каждого берём лучшее, поэтому старая копия ничего не отнимает. a — в телефоне, b — из копии
+  MZ.mergeProf = function (a, b) {
+    function max(x, y) { return Math.max(+x || 0, +y || 0); }
+    function add(to, from, both) { Object.keys(from || {}).forEach(function (k) { to[k] = k in to ? (both ? both(to[k], from[k]) : to[k]) : from[k]; }); return to; }
+    function list(x, y, n) { var seen = {}; return (x || []).concat(y || []).filter(function (e) { return seen[e.d] ? false : (seen[e.d] = 1); }).sort(function (p, q) { return p.d - q.d; }).slice(-n); }
+    var br = b.read || {}, bt = b.att || {}, bm = b.mem || {};
+    a.stars = max(a.stars, b.stars);
+    add(a.days, b.days, function (x, y) { return add(x, y); });
+    add(a.math.done, (b.math || {}).done, function (x, y) { return {stars: max(x.stars, y.stars), best: max(x.best, y.best)}; });
+    add(a.att.best, bt.best, function (x, y) { return Math.min(x, y); });
+    a.att.flash = max(a.att.flash, bt.flash) || 1; if (a.att.flashBest || bt.flashBest) a.att.flashBest = max(a.att.flashBest, bt.flashBest);
+    add(a.read.pos, br.pos); a.read.tests = list(a.read.tests, br.tests, 100); a.read.hist = list(a.read.hist, br.hist, 200);
+    ['span', 'corsi', 'words'].forEach(function (k) { a.mem[k] = max(a.mem[k], bm[k]); });
+    add(a.mem.nbBest, bm.nbBest, max);
+    (bm.decks || []).forEach(function (d) {
+      var m = a.mem.decks.filter(function (x) { return x.name === d.name; })[0]; if (!m) { a.mem.decks.push(d); return; }
+      d.cards.forEach(function (c) { var i = m.cards.map(function (x) { return x.q; }).indexOf(c.q); if (i < 0) m.cards.push(c); else if ((c.seen || 0) > (m.cards[i].seen || 0)) m.cards[i] = c; });
+    });
+    return a;
+  };
   MZ.fmt = function (n) { // 12345 → «12 345»
     var s = String(n), neg = s[0] === '-'; if (neg) s = s.slice(1);
     var p = s.split('.'); p[0] = p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ' ');

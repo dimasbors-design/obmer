@@ -88,10 +88,13 @@ label{display:block;font-size:14px;color:var(--muted);margin:12px 0 4px}
 #walkLog li{padding:8px 2px;font-size:16px}
 #walkLog li.bad{color:var(--warn)}
 #placeChips .chips{margin:6px 0}
+.helpb{position:absolute;top:calc(env(safe-area-inset-top) + 8px);right:10px;background:none;font-size:23px;padding:6px 8px;z-index:4}
+.helpl,#intro ol{padding-left:20px;margin:6px 0 12px}.helpl li{margin:0 0 9px}#intro li{margin:0 0 5px}
 @media print{.tabs,.toast,.sheet,.noprint,button,#saveErr,#updBanner{display:none!important}body{padding:0;background:#fff;color:#000}.card{border:0;padding:0;margin:0 0 6px}.grp{margin:10px 0 2px}.list li{padding:3px 0;border:0}.count{display:none}}
 </style>
 </head>
 <body>
+<button class="helpb noprint" id="helpBtn" aria-label="Подсказка">❓</button>
 <div id="saveErr"></div>
 <div id="updBanner"></div>
 

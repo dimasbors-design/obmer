@@ -21,6 +21,8 @@ body.kid{font-size:19px}
 header{position:sticky;top:0;z-index:4;display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 8px) 12px 8px;background:var(--bg)}
 header h1{font-size:21px;margin:0;flex:1;white-space:nowrap}
 header button{padding:7px 10px;font-size:15px}
+header button{flex:none}#hProf{flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}   /* длинное имя сокращается, а не выталкивает кнопки за край */
+@media(max-width:400px){header{gap:5px}header h1{font-size:18px}header button{padding:7px}}
 main{max-width:760px;margin:0 auto;padding:0 12px}
 h2{font-size:21px;margin:16px 0 8px}h3{font-size:17px;margin:14px 0 6px}
 p{margin:6px 0}
@@ -58,6 +60,8 @@ label{display:block;font-size:14px;color:var(--muted);margin:12px 0 4px}
 .ovh{display:flex;align-items:center;gap:8px;min-height:44px}.ovh .t{flex:1;font-weight:700;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ovb{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;position:relative}
 .ovf{padding-top:8px}
+#rView{height:calc(100% - 84px);overflow:auto;position:relative}.modeh{text-align:center;height:24px;margin-top:-4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.helpl,#intro ol{padding-left:20px;margin:6px 0}.helpl li{margin:0 0 9px}#intro li{margin:0 0 5px}
 .x{background:none;font-size:24px;padding:4px 10px;color:var(--muted)}
 /* RSVP */
 .rsvp{height:100%;min-height:200px;display:flex;flex-direction:column;justify-content:center;user-select:none;-webkit-user-select:none;cursor:pointer}
@@ -109,6 +113,7 @@ canvas.eye{width:100%;height:100%;display:block;touch-action:none}
   <h1 id="hTitle">🧠 Мегамозг</h1>
   <button id="hProf" class="sm"></button>
   <button id="hLang" class="sm">RU</button>
+  <button id="hHelp" class="sm">❓</button>
   <button id="hSet" class="sm" aria-label="⚙️">⚙️</button>
 </header>
 <main id="main"></main>
