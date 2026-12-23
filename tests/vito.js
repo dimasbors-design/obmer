@@ -2,12 +2,13 @@
 const {chromium} = require('playwright');
 const BASE = process.env.VITO_BASE || 'http://127.0.0.1:8765', SHOTS = process.env.SHOTS || '/tmp', U = BASE + '/vito/';
 let bad = 0; const ok = (n, c, x) => { if (!c) bad++; console.log((c ? 'PASS ' : 'FAIL ') + n + (c || x === undefined ? '' : ': ' + JSON.stringify(x))); };
-const VIEWS = ['fuel', 'air', 'vac', 'sens', 'elec', 'mech', 'fseat', 'fdash', 'fcol', 'relay', 'light', 'lock'];
+const VIEWS = ['fuel', 'air', 'vac', 'sens', 'elec', 'mech', 'fseat', 'fdash', 'fcol', 'relay', 'light', 'lock', 'win', 'wip', 'heat', 'ac', 'absv'];
 // надписи не вылезают из коробок, страница не ездит вбок
 const fit = () => {
   const e = [];
   document.querySelectorAll('.nd').forEach(b => { const r = b.getBoundingClientRect(), rg = document.createRange(); rg.selectNodeContents(b.querySelector('span')); const s = rg.getBoundingClientRect(); if (!s.width) return;
     if (s.left < r.left || s.right > r.right || s.top < r.top || s.bottom > r.bottom) e.push(b.dataset.id); });
+  document.querySelectorAll('.subs').forEach(b => { if (b.scrollWidth > b.clientWidth + 1) e.push('вкладки'); });
   if (document.documentElement.scrollWidth > innerWidth) e.push('вбок'); return e;
 };
 (async () => {
@@ -17,7 +18,7 @@ const fit = () => {
   for (const [w, h] of [[360, 640], [390, 844], [768, 1024], [1024, 700], [1366, 768], [1920, 1080]]) {
     const c = await b.newContext({viewport: {width: w, height: h}, isMobile: w < 800, hasTouch: w < 800, serviceWorkers: 'block'}), p = watch(await c.newPage()), e = [];
     await p.goto(U);
-    for (const v of VIEWS) { if (v === 'fseat') await p.click('[data-grp=fseat]'); else await p.click('[data-view=' + v + ']'); await p.waitForSelector('.on[data-view=' + v + ']'); (await p.evaluate(fit)).forEach(x => e.push(v + ' ' + x)); }
+    for (const v of VIEWS) { if (v === 'fseat' || v === 'win') await p.click('[data-grp=' + v + ']'); else await p.click('[data-view=' + v + ']'); await p.waitForSelector('.on[data-view=' + v + ']'); (await p.evaluate(fit)).forEach(x => e.push(v + ' ' + x)); }
     ok('надписи помещаются, ' + w + '×' + h, !e.length, e);
     await c.close();
   }
@@ -124,7 +125,7 @@ const fit = () => {
   for (const [w, h] of [[1024, 700], [1188, 731], [1366, 768], [1920, 1080]]) {
     await d.setViewportSize({width: w, height: h}); const e = [];
     for (const v of VIEWS) {
-      if (v === 'fseat') await d.click('[data-grp=fseat]'); else await d.click('[data-view=' + v + ']'); await d.waitForSelector('.on[data-view=' + v + ']');
+      if (v === 'fseat' || v === 'win') await d.click('[data-grp=' + v + ']'); else await d.click('[data-view=' + v + ']'); await d.waitForSelector('.on[data-view=' + v + ']');
       const over = await d.evaluate(() => { const m = document.querySelector('main'); return m.scrollHeight - m.clientHeight; }); if (over > 1) e.push(v + ' не помещается на ' + over);
     }
     const part = await d.evaluate(() => document.querySelector('#card').offsetWidth / innerWidth); if (part < .5) e.push('описанию отдано только ' + Math.round(part * 100) + '%');

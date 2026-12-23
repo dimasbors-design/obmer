@@ -2,9 +2,9 @@
 (function () {
   var V = VITO, C = CORE, $ = function (i) { return document.getElementById(i); };
   var DRIVE = {no: 'Ехать нельзя', care: 'Осторожно, до гаража', ok: 'Ехать можно'};
-  var GROUPS = [['fuel', 'Топливо'], ['air', 'Воздух и выхлоп'], ['vac', 'Вакуум'], ['sens', 'Датчики'], ['elec', 'Электрика и блоки'], ['light', 'Свет и повороты'], ['lock', 'Центральный замок'], ['mech', 'Механика']];
+  var GROUPS = [['fuel', 'Топливо'], ['air', 'Воздух и выхлоп'], ['vac', 'Вакуум'], ['sens', 'Датчики'], ['elec', 'Электрика и блоки'], ['light', 'Свет и повороты'], ['lock', 'Центральный замок'], ['comf', 'Стёкла, дворники, печка, кондиционер'], ['abs', 'ABS'], ['mech', 'Механика']];
   // ширина провода по виду связи: телефон, компьютер
-  var WIDTH = {fuel: [4, 6], air: [6, 11], vac: [2.4, 3.4], sig: [2.2, 3], pow: [3.6, 5], can: [2.6, 4], mech: [4, 6]};
+  var WIDTH = {fuel: [4, 6], air: [6, 11], vac: [2.4, 3.4], sig: [2.2, 3], pow: [3.6, 5], can: [2.6, 4], mech: [4, 6], wat: [5, 8], frz: [4, 6.5]};
   var st = {tab: 'map', view: 'fuel', node: null, hov: null, sym: null, trail: [], q: '', say: '', full: false, guide: null, wire: null};
   var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]; }); };
   var wide = function () { return matchMedia('(min-width:960px)').matches; };
@@ -105,7 +105,7 @@
     if (n.mom) h += '<h3' + (n.facts ? '' : ' id="j-m"') + '>Моменты затяжки</h3>' + table(n.mom);
     if (n.check) h += '<div class="box chk"><b>Сверить на машине.</b> ' + esc(n.check) + '</div>';
     if (n.tips) h += '<h3 id="j-a">Советы</h3><ul class="tips">' + n.tips.map(function (t) { return '<li>' + esc(t[0]) + ' <span class="src">(' + s1(t[1]) + ')</span></li>'; }).join('') + '</ul>';
-    h += '<h3>На схемах</h3><div class="chips">' + vs.map(function (v) { return '<button class="chip" data-v="' + v + '" data-n="' + id + '">' + V.views.filter(function (x) { return x.id === v; })[0].t + '</button>'; }).join('') + '</div><div style="height:14px"></div>' + srcList(n.src);
+    h += '<h3>На схемах</h3><div class="chips">' + vs.map(function (v) { return '<button class="chip" data-v="' + v + '" data-n="' + id + '">' + V.views.filter(function (x) { return x.id === v; }).map(function (x) { return x.sub || x.t; })[0] + '</button>'; }).join('') + '</div><div style="height:14px"></div>' + srcList(n.src);
     return h + '</div>';
   }
   function drawCard() {
@@ -124,12 +124,14 @@
   function drawMap() {
     var v = view(), m = $('map'); if (!m) return;
     if (v.box) return drawBox(v, m);
-    var g = C.geom(v, m.clientWidth, wide() ? $('main').getBoundingClientRect().bottom - m.getBoundingClientRect().top - $('main').scrollTop - $('foot').offsetHeight - 2 : 0), k = g.wide ? 1 : 0, used = {}, w = '';
+    var used = {}; V.links.forEach(function (l) { if (v.way[l[0] + '>' + l[1]]) used[l[2]] = 1; }); // подписи цветов ставим первыми: от их высоты зависит место под схему
+    $('legend').innerHTML = Object.keys(V.types).filter(function (t) { return used[t]; }).map(function (t) { return '<span><i style="' + col(t) + '"></i>' + V.types[t].t + '</span>'; }).join('');
+    var g = C.geom(v, m.clientWidth, wide() ? $('main').getBoundingClientRect().bottom - m.getBoundingClientRect().top - $('main').scrollTop - $('foot').offsetHeight - 2 : 0), k = g.wide ? 1 : 0, w = '';
     m.className = (v.low ? 'low ' : '') + (g.wide ? 'wide ' : '') + (g.pc ? 'pc ' : ''); m.style.height = g.H + 'px';
     // самое длинное слово «Предохранители» должно помещаться в коробку
     m.style.setProperty('--fs', (g.wide ? Math.min(14.5, (g.w * .66 - 28) / 8.1) : g.pc && v.low ? Math.min(12.5, (g.w - 58) / 7.7) : Math.min(g.pc ? 14 : 12.5, (g.w - 6) / 8.2)).toFixed(2) + 'px');
     V.links.forEach(function (l) {
-      var key = l[0] + '>' + l[1]; if (!v.way[key]) return; used[l[2]] = 1;
+      var key = l[0] + '>' + l[1]; if (!v.way[key]) return;
       var pts = C.route(v, g, key), W = WIDTH[l[2]][k], a = k ? 9 : 7, d = C.path(pts, a, l[4] ? a : 0);
       w += '<g data-k="' + key + '" class="' + (l[4] ? 'rev' : '') + '" style="' + col(l[2]) + '"><path class="cas" stroke-width="' + (W + 2.4) + '" d="' + d + '"/><path class="col" stroke-width="' + W + '"' + (l[2] === 'mech' ? ' stroke-dasharray="7 3"' : '') + ' d="' + d + '"/>' + (W > 3 ? '<path class="hi" stroke-width="1" d="' + d + '"/>' : '') + '<path class="flow" stroke-width="' + Math.max(1.6, W * .5) + '" d="' + d + '"/>' + arrow(pts[pts.length - 2], pts[pts.length - 1], a, W) + (l[4] ? arrow(pts[1], pts[0], a, W) : '') + '<path class="tap" d="' + d + '"/></g>';
     });
@@ -137,7 +139,6 @@
       var b = C.box(v, g, id), n = V.nodes[id];
       return '<button class="nd' + (id === 'a53' ? ' ecu' + (v.at[id][2] ? ' tall' : '') : '') + '" data-id="' + id + '" style="left:' + b.x.toFixed(1) + 'px;top:' + b.y.toFixed(1) + 'px;width:' + b.w.toFixed(1) + 'px;height:' + b.h.toFixed(1) + 'px" aria-label="' + esc(n.n) + '">' + ART.svg(id) + '<span>' + esc(n.s) + (n.c && (g.wide || id === 'a53') ? '<small>' + n.c[0] + (n.c.length === 4 ? '–' + n.c[3] : '') + '</small>' : '') + '</span></button>';
     }).join('');
-    $('legend').innerHTML = Object.keys(V.types).filter(function (t) { return used[t]; }).map(function (t) { return '<span><i style="' + col(t) + '"></i>' + V.types[t].t + '</span>'; }).join('');
     light();
   }
   // ---------- блок предохранителей или реле: места стоят как на машине
@@ -203,7 +204,7 @@
     if (st.say.trim().length < 3) return '';
     var r = C.describe(st.say), f = r.f, ask = r.s.length ? '<h3>' + (f.length ? 'Уточнить вопросами' : 'Похоже на это, ответьте на вопросы') + '</h3>' + r.s.map(function (x) { return resRow('s', x.id, 'Вопросы и причины по порядку'); }).join('') : '';
     var fuse = r.u.length ? '<h3>Предохранители и реле</h3>' + r.u.map(function (x) { return slotRow(x.id); }).join('') : '';
-    if (!f.length && !ask && !fuse) return '<div class="box chk"><b>Похожей поломки в каталоге нет.</b> Гадать программа не будет. Опишите иначе: что именно, когда, какой звук, запах или лампа. Сейчас в каталоге двигатель, топливо, электрика и замок, а подвески, тормозов и коробки ещё нет.</div>';
+    if (!f.length && !ask && !fuse) return '<div class="box chk"><b>Похожей поломки в каталоге нет.</b> Гадать программа не будет. Опишите иначе: что именно, когда, какой звук, запах или лампа. Сейчас в каталоге двигатель, топливо, электрика, свет, замок, стёкла, дворники, печка, кондиционер и ABS, а подвески, тормозов и коробки ещё нет.</div>';
     var list = f.length ? '<h3>' + (f.length > 1 ? 'Похожие поломки, сначала самые похожие' : 'Похожая поломка') + '</h3>' + f.map(function (x, i) { return faultHtml(x.id, false, f.length > 1 ? i + 1 : 0, null, 'Совпало: ' + x.hits.join(', ')); }).join('') : '';
     return (r.s.length && (!f.length || r.s[0].part > f[0].part) ? ask + fuse + list : list + fuse + ask) + '<p class="src">Это подсказка, где искать. Точный ответ даёт проверка на машине.</p>';
   }
@@ -230,7 +231,7 @@
   }
   function pageList() {
     if (st.guide) return pageGuide();
-    return '<div class="page">' + PART.html() + '<h2>Справочные таблицы</h2>' + V.guides.map(guideRow).join('') + '<h2 style="margin-top:26px">Все узлы</h2><p>Двигатель, топливо, электрика, свет и центральный замок. Подвеска, тормоза, коробка, печка и кузов появятся после проверки этих разделов.</p>' + GROUPS.map(function (g) {
+    return '<div class="page">' + PART.html() + '<h2>Справочные таблицы</h2>' + V.guides.map(guideRow).join('') + '<h2 style="margin-top:26px">Все узлы</h2><p>Двигатель, топливо, электрика, свет, замок, стёкла, дворники, печка, кондиционер и ABS. Подвеска, тормоза, коробка и кузов появятся после проверки этих разделов.</p>' + GROUPS.map(function (g) {
       return '<h3>' + g[1] + '</h3>' + Object.keys(V.nodes).filter(function (k) { return V.nodes[k].g === g[0]; }).map(function (k) { return resRow('n', k, (V.nodes[k].c ? V.nodes[k].c[0] + '. ' : '') + esc(V.nodes[k].p.split('. ')[0]).replace(/\.$/, '') + '.'); }).join('');
     }).join('') + '</div>';
   }

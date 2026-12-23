@@ -1,6 +1,6 @@
 // «Вито 638»: расчёты без браузера — связи узла, поиск, источники, геометрия схемы. Проверка: tests/vito-core.js
 var CORE = (function () {
-  var V = typeof VITO !== 'undefined' ? VITO : require('./wires.js');
+  var V = typeof VITO !== 'undefined' ? VITO : require('./comfort.js');
 
   // ---------- связи узла: что входит, что выходит
   function linksOf(id) {

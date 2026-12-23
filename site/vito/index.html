@@ -15,7 +15,7 @@
 /* тёмное поле схемы одинаково в светлой и тёмной теме: на нём видны цветные провода */
 :root{color-scheme:light;--bg:#fff;--soft:#f1f3f2;--ink:#12191b;--muted:#586468;--line:#d9dfdf;--acc:#0b6b5d;--accbg:#dff1ed;--no:#b3261e;--nobg:#fbe3e0;--care:#8a5200;--carebg:#ffedcf;--ok:#1c6b36;--okbg:#dff3e4;
 --board:#10181b;--board2:#1c272b;--bink:#eef3f4;--bmut:#9fb0b6;--amber:#ffb020;
---t-fuel:#ffb020;--t-air:#5bc0ff;--t-vac:#b98cff;--t-sig:#2bd47d;--t-pow:#ff5a4f;--t-can:#ff6fc0;--t-mech:#b7c4c9}
+--t-fuel:#ffb020;--t-air:#5bc0ff;--t-vac:#b98cff;--t-sig:#2bd47d;--t-pow:#ff5a4f;--t-can:#ff6fc0;--t-mech:#b7c4c9;--t-wat:#3d8bff;--t-frz:#d6f04f}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#141c1f;--soft:#1d282c;--ink:#eef3f4;--muted:#a2b1b6;--line:#304046;--acc:#6fd6c3;--accbg:#16352f;--no:#ff9b92;--nobg:#45201d;--care:#ffc766;--carebg:#40300f;--ok:#86dba0;--okbg:#17361f}}
 :root[data-theme=dark]{color-scheme:dark;--bg:#141c1f;--soft:#1d282c;--ink:#eef3f4;--muted:#a2b1b6;--line:#304046;--acc:#6fd6c3;--accbg:#16352f;--no:#ff9b92;--nobg:#45201d;--care:#ffc766;--carebg:#40300f;--ok:#86dba0;--okbg:#17361f}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
@@ -56,7 +56,7 @@ nav .on{color:var(--acc)}
 .nd.ecu{background:repeating-linear-gradient(0deg,rgba(8,14,16,.28) 0 1px,transparent 1px 9px),linear-gradient(90deg,#59676d,#aab5ba 12%,#77858b 50%,#566469);border-color:#0b1012;color:#0b1012}.nd.ecu small{color:#1c272b}.nd.ecu.tall .art{flex:0 0 58px}
 .nd.ecu>span{background:rgba(255,255,255,.78);border-radius:8px;padding:1px 6px;width:94%}.nd.ecu small{display:inline;margin-left:4px}.nd.ecu.tall>span{padding:5px 6px}.nd.ecu.tall small{display:block;margin:0}#map:not(.wide) .nd.ecu:not(.tall) small{display:none}.wide .nd.ecu.tall{flex-direction:column;text-align:center;gap:4px}.wide .nd.ecu.tall>span{flex:none}.wide .nd.ecu.tall .art{flex:0 1 96px;height:auto}.wide .nd.ecu:not(.tall)>span{width:auto}
 /* предохранители и реле */
-.subs{display:flex;gap:4px;margin:0 12px 10px;background:var(--board2);border-radius:12px;padding:3px}.subs button{flex:1;min-height:44px;padding:4px 8px;border-radius:9px;text-align:center;font-size:14px;line-height:1.15;font-weight:600;color:var(--bmut)}.subs .on{background:#3a4b52;color:var(--bink)}
+.subs{display:flex;gap:4px;margin:0 12px 10px;background:var(--board2);border-radius:12px;padding:3px}.subs button{flex:1 1 auto;min-height:44px;padding:4px 5px;border-radius:9px;text-align:center;font-size:14px;line-height:1.15;font-weight:600;color:var(--bmut)}.subs .on{background:#3a4b52;color:var(--bink)}
 #map.boxed{padding:2px 10px 14px}.cols{display:grid;grid-auto-flow:column;grid-template-rows:auto repeat(9,auto);grid-template-columns:repeat(4,1fr);gap:4px 8px;background:#0a1012;border:1.5px solid #33454b;border-radius:14px;padding:4px 8px 10px}.cols.few{grid-template-columns:1fr 1fr}.cols h4{margin:4px 0;font-size:12.5px;font-weight:600;color:var(--bmut);text-align:center;white-space:nowrap}
 .sl{position:relative;flex-direction:row;justify-content:flex-start;gap:6px;min-height:44px;width:100%;border-radius:9px;padding:3px 6px;font-size:13px;text-align:left}.sl i{font-style:normal;flex:none}.sl .no{width:17px;text-align:center;font-size:13px;color:var(--bmut)}.sl .nm{line-height:1.15}.cols:not(.few) .nm{display:none}
 .fz{width:34px;height:24px;border-radius:5px;display:grid;place-items:center;font-size:14px;font-weight:700;color:#10181b;border:1px solid #0b1012;box-shadow:inset 0 1px 0 rgba(255,255,255,.5)}
@@ -126,7 +126,8 @@ aside.on{display:flex}aside.full{max-height:none;top:calc(env(safe-area-inset-to
  .open{padding-bottom:0}
  .page{padding:22px 24px}.grid{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}.tile .art{height:84px}.q .ans{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
 }
-@media (min-width:960px) and (max-width:1120px){.views{gap:4px;padding:2px 10px 6px}.views button{padding:0 6px;font-size:12.5px;letter-spacing:-.01em}}
+@media (min-width:960px) and (max-width:1290px){.views{gap:4px;padding:2px 10px 6px}.views button{padding:0 6px;font-size:12.5px;letter-spacing:-.01em}}
+@media (min-width:960px) and (max-width:1035px){.views{gap:3px;padding:2px 7px 6px}.views button{padding:0 4px;letter-spacing:-.015em}}
 @media (min-width:960px) and (max-height:740px){.boxed .sl{min-height:28px;padding-top:1px;padding-bottom:1px}.boxed .lead{min-height:0}}
 @media (min-width:1500px){.cols:not(.few) .nm{display:block;font-size:12px}.cols:not(.few) .sl{gap:4px;padding:3px 4px}.cols:not(.few) .fz{width:30px}}
 @media (max-width:420px){.few .sl{font-size:12px;gap:4px;padding:3px 4px}.few .sl .no{width:15px}.few .fz{width:30px;font-size:13px}}
@@ -151,6 +152,7 @@ aside.on{display:flex}aside.full{max-height:none;top:calc(env(safe-area-inset-to
 <div id="ov" role="dialog" aria-modal="true" aria-label="Как пользоваться"><div id="ovb"></div></div>
 <script src="data.js"></script>
 <script src="wires.js"></script>
+<script src="comfort.js"></script>
 <script src="art.js"></script>
 <script src="core.js"></script>
 <script src="part.js"></script>
