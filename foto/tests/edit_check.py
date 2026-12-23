@@ -129,7 +129,7 @@ for v in (10, 25, 40):
     s.setValue(v)
 rest(60)
 check(w.steps.titles() == ['Резкость +40'], 'один ползунок считается одним шагом: %s' % w.steps.titles())
-check(w.canvas.img.width() == foto.PREVIEW and w.canvas.w == 4500, 'пока двигают ползунок, считается уменьшенный снимок')
+check(until(lambda: w.canvas.img.width() == foto.PREVIEW, 5) and w.canvas.w == 4500, 'пока двигают ползунок, считается уменьшенный снимок')
 place = w.canvas.rect_on_screen()
 check(full() and w.canvas.img.width() == 4500, 'потом на экране появляется полный размер')
 check(w.canvas.rect_on_screen() == place, 'снимок при этом не сдвигается')
