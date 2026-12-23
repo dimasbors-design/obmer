@@ -1,0 +1,31 @@
+name: Проверка «Вито 638.exe» на Windows
+# Собирает программу тем же build.sh и проверяет её в настоящем окне. Ничего не выкладывает.
+on:
+  push:
+    paths: ['vito-win/**', 'site/vito/**', '.github/workflows/vito-exe.yml', 'tests/vito-exe.js']
+permissions:
+  contents: read
+jobs:
+  exe:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf false   # файлы байт в байт, тогда и exe совпадает с собранным вручную
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - run: sh vito-win/build.sh && sha256sum vito-win/*.exe
+      - run: cd tests && npm install --no-audit --no-fund
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+      - run: cd tests && node vito-exe.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: snimki
+          path: tests/exe-*.png
