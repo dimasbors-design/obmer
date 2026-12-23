@@ -65,7 +65,7 @@ CAB = os.environ.get('ESVITLO_URL', 'https://vn.e-svitlo.com.ua').rstrip('/')
 SVB = os.environ.get('SVITLOBOT_URL', 'https://raw.githubusercontent.com/Svitlobot-official/timetables/main/vinnytsia/')
 CAB_FILE = os.path.join(DIR, 'esvitlo')        # логин и пароль кабинета, права 600
 QUEUE_FILE = os.path.join(DIR, 'queue')        # последняя известная очередь
-DEFAULT_QUEUE = '4.2'
+DEFAULT_QUEUE = '6.1'
 POWER_EVERY = int(os.environ.get('POWER_EVERY', 600))
 PUA = {'User-Agent': 'home-power-schedule/1', 'Accept-Language': 'uk'}
 power = {'data': None, 'cab': 'кабинет не подключён', 'bad': None, 'ok_at': 0}
@@ -541,7 +541,7 @@ class H(BaseHTTPRequestHandler):
 Пароль:<br><input name="password" type="password" {inp} autocomplete="new-password"><br><button style="font-size:1.1em">Сохранить</button>
 <span style="color:#999">Пустой логин отключает кабинет.</span></form>
 <h2>2. Очередь, если кабинета нет</h2>
-<form method="post" action="/queue">Сейчас {queue_now()}. Новая: <input name="q" style="width:5em;font-size:1.1em" placeholder="4.2"> <button style="font-size:1.1em">Сохранить</button></form>
+<form method="post" action="/queue">Сейчас {queue_now()}. Новая: <input name="q" style="width:5em;font-size:1.1em" placeholder="6.1"> <button style="font-size:1.1em">Сохранить</button></form>
 <h2>3. Ключ Home Assistant</h2>
 <form method="post" action="/token">{'Ключ введён. Новый: ' if ha_token() else 'Ключ (длинный токен): '}<br><input name="t" style="width:90%;font-size:1em" autocomplete="off"> <button>Сохранить</button></form>
 <p style="color:#999">Где взять: откройте http://localhost:8123 → внизу слева ваше имя → вкладка «Безопасность» →
