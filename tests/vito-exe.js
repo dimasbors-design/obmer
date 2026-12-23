@@ -5,10 +5,11 @@ const EXE = path.join(__dirname, '..', 'vito-win', 'Вито 638.exe');
 let bad = 0; const ok = (n, c, x) => { if (!c) bad++; console.log((c ? 'PASS ' : 'FAIL ') + n + (c || x === undefined ? '' : ': ' + JSON.stringify(x))); };
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const ps = s => execFileSync('powershell', ['-NoProfile', '-Command', '[Console]::OutputEncoding=[Text.Encoding]::UTF8;' + s], {encoding: 'utf8'}).trim();
-const desktop = () => ps(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing;$s=[Windows.Forms.Screen]::PrimaryScreen.Bounds;$i=New-Object Drawing.Bitmap $s.Width,$s.Height;[Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size);$i.Save('${path.join(__dirname, 'exe-desktop.png')}')`);
+const desktop = () => { const f = path.join(__dirname, 'exe-desktop.jpg'); ps(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing;$s=[Windows.Forms.Screen]::PrimaryScreen.Bounds;$i=New-Object Drawing.Bitmap $s.Width,$s.Height;[Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size);$i.Save('${f}', [Drawing.Imaging.ImageFormat]::Jpeg)`); console.log('SNIMOK ' + fs.readFileSync(f).toString('base64')); }; // снимок экрана в журнал: файлы проверки без входа в GitHub не скачать
 (async () => {
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'vito-'));
-  const app = spawn(EXE, [], {env: {...process.env, WEBVIEW2_USER_DATA_FOLDER: data, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9333'}, stdio: 'inherit'});
+  ps(`$k='HKCU:\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments'; New-Item $k -Force | Out-Null; Set-ItemProperty $k '*' '--remote-debugging-port=9333'`);   // подключение проверки к окну программы
+  const app = spawn(EXE, [], {env: {...process.env, WEBVIEW2_USER_DATA_FOLDER: data}, stdio: 'inherit'});
   let code = null; app.on('exit', c => { code = c; });
   let b;
   for (let i = 0; i < 40 && !b && code === null; i++) { await wait(500); b = await chromium.connectOverCDP('http://127.0.0.1:9333').catch(() => null); }
@@ -25,7 +26,6 @@ const desktop = () => ps(`Add-Type -AssemblyName System.Windows.Forms,System.Dra
   ok('открываются все схемы и блоки: ' + views.length, !empty.length, empty);
   await p.evaluate(() => { location.hash = 'n-abs'; }); await wait(400);
   ok('карточка открывается', await p.evaluate(() => document.body.innerText.includes('Блок ABS') && document.body.innerText.includes('Контакты и провода')));
-  await p.screenshot({path: 'exe-page.png'});
   desktop();
 
   // ссылка на источник: программа остаётся на месте, второго своего окна не открывает
