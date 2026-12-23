@@ -79,7 +79,7 @@ jobs:
               "https://raw.githubusercontent.com/Svitlobot-official/timetables/main/vinnytsia/$q.json" \
               || rm -f "site/clock/power/$q.json"
           done
-          cp site/clock/power/4.2.json site/clock/power.json || true
+          cp site/clock/power/6.1.json site/clock/power.json || true
           cat site/clock/power.json || true
       - name: Воздушные тревоги для часов (siren.pp.ua)
         continue-on-error: true
