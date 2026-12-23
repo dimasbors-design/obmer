@@ -75,7 +75,7 @@
     if (u.a2) h += '<div class="box chk"><b>Сверить на машине.</b> ' + (u.a ? 'В другой таблице той же книги здесь ' + amp(u.a2) + '.' : 'По одной таблице книги место пустое, по другой здесь ' + amp(u.a2) + '.') + ' Верьте наклейке на крышке блока.</div>';
     if (u.to) h += '<h3>С чем связан</h3><div class="chips">' + u.to.map(function (n) { return '<button class="chip" data-n="' + n + '">' + esc(V.nodes[n] ? V.nodes[n].s : C.slotName(n) + ', ' + V.slots[n].s.toLowerCase()) + '</button>'; }).join('') + '</div>';
     if (u.f) {
-      if (u.r) h += '<h3>Контакты</h3>' + pinsHtml(id === 'rk83' ? V.pins.fogrel : [V.relayPins]);
+      if (u.r) h += '<h3>Контакты</h3>' + pinsHtml(V.slotPins[id] || [V.relayPins]);
       h += '<h3>Проверка тестером</h3>' + testsHtml(u.r ? V.relayTest : V.fuseTest) + '<div class="chips"><button class="chip" data-g="meter">Как мерить тестером</button></div>';
     }
     if (u.f) h += '<h3>Что ломается</h3>' + (u.r ? ['rel'] : ['fone', 'fagain']).map(function (f) { return faultHtml(f, false, 0); }).join('');
@@ -99,7 +99,7 @@
       return '<button class="lk" data-n="' + l.other + '"><i class="dot" style="' + col(l.type) + '"></i><span><b>' + (l.dir === 'in' ? 'От: ' : l.dir === 'out' ? 'К: ' : 'Обмен: ') + esc(V.nodes[l.other].n) + '</b><span>' + V.types[l.type].t + '. ' + esc(l.text) + '</span></span></button>';
     }).join('');
     var us = C.slotsOf(id); if (us.length) h += '<h3>Предохранители и реле</h3>' + us.map(slotRow).join('');
-    if (n.el && !ps.length) h += '<p class="src" style="margin-top:8px">Номеров контактов и цветов проводов здесь нет: схемы дизельного двигателя в ваших файлах не нашлось.</p>';
+    if (n.el && !ps.length) h += '<p class="src" style="margin-top:8px">Номеров контактов и цветов проводов здесь нет: на найденных схемах этот узел не показан.</p>';
     h += '<h3 id="j-w">Где стоит</h3><div class="van">' + van(n.z) + '<span>' + (z ? '<b>' + z[2] + '</b>' : '') + esc(n.w) + '</span></div>';
     if (n.facts) h += '<h3 id="j-m">Числа</h3>' + table(n.facts);
     if (n.mom) h += '<h3' + (n.facts ? '' : ' id="j-m"') + '>Моменты затяжки</h3>' + table(n.mom);

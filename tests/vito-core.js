@@ -37,6 +37,10 @@ ok('цвет из книги разбирается: основной, одна 
 ok('у проверки есть что мерить, норма, вывод и источник', TS.filter(([, t]) => t.length !== 4 || t.some(x => !x)).map(String));
 ok('проверка тестером есть у каждого узла, где есть что мерить', Object.keys(N).filter(k => !V.tests[k] && !['camin', 'camex', 'idler'].includes(k)));
 ok('замок двери: «заперто» жёлто-чёрный, «отперто» зелёно-чёрный', ['lock', 'lwire', 'ldrv', 'lpas', 'lback'].filter(k => V.pins[k].some(g => g.rows.some(r => (/заперто|заперт/.test(r[2]) && !/ge\/sw/.test(r[1])) || (/отперт/.test(r[2]) && !/gn\/sw/.test(r[1]) && !/удар/.test(g.rows.map(x => x[2]).join()))))));
+const A53 = {}; V.pins.a53.forEach(g => g.rows.forEach(r => r[0].split(', ').forEach(c => { const k = g.t.match(/\d/)[0] + '/' + c; (A53[k] = A53[k] || []).push(r[1].replace(/^[\d,]+ /, '')); })));
+ok('контакты блока двигателя не повторяются', Object.keys(A53).filter(k => A53[k].length > 1));
+ok('цвет провода одинаков у детали и у блока двигателя', PG.filter(([k]) => k !== 'a53').flatMap(([k, g]) => g.rows.flatMap(r => [...r[2].matchAll(/(?:^|[ (])к(?: блоку двигателя)? (\d\/\d+)/g)].filter(m => !A53[m[1]] || A53[m[1]][0] !== r[1].replace(/^[\d,]+ /, '')).map(m => k + ' ' + m[1]))));
+ok('у каждого контакта мотора в блоке есть деталь с тем же контактом', Object.keys(A53).filter(k => /^[45]/.test(k) && k !== '4/19' && !PG.some(([n, g]) => n !== 'a53' && g.rows.some(r => r[2].endsWith('блоку двигателя ' + k)))));
 ok('справочные таблицы заполнены', V.guides.filter(g => !g.n || !g.d || !g.kw || !g.parts.length || g.parts.some(p => !p.p && !p.rows)).map(g => g.id));
 
 // вопросы: каждый шаг существует, достижим и ведёт к поломкам, петель нет
@@ -77,7 +81,7 @@ ok('номер кузова в магазины не уходит', C.part('WDB6
 ok('из прочитанного с фото берутся только номера', C.partsIn(['8 WK842/13 T N MANN', 'A 638 730 03 35', 'OIL FILTER']).join() === 'A 638 730 03 35,WK842/13');
 
 // поиск
-const first = {'b39': 'n-b39', 'расходомер': 'n-b39', 'Y74': 'n-y74', 'не заводится': 's', 'стартер не крутит': 's-nocrank', 'нет тяги': 's-power', 'чёрный дым': 's-smoke', 'форсунку': 'n-inj', 'турбина': 'n-turbo', 'cnfhnth': 'n-starter', 'гениратор': 'n-alt', 'предохранитель 19': 'f-r41', 'P1187': 'f', 'егр': 'n-egr', 'пахнет соляркой': 's-smell', 'свечи': 'n-glow', 'тнвд': 'n-hpump', 'акб': 'n-batt', 'глохнет на горячую': 's-hot', 'обратка': 'n-preheat', 'центральный замок': 'n-lock', 'прикуриватель': 'u-col8', 'X53': 'n-lwire', 'rt/ws': 'n-lock', 'цвета проводов': 'g-colors', 'тестер': 'g-meter', 'массы кузова': 'g-mass', 'фара': 'n-hlamp', 'стоп-сигнал': 'n-b18', 'K37': 'u-rk37', 'печка': 'u'};
+const first = {'b39': 'n-b39', 'расходомер': 'n-b39', 'Y74': 'n-y74', 'не заводится': 's', 'стартер не крутит': 's-nocrank', 'нет тяги': 's-power', 'чёрный дым': 's-smoke', 'форсунку': 'n-inj', 'турбина': 'n-turbo', 'cnfhnth': 'n-starter', 'гениратор': 'n-alt', 'предохранитель 19': 'f-r41', 'P1187': 'f', 'егр': 'n-egr', 'пахнет соляркой': 's-smell', 'свечи': 'n-glow', 'тнвд': 'n-hpump', 'акб': 'n-batt', 'глохнет на горячую': 's-hot', 'обратка': 'n-preheat', 'центральный замок': 'n-lock', 'прикуриватель': 'u-col8', 'X53': 'n-lwire', 'gn/sw': 'n-lock', 'Y73': 'n-hpump', 'вентилятор': 'n-fan', 'цвета проводов': 'g-colors', 'тестер': 'g-meter', 'массы кузова': 'g-mass', 'фара': 'n-hlamp', 'стоп-сигнал': 'n-b18', 'K37': 'u-rk37', 'печка': 'u'};
 Object.keys(first).forEach(q => { const r = C.search(q), top = r.slice(0, 3).map(x => x.kind + '-' + x.id); ok('поиск «' + q + '»', top.some(t => t === first[q] || t[0] === first[q]) || top.join(', ').split('|')); });
 ok('поиск бессмыслицы пуст', !C.search('ъъщщ').length && !C.search('').length);
 
