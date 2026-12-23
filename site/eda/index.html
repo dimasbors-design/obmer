@@ -57,7 +57,7 @@ label{display:block;font-size:14px;color:var(--muted);margin:12px 0 4px}
 .v-good{background:var(--gbg);color:var(--g)}.v-sometimes{background:var(--ybg);color:var(--y)}.v-avoid{background:var(--rbg);color:var(--r)}.v-none{background:var(--acc2);color:var(--muted)}
 .verdict .why{font-weight:400;font-size:14px;color:var(--ink);margin-top:6px}
 .warn{border-radius:12px;padding:9px 12px;margin:6px 0;font-size:15px}
-.warn.w{background:var(--rbg);color:var(--r)}.warn.n{background:var(--ybg);color:var(--y)}.warn b{color:var(--ink)}
+.warn.w{background:var(--rbg);color:var(--r)}.warn.n{background:var(--ybg);color:var(--y)}.warn.q{background:var(--acc2);color:var(--ink)}.warn b{color:var(--ink)}
 .badges{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
 .badge{border-radius:10px;padding:6px 10px;font-weight:700;font-size:15px;color:#fff}
 .ns-A{background:#038141}.ns-B{background:#85bb2f}.ns-C{background:#e5a50a}.ns-D{background:#ee8100}.ns-E{background:#e63e11}
@@ -88,6 +88,8 @@ label{display:block;font-size:14px;color:var(--muted);margin:12px 0 4px}
 .kv{display:flex;justify-content:space-between;gap:8px;padding:4px 0}
 a{color:var(--acc)}
 .gear{position:absolute;top:calc(env(safe-area-inset-top) + 10px);right:12px;background:none;font-size:24px;padding:6px;z-index:4}
+.gear.helpb{right:58px}.gear.helpb.solo{right:12px}
+.helpl{padding-left:20px;margin:6px 0 14px}.helpl li{margin:0 0 9px}#intro ol{padding-left:20px;margin:8px 0}#intro li{margin:0 0 6px}[data-ex]{cursor:pointer}
 .seg{display:flex;gap:6px;margin:6px 0 10px}.seg button{flex:1}.seg button.on{background:var(--acc);color:#fff}@media (prefers-color-scheme:dark){.seg button.on{color:#10200c}}
 .shop li{gap:8px}.shop .ck{width:26px;height:26px;border-radius:50%;border:2px solid var(--acc);flex:none;display:flex;align-items:center;justify-content:center;font-size:15px;color:#fff}
 .shop li.done .ck{background:var(--acc)}.shop li.done .tx{text-decoration:line-through;color:var(--muted)}
@@ -109,6 +111,7 @@ a{color:var(--acc)}
 <!-- ===== СКАН ===== -->
 <section class="view on" id="v-scan">
   <h1 id="t-title">Я то что я ЕМ</h1>
+  <div class="card" id="intro" hidden></div>
   <div class="cam" id="cam"><div class="camoff" id="camOff"><div style="font-size:44px">📷</div><button class="main" id="btnCam"></button><div class="small" id="camHint"></div></div></div>
   <div class="row">
     <input class="grow" id="codeIn" inputmode="numeric" autocomplete="off">
@@ -192,7 +195,7 @@ a{color:var(--acc)}
   <ul class="list card" id="calList"></ul>
   <h3 id="t-addmanual"></h3>
   <div class="card">
-    <label id="l-mname"></label><input id="mName">
+    <label id="l-mname"></label><input id="cName">
     <div class="grid2"><div><label id="l-mgr"></label><input id="mGr" inputmode="decimal"></div><div><label id="l-mkcal"></label><input id="mKcal" inputmode="decimal"></div></div>
     <button class="main wide" style="margin-top:10px" id="btnManual"></button>
   </div>
@@ -318,6 +321,7 @@ a{color:var(--acc)}
   <div class="card small muted" id="about"></div>
 </section>
 
+<button class="gear helpb" id="btnHelp">❓</button>
 <button class="gear" id="btnGear">⚙️</button>
 <nav class="tabs" id="tabs"></nav>
 
@@ -328,6 +332,7 @@ a{color:var(--acc)}
 <script src="ingredients.js"></script>
 <script src="core.js"></script>
 <script src="shopcat.js"></script>
+<script src="help.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

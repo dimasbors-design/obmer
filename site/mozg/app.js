@@ -12,7 +12,7 @@
     review: 'Повторение пройденного', progress: 'Мои успехи', rSpeed: 'Скорость чтения', rComp: 'понимание', lessonsDone: 'Уроков пройдено', bestSchulte: 'Шульте 5×5', bestSpan: 'Цифр в памяти', noData: 'пока нет', wpm: 'слов/мин',
     newProf: 'Кто будет заниматься?', name: 'Имя', namePh: 'Например, Дима', kid: 'Ребёнок', adult: 'Взрослый', kidHint: 'Для ребёнка: крупнее, звёздочки, уроки открываются по порядку, без гонки на время.', create: 'Начать', emoji: 'Значок',
     settings: 'Настройки', profiles: 'Кто занимается', addProf: '+ Добавить', del: 'Удалить', delQ: 'Удалить профиль «%» со всеми успехами?', lang: 'Язык', sound: 'Звук', on: 'вкл', off: 'выкл',
-    backup: 'Копия успехов', backupD: 'Сохраняет успехи всех профилей и карточки в файл (книги не входят). Пригодится при смене телефона.', save: '💾 Сохранить копию', load: '📥 Загрузить копию', loaded: 'Копия загружена', badFile: 'Это не копия «Мегамозга»',
+    backup: 'Копия успехов', backupD: 'Сохраняет успехи всех профилей и карточки в файл (книги не входят). Пригодится при смене телефона.', save: '💾 Сохранить копию', load: '📥 Загрузить копию', loaded: 'Копия загружена. Лучшие результаты сохранены', badFile: 'Это не копия «Мегамозга»',
     remind: 'Напоминать о перерыве для глаз при чтении (каждые 20 минут)', about: 'Всё хранится только в этом телефоне или компьютере. Интернет нужен только для первой загрузки.',
     // книги
     speedTest: '⏱ Замерить скорость чтения', speedTestD: 'Прочитайте текст в обычном темпе и ответьте на 3 вопроса.', addFile: '📂 Открыть файл', addFileD: 'TXT, PDF, EPUB, FB2, DOCX', paste: '📋 Вставить текст', library: 'Библиотека', samples: 'Для пробы', words: 'слов', delBook: 'Удалить книгу «%»?',
@@ -45,7 +45,7 @@
     review: 'Повторення пройденого', progress: 'Мої успіхи', rSpeed: 'Швидкість читання', rComp: 'розуміння', lessonsDone: 'Уроків пройдено', bestSchulte: 'Шульте 5×5', bestSpan: 'Цифр у пам\'яті', noData: 'поки немає', wpm: 'слів/хв',
     newProf: 'Хто буде займатися?', name: 'Ім\'я', namePh: 'Наприклад, Діма', kid: 'Дитина', adult: 'Дорослий', kidHint: 'Для дитини: більший шрифт, зірочки, уроки відкриваються по черзі, без гонитви на час.', create: 'Почати', emoji: 'Значок',
     settings: 'Налаштування', profiles: 'Хто займається', addProf: '+ Додати', del: 'Видалити', delQ: 'Видалити профіль «%» з усіма успіхами?', lang: 'Мова', sound: 'Звук', on: 'увімк', off: 'вимк',
-    backup: 'Копія успіхів', backupD: 'Зберігає успіхи всіх профілів і картки у файл (книжки не входять). Знадобиться при зміні телефона.', save: '💾 Зберегти копію', load: '📥 Завантажити копію', loaded: 'Копію завантажено', badFile: 'Це не копія «Мегамозку»',
+    backup: 'Копія успіхів', backupD: 'Зберігає успіхи всіх профілів і картки у файл (книжки не входять). Знадобиться при зміні телефона.', save: '💾 Зберегти копію', load: '📥 Завантажити копію', loaded: 'Копію завантажено. Найкращі результати збережено', badFile: 'Це не копія «Мегамозку»',
     remind: 'Нагадувати про перерву для очей під час читання (кожні 20 хвилин)', about: 'Усе зберігається лише в цьому телефоні чи комп\'ютері. Інтернет потрібен лише для першого завантаження.',
     speedTest: '⏱ Заміряти швидкість читання', speedTestD: 'Прочитайте текст у звичному темпі й дайте відповідь на 3 запитання.', addFile: '📂 Відкрити файл', addFileD: 'TXT, PDF, EPUB, FB2, DOCX', paste: '📋 Вставити текст', library: 'Бібліотека', samples: 'Для проби', words: 'слів', delBook: 'Видалити книжку «%»?',
     loading: 'Відкриваю файл…', fileErr: 'Не вдалося прочитати файл. Підходять TXT, PDF, EPUB, FB2, DOCX.', pdfEmpty: 'У цьому PDF немає тексту (це скани сторінок). Такі файли програма прочитати не може.', pasteT: 'Вставте текст', titlePh: 'Назва (можна не писати)', add: 'Додати', pasted: 'Мій текст',
@@ -67,6 +67,32 @@
     eyeNote: 'Ці вправи знімають утому очей від екрана й книжки. Зір вони не виправляють: якщо стали гірше бачити, потрібен окуліст.', eyeAll: '▶ Уся зарядка (~3 хвилини)', eyeSec: 'с', eyeDone: 'Зарядку закінчено. Очі відпочили! 👍', palmOpen: 'Можна відкрити очі', palmClose: 'Закрийте очі долонями…',
     min: 'хв', sec: 'с', close: 'Закрити', cancel: 'Скасувати'
   }};
+
+  // справка: кнопка «❓» в шапке, строка под режимом чтения, карточка первого запуска
+  Object.assign(TX.ru, {helpT: 'Подсказка', gotIt: 'Понятно', libEmpty: 'Здесь будут ваши книги. Нажмите «Открыть файл» или начните с книги для пробы ниже.',
+    mRsvpH: 'Слова по одному: для коротких текстов', mPtrH: 'Подсветка ведёт по строке: для книг', mTextH: 'Листайте пальцем. Место запоминается.',
+    introT: 'С чего начать', intro: ['Откройте первое дело из плана: зарядка займёт 3 минуты.', 'Сделайте любые 3 дела из 5, и день засчитан.', 'Непонятен экран: нажмите ❓ вверху.'],
+    help: {
+      prof: ['Впишите имя и нажмите «Начать».', 'Выберите «Ребёнок», если занимается ребёнок: шрифт крупнее, уроки открываются по порядку.', 'Профилей может быть несколько, успехи у каждого свои.'],
+      today: ['Пять коротких дел на день. Нажмите на любое, чтобы начать.', 'День засчитан, когда сделано 3 дела из 5. Огонёк 🔥 показывает, сколько дней подряд.', 'За каждое дело даётся звезда ⭐.', 'Ниже ваши успехи: скорость чтения, уроки, рекорды.', 'Сменить того, кто занимается: нажмите на имя вверху.'],
+      read: ['«Замерить скорость чтения»: прочитайте текст и ответьте на 3 вопроса.', '«Открыть файл» добавляет книгу: TXT, PDF, EPUB, FB2, DOCX. PDF из одних картинок не подойдёт.', 'В книге три режима: по слову, указка, обычный текст. Переключаются вверху.', 'Место в книге запоминается само.', 'Чтение засчитывается в план после 3 минут за день.'],
+      att: ['Таблица Шульте: находите числа по порядку, глядя в центр. Начните с размера 3×3 или 4×4.', 'Таблица Горбова: чёрные и красные числа по очереди. Она труднее.', 'Вспышка: смотрите на крестик и запоминайте числа по краям.', 'Рекорд сохраняется для каждого размера отдельно.'],
+      math: ['Проходите уроки сверху вниз: объяснение, пример по шагам, зачёт.', 'Урок пройден, если верны 8 задач из 10. Зачёт можно повторять.', 'Не получается: кнопка «Подсказка» покажет шаги. На зачёте её нет.', 'Ниже тренажёры: флеш-счёт, таблица умножения, свободная тренировка.'],
+      mem: ['Карточки: добавьте колоду и отвечайте честно «Знал» или «Не знал». Трудные вернутся раньше.', 'Своя колода: каждая строка «вопрос — ответ».', 'Цифры и клетки: ряд становится длиннее после каждой удачи.', '«Запомни слова»: свяжите их в смешную историю, так легче.', 'N-назад самый трудный. Начните с N = 1.'],
+      eye: ['«Вся зарядка» ведёт по упражнениям сама, около 3 минут.', 'Голову держите прямо, двигайте только глазами.', 'Можно нажать на одно упражнение и сделать только его.', 'Зарядка снимает усталость, но зрение не лечит.']
+    }});
+  Object.assign(TX.uk, {helpT: 'Підказка', gotIt: 'Зрозуміло', libEmpty: 'Тут будуть ваші книжки. Натисніть «Відкрити файл» або почніть із книжки для проби нижче.',
+    mRsvpH: 'Слова по одному: для коротких текстів', mPtrH: 'Підсвітка веде по рядку: для книжок', mTextH: 'Гортайте пальцем. Місце зберігається.',
+    introT: 'З чого почати', intro: ['Відкрийте першу справу з плану: зарядка займе 3 хвилини.', 'Зробіть будь-які 3 справи з 5, і день зараховано.', 'Незрозумілий екран: натисніть ❓ вгорі.'],
+    help: {
+      prof: ['Впишіть ім\'я і натисніть «Почати».', 'Виберіть «Дитина», якщо займається дитина: шрифт більший, уроки відкриваються по черзі.', 'Профілів може бути кілька, успіхи в кожного свої.'],
+      today: ['П\'ять коротких справ на день. Натисніть на будь-яку, щоб почати.', 'День зараховано, коли зроблено 3 справи з 5. Вогник 🔥 показує, скільки днів поспіль.', 'За кожну справу дається зірка ⭐.', 'Нижче ваші успіхи: швидкість читання, уроки, рекорди.', 'Змінити того, хто займається: натисніть на ім\'я вгорі.'],
+      read: ['«Заміряти швидкість читання»: прочитайте текст і дайте відповідь на 3 запитання.', '«Відкрити файл» додає книжку: TXT, PDF, EPUB, FB2, DOCX. PDF із самих картинок не підійде.', 'У книжці три режими: по слову, указка, звичайний текст. Перемикаються вгорі.', 'Місце в книжці запам\'ятовується саме.', 'Читання зараховується в план після 3 хвилин за день.'],
+      att: ['Таблиця Шульте: знаходьте числа по черзі, дивлячись у центр. Почніть із розміру 3×3 або 4×4.', 'Таблиця Горбова: чорні й червоні числа по черзі. Вона важча.', 'Спалах: дивіться на хрестик і запам\'ятовуйте числа по краях.', 'Рекорд зберігається для кожного розміру окремо.'],
+      math: ['Проходьте уроки згори вниз: пояснення, приклад по кроках, залік.', 'Урок пройдено, якщо правильні 8 задач із 10. Залік можна повторювати.', 'Не виходить: кнопка «Підказка» покаже кроки. На заліку її немає.', 'Нижче тренажери: флеш-лічба, таблиця множення, вільне тренування.'],
+      mem: ['Картки: додайте колоду і відповідайте чесно «Знав» або «Не знав». Важкі повернуться раніше.', 'Своя колода: кожен рядок «запитання — відповідь».', 'Цифри й клітинки: ряд стає довшим після кожної вдачі.', '«Запам\'ятай слова»: зв\'яжіть їх у смішну історію, так легше.', 'N-назад найважчий. Почніть з N = 1.'],
+      eye: ['«Уся зарядка» веде по вправах сама, близько 3 хвилин.', 'Голову тримайте прямо, рухайте тільки очима.', 'Можна натиснути на одну вправу і зробити тільки її.', 'Зарядка знімає втому, але зір не лікує.']
+    }});
 
   // ---------- состояние ----------
   var KEY = 'mozg-v1', S;
@@ -206,6 +232,7 @@
     $('hLang').textContent = S.lang === 'uk' ? 'UA' : 'RU';
     $('hProf').textContent = p ? p.emoji + ' ' + p.name : '';
     $('hProf').hidden = !p;
+    $('hHelp').setAttribute('aria-label', T('helpT'));
     $('tabs').innerHTML = TABS.map(function (t) { return '<button data-tab="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '"><b>' + t[1] + '</b>' + esc(T(t[2])) + '</button>'; }).join('');
     $('tabs').hidden = !p;
     if (!p) { $('main').innerHTML = profForm(); return; }
@@ -218,6 +245,10 @@
   });
   $('hLang').onclick = function () { S.lang = S.lang === 'uk' ? 'ru' : 'uk'; save(); if (OV.rerender) OV.rerender(); render(); };
   $('hSet').onclick = function () { openSettings(); };
+  $('hHelp').onclick = function () {
+    var H = (TX[S.lang] || TX.ru).help, k = P() ? tab : 'prof', t = TABS.filter(function (x) { return x[0] === k; })[0];
+    ovOpen('❓ ' + (t ? T(t[2]) : T('helpT')), '<div class="card"><ul class="helpl">' + H[k].map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>', '<button class="main wide" data-act="ovClose">' + esc(T('gotIt')) + '</button>');
+  };
   $('hProf').onclick = function () { openSettings(); };
   var ACT = {};
 
@@ -225,15 +256,16 @@
   var EMO = ['🙂', '😎', '🦊', '🐼', '🦁', '🐸', '🐱', '🦄', '🚀', '⚽', '🌸', '🤖'];
   var nf = {kid: false, emoji: '🙂'};
   function profForm() {
-    return '<h2>' + esc(T('newProf')) + '</h2><div class="card"><label>' + esc(T('name')) + '</label><input id="pfName" placeholder="' + esc(T('namePh')) + '" maxlength="20">' +
+    keepName();   // форма перерисовывается при выборе значка, справке и смене языка: вписанное имя остаётся
+    return '<h2>' + esc(T('newProf')) + '</h2><div class="card"><label>' + esc(T('name')) + '</label><input id="pfName" value="' + esc(nf.name || '') + '" placeholder="' + esc(T('namePh')) + '" maxlength="20">' +
       '<label>' + esc(T('emoji')) + '</label><div class="chips">' + EMO.map(function (e) { return '<button class="chip emo' + (nf.emoji === e ? ' sel' : '') + '" data-act="pfEmo" data-v="' + e + '">' + e + '</button>'; }).join('') + '</div>' +
       '<div class="chips"><button class="chip' + (!nf.kid ? ' sel' : '') + '" data-act="pfKid" data-v="0">🧑 ' + esc(T('adult')) + '</button><button class="chip' + (nf.kid ? ' sel' : '') + '" data-act="pfKid" data-v="1">🧒 ' + esc(T('kid')) + '</button></div>' +
       '<div class="muted">' + esc(T('kidHint')) + '</div><button class="main wide" data-act="pfCreate">' + esc(T('create')) + '</button></div>' +
       (Object.keys(S.prof).length ? '<button class="wide" data-act="pfCancel">' + esc(T('cancel')) + '</button>' : '');
   }
   function keepName() { var i = $('pfName'); nf.name = i ? i.value : nf.name; }
-  ACT.pfEmo = function (v) { keepName(); nf.emoji = v; render(); if (nf.name) $('pfName').value = nf.name; };
-  ACT.pfKid = function (v) { keepName(); nf.kid = v === '1'; render(); if (nf.name) $('pfName').value = nf.name; };
+  ACT.pfEmo = function (v) { nf.emoji = v; render(); };
+  ACT.pfKid = function (v) { nf.kid = v === '1'; render(); };
   ACT.pfCreate = function () {
     var n = ($('pfName').value || '').trim(); if (!n) { $('pfName').focus(); return; }
     var p = blankProf(n, nf.kid, nf.emoji); S.prof[p.id] = p; S.cur = p.id; nf = {kid: false, emoji: '🙂'}; save(); tab = 'today'; render();
@@ -246,7 +278,8 @@
     return null;
   }
   var MEMS = ['span', 'words', 'corsi', 'cards', 'nback'];
-  function memOfDay() { return MEMS[today() % (P().kid ? 4 : 5)]; }
+  function memOfDay() { var m = MEMS[today() % (P().kid ? 4 : 5)]; return m === 'cards' && !P().mem.decks.length ? 'span' : m; }   // колод нет — вместо карточек цифры
+  function cardsDue() { var td = today(); return P().mem.decks.some(function (d) { return d.cards.some(function (c) { return MZ.cardDue(c, td); }); }); }
   function vToday() {
     var p = P(), d = today(), day = p.days[d] || {}, st = MZ.streak(Object.keys(p.days).reduce(function (o, k) { o[k] = dayCount(p, k); return o; }, {}), d);
     var nl = nextLesson(p), mk = memOfDay();
@@ -260,6 +293,7 @@
     ];
     var h = '<div class="row" style="margin-top:6px"><div class="grow"><h2 style="margin:6px 0">' + esc(T('hello')) + ', ' + esc(p.name) + '! ' + p.emoji + '</h2></div></div>' +
       '<div class="stat"><div><b>🔥 ' + st + '</b>' + esc(T('streak')) + '</div><div><b class="stars">⭐ ' + p.stars + '</b>' + esc(T('stars')) + '</div></div>' +
+      (S.introDone || Object.keys(p.days).length ? '' : '<div class="card" id="intro"><b>' + esc(T('introT')) + '</b><ol>' + T('intro').map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol><button class="sm main" data-act="introOk">' + esc(T('gotIt')) + '</button></div>') +
       '<h2>' + esc(T('plan')) + '</h2><div class="card">' + items.map(function (it) {
         return '<div class="item' + (day[it[0]] ? ' done' : '') + '" data-act="plan" data-v="' + it[0] + '"><span class="ico">' + it[1] + '</span><div class="grow"><b>' + esc(it[2]) + '</b><span class="muted">' + esc(it[3]) + '</span></div>' + (day[it[0]] ? '<span class="ck">✓</span>' : '<span class="muted">›</span>') + '</div>';
       }).join('') + '</div><div class="muted">' + esc(T('planHint')) + '</div>';
@@ -279,13 +313,14 @@
     var pts = vals.map(function (v, i) { return (i * (w - 20) / (n - 1) + 10).toFixed(1) + ',' + (hh - 8 - (v - mn) / (mx - mn || 1) * (hh - 16)).toFixed(1); });
     return '<svg class="spark" viewBox="0 0 ' + w + ' ' + hh + '" preserveAspectRatio="none"><polyline fill="none" stroke="var(--acc)" stroke-width="3" points="' + pts.join(' ') + '"/>' + pts.map(function (pt, i) { var c = pt.split(','); return '<circle cx="' + c[0] + '" cy="' + c[1] + '" r="4" fill="var(--acc)"/>' + (i === n - 1 ? '<text x="' + (c[0] - 4) + '" y="' + Math.max(12, c[1] - 8) + '" font-size="12" text-anchor="end" fill="currentColor">' + vals[i] + '</text>' : ''); }).join('') + '</svg>';
   }
+  ACT.introOk = function () { S.introDone = 1; save(); render(); };
   ACT.plan = function (k) {
     var p = P();
     if (k === 'eye') return eyeRun(MZT.EYES.map(function (x) { return x.id; }));
     if (k === 'att') return schulteStart('s', p.att.size);
     if (k === 'math') { var nl = nextLesson(p); if (nl) return lessonOpen(nl.id); var done = LESSONS.filter(function (l) { return p.math.done[l.id]; }); return lessonOpen(done[Math.floor(Math.random() * done.length)].id, 'review'); }
     if (k === 'read') return openBook(p.read.last || 's-oz-' + S.lang);
-    if (k === 'mem') { var m = memOfDay(); return ({span: spanStart, words: wordsStart, corsi: corsiStart, cards: function () { tab = 'mem'; render(); }, nback: nbackStart})[m](); }
+    if (k === 'mem') { var m = memOfDay(); return ({span: spanStart, words: wordsStart, corsi: corsiStart, cards: function () { if (!cardsDue()) { markDone('mem'); toast(T('allDone')); } else tab = 'mem'; render(); }, nback: nbackStart})[m](); }
   };
 
   // ---------- общий полноэкранный слой ----------
@@ -324,7 +359,7 @@
     var h = '<button class="main wide" data-act="speedTest">' + esc(T('speedTest')) + '</button><div class="muted" style="margin:4px 2px">' + esc(T('speedTestD')) + ' ' + esc(T('avgAdult')) + '</div>' +
       '<div class="row" style="margin-top:8px"><button class="grow" data-act="addFile">' + esc(T('addFile')) + '</button><button class="grow" data-act="paste">' + esc(T('paste')) + '</button></div><div class="muted small" style="margin:4px 2px">' + esc(T('addFileD')) + '</div>';
     h += '<h2>' + esc(T('library')) + '</h2><div class="card lib">';
-    if (!books.length) h += '<div class="muted">—</div>';
+    if (!books.length) h += '<div class="muted">' + esc(T('libEmpty')) + '</div>';
     books.forEach(function (b) { h += bookRow(b.id, b.title, b.words, true); });
     h += '</div><h3>' + esc(T('samples')) + '</h3><div class="card lib">' + MZT.SAMPLES.map(function (s) { return bookRow(s.id, Lx(s.t), MZ.countWords(Lx(s.text)), false); }).join('') + '</div>';
     $('main').innerHTML = h;
@@ -364,7 +399,7 @@
       R = {id: id, title: b.title, bk: MZ.tokenize(b.text), i: p.read.pos[id] || 0, playing: false, shown: 0, activeMs: 0, sessWords: 0, sessMs: 0};
       if (R.i >= R.bk.words.length) R.i = 0;
       ovOpen(b.title, '', '', readerUI);
-      OV.onclose = function () { readerStop(); readerSave(); };
+      OV.onclose = function () { textScrolled(); readerStop(); readerSave(); };
       OV.key = function (e) { if (e.key === ' ') { e.preventDefault(); ACT.rPlay(); } else if (e.key === 'ArrowLeft') ACT.rBack(); else if (e.key === 'ArrowUp') ACT.rSpd('25'); else if (e.key === 'ArrowDown') ACT.rSpd('-25'); };
       readerUI();
     });
@@ -372,7 +407,7 @@
   function readerUI() {
     var p = P(), r = p.read;
     $('ovR').innerHTML = '<span class="muted small" id="rPct"></span>';
-    $('ovB').innerHTML = '<div class="chips" style="justify-content:center">' + [['rsvp', 'mRsvp'], ['ptr', 'mPtr'], ['text', 'mText']].map(function (m) { return '<button class="chip' + (r.mode === m[0] ? ' sel' : '') + '" data-act="rMode" data-v="' + m[0] + '">' + esc(T(m[1])) + '</button>'; }).join('') + '</div><div id="rView" style="height:calc(100% - 56px);overflow:auto;position:relative"></div>';
+    $('ovB').innerHTML = '<div class="chips" style="justify-content:center">' + [['rsvp', 'mRsvp'], ['ptr', 'mPtr'], ['text', 'mText']].map(function (m) { return '<button class="chip' + (r.mode === m[0] ? ' sel' : '') + '" data-act="rMode" data-v="' + m[0] + '">' + esc(T(m[1])) + '</button>'; }).join('') + '</div><div class="muted small modeh">' + esc(T({rsvp: 'mRsvpH', ptr: 'mPtrH', text: 'mTextH'}[r.mode])) + '</div><div id="rView"></div>';
     var f = '<input type="range" id="rSeek" min="0" max="' + Math.max(0, R.bk.words.length - 1) + '" value="' + R.i + '" style="width:100%">';
     if (r.mode !== 'text') {
       f += '<div class="ctrl"><button class="sm" data-act="rSpd" data-v="-25">−</button><span class="spd" id="rSpdV"></span><button class="sm" data-act="rSpd" data-v="25">+</button>' +
@@ -383,6 +418,8 @@
       f += '<div class="ctrl"><button data-act="rPage" data-v="-1">' + esc(T('prev')) + '</button><button class="chip sm" data-act="rFs" data-v="-1">A−</button><button class="chip sm" data-act="rFs" data-v="1">A+</button><button data-act="rPage" data-v="1">' + esc(T('next')) + '</button></div>';
     }
     $('ovF').innerHTML = f;
+    // «Текст»: листание пальцем запоминает место и засчитывает время так же, как кнопка «Дальше»
+    if (r.mode === 'text') { R.lastFlip = Date.now(); $('rView').onscroll = function () { clearTimeout(R.scr); R.scr = setTimeout(textScrolled, 250); }; }
     $('rSeek').oninput = function () { R.i = +this.value; R.shown = 0; readerDraw(true); };
     document.documentElement.style.setProperty('--fs', r.fs);
     readerDraw(true);
@@ -410,7 +447,7 @@
         }
         R.page = {a: a, b: b};
         v.innerHTML = '<div class="page' + (r.mode === 'text' ? ' textmode' : '') + '" id="rPage">' + html + '</div>';
-        if (r.mode === 'text') { var sp0 = v.querySelector('[data-w="' + R.i + '"]'); v.scrollTop = sp0 ? sp0.offsetTop - 40 : 0; }
+        if (r.mode === 'text') { var sp0 = v.querySelector('[data-w="' + R.i + '"]'); v.scrollTop = sp0 ? sp0.offsetTop - 40 : 0; R.autoTop = v.scrollTop; }
       }
       if (r.mode === 'ptr') {
         var old = v.querySelectorAll('.hl'); for (var z = 0; z < old.length; z++) old[z].classList.remove('hl');
@@ -489,10 +526,19 @@
       if (v.scrollTop > 0) { v.scrollTop -= v.clientHeight * 0.9; var f2 = firstVisible(v); if (f2) R.i = +f2.getAttribute('data-w'); }
       else if (R.page.a > 0) { var pi = MZ.paraOf(R.bk, R.page.a - 1), a = R.bk.paraStart[Math.max(0, pi - 2)]; R.i = a; readerDraw(true); }
     }
-    // «Текст»: время считаем по перелистыванию (минимум 3 с на страницу, максимум 3 мин)
+    R.autoTop = v.scrollTop; textFlip();
+  };
+  // «Текст»: время считаем по перелистыванию, не больше 3 минут на страницу
+  function textFlip() {
     var now = Date.now(); if (R.lastFlip) readerTime(Math.min(180000, Math.max(0, now - R.lastFlip))); R.lastFlip = now;
     readerSave(); readerPct();
-  };
+  }
+  function textScrolled() {
+    var v = $('rView'); if (!R || !v || P().read.mode !== 'text' || Math.abs(v.scrollTop - R.autoTop) < 6) return;   // меньше 6 точек — это не листание
+    var f = firstVisible(v); if (!f) return;
+    R.autoTop = v.scrollTop; R.i = +f.getAttribute('data-w'); textFlip();
+  }
+  document.addEventListener('visibilitychange', function () { if (document.hidden) textScrolled(); });
 
   // замер скорости
   ACT.speedTest = function () {
@@ -779,7 +825,7 @@
     var d = P().mem.decks[+i], td = today(), q = d.cards.filter(function (c) { return MZ.cardDue(c, td); }), cur, shown = false, n = 0;
     MZ.shuffle(q);
     function ui() {
-      if (!q.length) { if (n) markDone('mem'); save(); ovOpen(d.name, '<div class="card" style="text-align:center;margin-top:20px"><h3>' + esc(T('allDone')) + '</h3><div class="muted">' + n + '</div></div>', '<button class="main wide" data-act="ovClose">' + esc(T('done')) + '</button>'); return; }
+      if (!q.length) { if (n || !cardsDue()) markDone('mem'); save(); ovOpen(d.name, '<div class="card" style="text-align:center;margin-top:20px"><h3>' + esc(T('allDone')) + '</h3><div class="muted">' + n + '</div></div>', '<button class="main wide" data-act="ovClose">' + esc(T('done')) + '</button>'); return; }
       cur = q[0];
       ovOpen(d.name + ' · ' + q.length, '<div class="qa">' + esc(cur.q) + '</div>' + (shown ? '<div class="qa" style="color:var(--acc)">' + esc(cur.a) + '</div>' : ''),
         shown ? '<div class="row"><button class="bad grow" data-act="cdNo">' + esc(T('didnt')) + '</button><button class="main grow" data-act="cdYes">' + esc(T('knew')) + '</button></div>' : '<button class="main wide" data-act="cdShow">' + esc(T('showAns')) + '</button>');
@@ -971,8 +1017,8 @@
     var f = this.files[0]; if (!f) return;
     f.text().then(function (s) {
       var j = JSON.parse(s); if (!j || j.app !== 'mozg' || !j.data || !j.data.prof) throw new Error('bad');
-      // добавляет профили из копии; совпадающие по id заменяет
-      Object.keys(j.data.prof).forEach(function (id) { S.prof[id] = j.data.prof[id]; });
+      // добавляет профили из копии; если профиль уже есть, от каждого остаются лучшие результаты
+      Object.keys(j.data.prof).forEach(function (id) { S.prof[id] = S.prof[id] ? MZ.mergeProf(S.prof[id], j.data.prof[id]) : j.data.prof[id]; });
       if (!S.cur) S.cur = Object.keys(S.prof)[0];
       save(); toast(T('loaded')); ovClose();
     }).catch(function () { toast(T('badFile')); });
