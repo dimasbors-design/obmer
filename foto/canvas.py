@@ -4,7 +4,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QWidget
 
-BG = QColor(24, 24, 27)
+BG = QColor(13, 13, 15)
 ZONE = 72        # ширина полосы у края, где работают стрелки листания
 LENS_R = 140     # радиус лупы
 
@@ -24,6 +24,7 @@ class Canvas(QWidget):
         self.setFocusPolicy(Qt.StrongFocus)
         self.setMinimumSize(320, 240)
         self.img = None
+        self.w = self.h = 0         # размер снимка в точках; картинка на экране бывает уменьшенной
         self.img2 = None            # второй снимок для сравнения
         self.names = ('', '')
         self.scale = 1.0
@@ -47,9 +48,12 @@ class Canvas(QWidget):
         self._cache = {}
 
     # ----- положение снимка -----
-    def set_image(self, img, keep=False):
-        same = keep and self.img is not None and img is not None and self.img.size() == img.size()
+    def set_image(self, img, keep=False, size=None):
+        """size — настоящий размер снимка, если img пока уменьшенная."""
+        size = size or ((img.width(), img.height()) if img is not None else (0, 0))
+        same = keep and self.img is not None and img is not None and size == (self.w, self.h)
         self.img = img
+        self.w, self.h = size
         self._cache.pop(0, None)
         if not same:
             self.fit = True
@@ -74,21 +78,21 @@ class Canvas(QWidget):
     def fit_scale(self):
         if not self.img or self.img.isNull():
             return 1.0
-        return min(self.width() / self.img.width(), self.height() / self.img.height(), 1.0)
+        return min(self.width() / self.w, self.height() / self.h, 1.0)
 
     def _place(self):
         if not self.img:
             return
         if self.fit:
             self.scale = self.fit_scale()
-        w, h = self.img.width() * self.scale, self.img.height() * self.scale
+        w, h = self.w * self.scale, self.h * self.scale
         x, y = self.off.x(), self.off.y()
         x = (self.width() - w) / 2 if w <= self.width() or self.fit else min(0, max(self.width() - w, x))
         y = (self.height() - h) / 2 if h <= self.height() or self.fit else min(0, max(self.height() - h, y))
         self.off = QPointF(x, y)
 
     def rect_on_screen(self):
-        return QRectF(self.off.x(), self.off.y(), self.img.width() * self.scale, self.img.height() * self.scale)
+        return QRectF(self.off.x(), self.off.y(), self.w * self.scale, self.h * self.scale)
 
     def to_img(self, p):
         return QPointF((p.x() - self.off.x()) / self.scale, (p.y() - self.off.y()) / self.scale)
@@ -240,6 +244,7 @@ class Canvas(QWidget):
 
     def _draw_lens(self, p):
         zoom = max(1.0, self.scale * 2.5) if self.scale < 1 else self.scale * 2.5
+        k = self.img.width() / self.w           # меньше 1, пока на экране уменьшенная картинка
         c = self.mouse
         pt = self.to_img(c)
         half = LENS_R / zoom
@@ -251,7 +256,7 @@ class Canvas(QWidget):
         p.fillRect(QRectF(c.x() - LENS_R, c.y() - LENS_R, 2 * LENS_R, 2 * LENS_R), BG)
         p.setRenderHint(QPainter.SmoothPixmapTransform, zoom < 3)
         p.drawImage(QRectF(c.x() - LENS_R, c.y() - LENS_R, 2 * LENS_R, 2 * LENS_R), self.img,
-                    QRectF(pt.x() - half, pt.y() - half, 2 * half, 2 * half))
+                    QRectF((pt.x() - half) * k, (pt.y() - half) * k, 2 * half * k, 2 * half * k))
         p.restore()
         p.setRenderHint(QPainter.Antialiasing)
         p.setBrush(Qt.NoBrush)
@@ -262,13 +267,13 @@ class Canvas(QWidget):
 
     # ----- мышь -----
     def _clamp(self, pt):
-        return QPointF(min(max(pt.x(), 0), self.img.width()), min(max(pt.y(), 0), self.img.height()))
+        return QPointF(min(max(pt.x(), 0), self.w), min(max(pt.y(), 0), self.h))
 
     def _color(self, pos):
         pt = self.to_img(pos)
-        x, y = int(pt.x()), int(pt.y())
-        if 0 <= x < self.img.width() and 0 <= y < self.img.height():
-            c = self.img.pixelColor(x, y)
+        if 0 <= pt.x() < self.w and 0 <= pt.y() < self.h:
+            k = self.img.width() / self.w
+            c = self.img.pixelColor(min(int(pt.x() * k), self.img.width() - 1), min(int(pt.y() * k), self.img.height() - 1))
             return '#%02X%02X%02X' % (c.red(), c.green(), c.blue())
         return ''
 
@@ -334,7 +339,7 @@ class Canvas(QWidget):
                     self.cutBoxed.emit(b.left(), b.top(), b.right(), b.bottom())
                 return
             pt = self.to_img(start)
-            if 0 <= pt.x() < self.img.width() and 0 <= pt.y() < self.img.height():
+            if 0 <= pt.x() < self.w and 0 <= pt.y() < self.h:
                 self.cutClicked.emit(pt.x(), pt.y(), 1 if button == Qt.LeftButton else 0)
             return
         if e.button() != Qt.LeftButton:

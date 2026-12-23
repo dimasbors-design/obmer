@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDialog, QDia
                                QVBoxLayout, QWidget)
 
 import ops
+from theme import ACCENTS, GROUNDS
 
 
 def qimage(im):
@@ -47,11 +48,11 @@ class ConvertDialog(QDialog):
     SIDES = [('Не уменьшать', 0), ('До 3840 точек (4K)', 3840), ('До 2560 точек', 2560),
              ('До 1920 точек (Full HD)', 1920), ('До 1280 точек (для отправки)', 1280), ('До 800 точек', 800)]
 
-    def __init__(self, parent, count):
+    def __init__(self, parent, count, picked=1):
         super().__init__(parent)
         self.setWindowTitle('В другой формат')
         lay = QVBoxLayout(self)
-        self.one = QRadioButton('Только этот снимок')
+        self.one = QRadioButton('Только этот снимок' if picked == 1 else 'Выбранные снимки (%d)' % picked)
         self.all = QRadioButton('Все снимки в списке (%d)' % count)
         self.one.setChecked(True)
         lay.addWidget(self.one)
@@ -274,6 +275,43 @@ class ButtonsDialog(QDialog):
 
     def choice(self):
         return [tid for tid, cb in self.boxes.items() if cb.isChecked()]
+
+
+class ColorDialog(QDialog):
+    """Цвет кнопок и фон, как в «Чистке PiCi». Меняются сразу, пока окно открыто."""
+
+    def __init__(self, parent, theme, apply):
+        super().__init__(parent)
+        self.setWindowTitle('Цвет программы')
+        self.now = [theme.accent_name, theme.ground_name]
+        lay = QVBoxLayout(self)
+        self.buttons = {}
+        for part, title, choice, color in ((0, 'Кнопки', ACCENTS, 1), (1, 'Фон', GROUNDS, 2)):
+            lay.addWidget(QLabel(title))
+            row = QHBoxLayout()
+            for name, got in choice.items():
+                b = QPushButton(got[0])
+                dark = QColor(got[color]).lightness() < 128
+                b.setStyleSheet('QPushButton { background: %s; color: %s; border: 3px solid transparent; min-width: 100px; }'
+                                'QPushButton:checked { border-color: #3b82f6; }' % (got[color], 'white' if dark else '#141414'))
+                b.setCheckable(True)
+                b.setChecked(name == self.now[part])
+                b.clicked.connect(lambda _=False, i=part, n=name: self.pick(i, n))
+                self.buttons[part, name] = b
+                row.addWidget(b)
+            lay.addLayout(row)
+        self.apply = apply
+        ok = QPushButton('Готово')
+        ok.setObjectName('primary')
+        ok.clicked.connect(self.accept)
+        lay.addSpacing(8)
+        lay.addWidget(ok)
+
+    def pick(self, part, name):
+        self.now[part] = name
+        for (i, n), b in self.buttons.items():
+            b.setChecked(n == self.now[i])
+        self.apply(*self.now)
 
 
 class PlaceBoard(QWidget):

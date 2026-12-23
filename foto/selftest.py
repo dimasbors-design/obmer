@@ -88,12 +88,13 @@ def run(report=None):
         for e in ('.jpg', '.png', '.webp', '.tif', '.bmp'):
             check('сохранить ' + e, lambda e=e: ops.save(im.convert('RGBA'), os.path.join(tmp, 'out' + e)))
         def trash():
-            from send2trash import send2trash
+            import files
             p = os.path.join(tmp, 'out.bmp')
-            send2trash(p)
+            where = files.trash(p, tmp)
             assert not os.path.exists(p)
-        if sys.platform == 'win32':
-            check('удалить в корзину', trash)
+            files.restore(p, where)
+            assert os.path.exists(p)
+        check('удалить в Корзину и вернуть', trash)
         check('модуль RAW', lambda: __import__('rawpy'))
         import cutout
         if cutout.available():

@@ -30,6 +30,8 @@ jobs:
         run: |
           python foto/tests/folder_check.py shots
           if ($LASTEXITCODE -ne 0) { exit 1 }
+          python foto/tests/edit_check.py shots
+          if ($LASTEXITCODE -ne 0) { exit 1 }
           python foto/tests/ui_check.py - shots
       - name: Сборка
         run: pyinstaller --noconfirm --windowed --name ProsmotrFoto --collect-all pillow_heif --collect-all rawpy --collect-all onnxruntime --add-data "foto/models;models" --exclude-module PySide6.QtTest foto/foto.py

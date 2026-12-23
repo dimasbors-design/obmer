@@ -72,7 +72,6 @@ for i in range(N):                        # чем больше номер, те
 
 app = QApplication(sys.argv[:1])
 app.setStyle('Fusion')
-app.setStyleSheet(foto.STYLE)
 w = foto.Window()
 w.resize(1500, 860)
 w.show()
@@ -124,9 +123,9 @@ check(w.idx == 0, 'снимок ещё не выбирали: показан с�
 keep = w.view[1200]
 w.load(1200)
 w.fresh = False
-w.sort.setCurrentIndex(1)
+w.set_sort(1)
 check(w.path() == keep and w.idx == N - 1 - 1200, 'при смене порядка снимок остаётся на экране')
-w.sort.setCurrentIndex(0)
+w.set_sort(0)
 
 w2 = scan.Dates(w.dates.path)
 loader.date_taken = lambda *a: check(False, 'дата прочитана заново')
@@ -161,14 +160,14 @@ for width in (1600, 1280, 1080, 900, 760, 620):
     width = w.width()                      # уже определённого предела окно не сжимается
     print('     %d: %s, %d кнопок, правый край %d' % (width, 'значки' if style == Qt.ToolButtonIconOnly else 'надписи', len(got), right))
     check(not ext and right < width, 'при ширине %d ничего не уходит за край' % width)
-    check('Ещё ▾' in got and 'Сохранить копию' in got and 'Удалить' in got, 'при ширине %d видны «Сохранить копию», «Удалить» и «Ещё»' % width)
-    check(w.sort.isVisible() and w.search.isVisible(), 'при ширине %d видны порядок и поиск' % width)
+    check('Ещё' in got and 'Править' in got and 'Удалить' in got, 'при ширине %d видны «Править», «Удалить» и «Ещё»' % width)
+    check('Порядок' in got and w.search.isVisible(), 'при ширине %d видны порядок и поиск' % width)
     if width >= 1080:
-        check(len(got) == 12, 'при ширине %d на месте все кнопки' % width)
-w.settings.setValue('bar', ','.join(t[0] for t in foto.TOOLS))
+        check(len(got) == 10, 'при ширине %d на месте все кнопки' % width)
+w.settings.setValue('bar2', ','.join(t[0] for t in foto.TOOLS))
 w.build_bar()
 got, ext, style, right = bar(900)
-check(not ext and 'Удалить' in got and 'Ещё ▾' in got, 'все 22 кнопки в узком окне: лишние ушли в «Ещё», на виду %d' % len(got))
+check(not ext and 'Удалить' in got and 'Ещё' in got, 'все 25 кнопок в узком окне: лишние ушли в «Ещё», на виду %d' % len(got))
 bar(1900)
 w.close()
 print('ГОТОВО')

@@ -10,11 +10,11 @@ import threading
 from PIL import Image, ImageChops, ImageFilter
 from PySide6.QtCore import (QDir, QModelIndex, QObject, QPointF, QProcess, QRectF, QRunnable, QSettings, QSize,
                             QStandardPaths, Qt, QThread, QThreadPool, QTimer, QUrl, Signal)
-from PySide6.QtGui import QAction, QColor, QDesktopServices, QIcon, QImage, QPainter, QPixmap
-from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QFileSystemModel, QFrame, QHBoxLayout,
+from PySide6.QtGui import QAction, QActionGroup, QColor, QDesktopServices, QIcon, QImage, QPainter, QPixmap
+from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QFileSystemModel, QFrame, QGridLayout, QHBoxLayout,
                                QHeaderView, QInputDialog, QLabel, QLineEdit, QListView, QListWidget, QListWidgetItem, QMainWindow,
-                               QMenu, QMessageBox, QProgressDialog, QPushButton, QSizePolicy, QSlider, QSplitter,
-                               QStackedWidget, QToolBar, QToolButton, QTreeView, QVBoxLayout, QWidget,
+                               QMenu, QMessageBox, QProgressDialog, QPushButton, QScrollArea, QSizePolicy, QSlider,
+                               QSplitter, QStackedWidget, QToolBar, QToolButton, QTreeView, QVBoxLayout, QWidget,
                                QWidgetAction)
 
 try:                                   # видео: если модуля нет, программа работает только с фото
@@ -25,44 +25,58 @@ except Exception:
     VIDEO = False
 
 import cutout
+import files
 import loader
 import ops
 import scan
 from canvas import Canvas
-from dialogs import ButtonsDialog, CombineDialog, ConvertDialog, PlaceDialog, PuzzleDialog, free_name, qimage
+from dialogs import (ButtonsDialog, ColorDialog, CombineDialog, ConvertDialog, PlaceDialog, PuzzleDialog, free_name,
+                     qimage)
+from edits import Steps
 from icons import TickBox, icon
 from legodialog import LegoDialog
+from theme import Stripes, Theme
+from tiles import Tiles
 
 APP = 'Просмотр фото'
-VERSION = '0.3'
+VERSION = '0.4'
 MAX_THUMBS = 1500       # сколько миниатюр держать в памяти (около 35 МБ)
 
-# кнопка: имя, надпись, подсказка, отмечаемая ли
+PREVIEW = 1800          # пока двигают ползунок, считаем снимок с такой длинной стороной
+
+# кнопка: имя, название, подсказка, отмечаемая ли
 TOOLS = [
+    ('lens', 'Лупа', 'Увеличение под курсором (L)', True),
+    ('compare', 'Сравнить', 'Сравнить шторкой: было и стало, а если правок нет, то с другим снимком', True),
+    ('info', 'Сведения', 'Сведения о снимке (I)', True),
+    ('slide', 'Слайд-шоу', 'Листать снимки автоматически', True),
+    ('full', 'Во весь экран', 'Во весь экран (F11), выход — Esc', False),
+    ('rename', 'Переименовать', 'Переименовать файл (F2)', False),
+    ('convert', 'В другой формат', 'Перевести в JPG, PNG, WebP и уменьшить для отправки', False),
+    ('move', 'Перенести в папку', 'Перенести файл в другую папку', False),
+    ('edit', 'Править', 'Все инструменты правки справа (E)', True),
+    ('delete', 'Удалить', 'Отправить файл в Корзину (Delete)', False),
     ('enhance', 'Улучшить', 'Улучшить снимок одним нажатием', False),
     ('color', 'Цвет', 'Яркость, контраст, цвет и резкость', True),
     ('effects', 'Эффекты', 'Рисунок карандашом, мультфильм и фильтры', True),
-    ('cut', 'Предмет', 'Выделить предмет щелчком: вырезать, вставить в другой снимок, обработать отдельно', True),
+    ('crop', 'Обрезать', 'Выделить область мышью и обрезать', True),
     ('rotate', 'Повернуть', 'Повернуть по часовой стрелке (R)', False),
     ('rotate_left', 'Повернуть влево', 'Повернуть против часовой стрелки', False),
     ('flip', 'Отразить', 'Отразить слева направо', False),
-    ('crop', 'Обрезать', 'Выделить область мышью и обрезать', True),
+    ('cut', 'Предмет', 'Выделить предмет щелчком: вырезать, вставить в другой снимок, обработать отдельно', True),
     ('combine', 'Совместить', 'Соединить с другим снимком: рядом, друг под другом или наложением', False),
-    ('compare', 'Сравнить', 'Сравнить два снимка шторкой: было и стало', True),
-    ('lens', 'Лупа', 'Увеличение под курсором (L)', True),
-    ('pick', 'Пипетка', 'Узнать цвет точки', True),
-    ('puzzle', 'Пазл', 'Разрезать снимок на кусочки и собрать', False),
     ('lego', 'Собрать из кубиков', 'Картина из лего: список деталей и схема сборки', False),
-    ('info', 'Сведения', 'Сведения о снимке (I)', True),
+    ('puzzle', 'Пазл', 'Разрезать снимок на кусочки и собрать', False),
+    ('pick', 'Пипетка', 'Узнать цвет точки', True),
+    ('undo', 'Отменить шаг', 'Отменить последний шаг правки (Ctrl+Z)', False),
+    ('reset', 'Сбросить правки', 'Вернуть снимок как в файле. Ctrl+Z отменит и это', False),
     ('save', 'Сохранить копию', 'Сохранить правки отдельным файлом рядом с исходным (Ctrl+S)', False),
-    ('undo', 'Отменить правки', 'Вернуть снимок как был', False),
-    ('convert', 'В другой формат', 'Перевести в JPG, PNG, WebP и уменьшить для отправки', False),
-    ('rename', 'Переименовать', 'Переименовать файл (F2)', False),
-    ('delete', 'Удалить', 'Удалить файл в корзину (Delete)', False),
-    ('slide', 'Слайд-шоу', 'Листать снимки автоматически', True),
-    ('full', 'Во весь экран', 'Во весь экран (F11), выход — Esc', False),
 ]
-DEFAULT_BAR = ['enhance', 'color', 'effects', 'cut', 'rotate', 'lens', 'info', 'save', 'delete']
+SHORT = {'rotate_left': 'Влево', 'lego': 'Кубики', 'move': 'В папку', 'convert': 'В формат', 'full': 'Весь экран'}
+PANEL = ['enhance', 'color', 'effects', 'crop', 'rotate', 'rotate_left', 'flip', 'cut', 'combine', 'lego', 'puzzle', 'pick']
+TOOL_PAGES = ['color', 'effects', 'cut']
+DEFAULT_BAR = ['lens', 'compare', 'info', 'edit', 'delete']
+TILE_TOOLS = ('info', 'rename', 'convert', 'move', 'delete', 'full')    # работают прямо в плитке
 CUT_HINT = ('Обведите предмет рамкой или щёлкните по нему: программа найдёт его границы. '
             'Ещё щелчок добавляет часть предмета, щелчок правой кнопкой убирает лишнее.')
 SCOPES = ['Ко всему снимку', 'Только к предмету', 'Только к фону']
@@ -70,63 +84,34 @@ SORTS = ['Сначала новые', 'Сначала старые', 'По им�
 SLIDERS = [('brightness', 'Яркость'), ('contrast', 'Контраст'), ('saturation', 'Насыщенность'),
            ('warmth', 'Теплее / холоднее'), ('sharpness', 'Резкость')]
 KEYS_HELP = '''← →  листать снимки (или стрелки у краёв снимка)
+T  плитка и обратно
 Пробел  следующий снимок; на видео — пауза и пуск
 Колесо мыши  приблизить и отдалить
 Двойной щелчок  настоящий размер и обратно
 L  лупа под курсором
 R  повернуть
 I  сведения о снимке
+E  инструменты правки
+Ctrl+Z  отменить шаг правки, а если правок нет, вернуть удалённый или перенесённый файл
 Ctrl+S  сохранить копию с правками
 Ctrl+O  открыть снимок и всю его папку
 F2  переименовать
-Delete  удалить в корзину
+Delete  удалить в Корзину
 F11  во весь экран
-Esc  выйти из режима'''
+Esc  выйти из режима, потом в плитку
 
-STYLE = '''
-QWidget { background: #18181b; color: #e4e4e7; font-size: 13px; }
-QToolBar { background: #232327; border: 0; padding: 5px; spacing: 3px; }
-QToolButton { padding: 6px 10px; border-radius: 6px; background: transparent; }
-QToolButton:hover { background: #34343a; }
-QToolButton:checked { background: #3b82f6; color: white; }
-QToolButton::menu-indicator { image: none; }
-QLineEdit, QComboBox { background: #2c2c31; border: 1px solid #3f3f46; border-radius: 6px; padding: 4px 8px; }
-QComboBox QAbstractItemView { background: #2c2c31; selection-background-color: #3b82f6; }
-QPushButton { background: #34343a; border: 0; border-radius: 6px; padding: 7px 12px; }
-QPushButton:hover { background: #44444b; }
-QPushButton:disabled { color: #71717a; }
-QPushButton#primary { background: #3b82f6; color: white; }
-QListWidget { background: #1f1f23; border: 0; outline: 0; }
-QListWidget::item { border-radius: 4px; }
-QListWidget::item:selected { background: #3b82f6; color: white; }
-QMenu { background: #232327; border: 1px solid #3f3f46; }
-QMenu::item { padding: 6px 24px; background: transparent; }
-QMenu::item:selected { background: #3b82f6; }
-QLabel#status, QLabel#zoom { background: #1f1f23; color: #a1a1aa; padding: 4px 10px; }
-QFrame#side { background: #1f1f23; }
-QFrame#folders, QTreeView { background: #1f1f23; border: 0; outline: 0; }
-QFrame#folders QCheckBox { background: transparent; padding: 4px 2px; }
-QTreeView::item { padding: 3px 2px; }
-QTreeView::item:selected { background: #3b82f6; color: white; }
-QSplitter::handle { background: #2c2c31; }
-QFrame#side QLabel, QFrame#side QStackedWidget, QFrame#side QStackedWidget > QWidget { background: #1f1f23; }
-QLabel#title { font-size: 15px; font-weight: bold; }
-QCheckBox::indicator, QRadioButton::indicator { width: 14px; height: 14px; border: 1px solid #71717a; background: #2c2c31; }
-QRadioButton::indicator { border-radius: 8px; }
-QCheckBox::indicator { border-radius: 3px; }
-QCheckBox::indicator:checked, QRadioButton::indicator:checked { background: #3b82f6; border-color: #93c5fd; }
-QScrollBar:horizontal { height: 10px; background: #1f1f23; }
-QScrollBar:vertical { width: 10px; background: #1f1f23; }
-QScrollBar::handle { background: #52525b; border-radius: 4px; min-width: 30px; min-height: 30px; }
-QScrollBar::handle:hover { background: #71717a; }
-QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }
-QScrollBar::add-page, QScrollBar::sub-page { background: none; }
-QToolTip { background: #2c2c31; color: #e4e4e7; border: 1px solid #3f3f46; }
-'''
-
+В плитке:
+Ctrl+A  выбрать все, Shift и Ctrl со щелчком  выбрать несколько
+Enter или двойной щелчок  открыть снимок'''
 
 def natural(name):
     return [int(s) if s.isdigit() else s for s in re.split(r'(\d+)', name.lower())]
+
+
+def count_text(n):
+    """«1 файл», «3 файла», «12 файлов»."""
+    k = n % 10 if n % 100 not in (11, 12, 13, 14) else 0
+    return '%d %s' % (n, 'файл' if k == 1 else 'файла' if k in (2, 3, 4) else 'файлов')
 
 
 def same_folder(a, b):
@@ -150,6 +135,25 @@ def exif_bytes(path):
         return None
 
 
+def plain_icon(pm):
+    """Миниатюра, которую список не перекрашивает, когда она выбрана."""
+    out = QIcon(pm)
+    out.addPixmap(pm, QIcon.Selected)
+    return out
+
+
+class Loose(QWidget):
+    """Страница, которая не мешает сделать окно узким."""
+    resized = Signal(int)
+
+    def minimumSizeHint(self):
+        return QSize(320, 240)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self.resized.emit(self.width())
+
+
 class ThumbSignal(QObject):
     done = Signal(int, str, QImage)
 
@@ -170,6 +174,33 @@ class ThumbJob(QRunnable):
             pass
 
 
+class FullSignal(QObject):
+    done = Signal(int, QImage, object)
+
+
+class FullJob(QRunnable):
+    """Снимок со всеми правками в полном размере, в фоне: пока он считается, на экране уменьшенный."""
+
+    def __init__(self, sig, ticket, base, fx, fx_im, power, adj, mask):
+        super().__init__()
+        self.sig, self.ticket, self.base, self.fx, self.fx_im = sig, ticket, base, fx, fx_im
+        self.power, self.adj, self.mask = power, adj, mask
+
+    def run(self):
+        ready = None
+        try:
+            if self.fx and self.fx_im is None:
+                self.fx_im = ops.effect(self.base, self.fx)
+                ready = (self.base, self.fx, self.fx_im)
+            q = qimage(ops.apply(self.base, self.adj, self.fx_im, self.power, self.mask))
+        except Exception:               # не хватило памяти: на экране останется уменьшенный
+            q = QImage()
+        try:
+            self.sig.done.emit(self.ticket, q, ready)
+        except RuntimeError:            # окно уже закрыто
+            pass
+
+
 class ScanSignal(QObject):
     """Вести от фонового чтения папки: собран список, сколько дат осталось, всё готово."""
     listed = Signal(object)
@@ -184,6 +215,7 @@ class Window(QMainWindow):
         self.resize(1280, 820)
         self.setAcceptDrops(True)
         self.settings = QSettings('DomoPlan', 'Foto')
+        self.theme = Theme(self.settings.value('accent', 'orange'), self.settings.value('ground', 'dark'))
         self.folder = ''
         self.scan = None        # чтение открытой папки, см. scan.py
         self.scan_left = 0      # сколько дат съёмки ещё не прочитано
@@ -209,6 +241,12 @@ class Window(QMainWindow):
         self.cut_mask = None    # маска предмета (уменьшенная), None — ничего не выделено
         self.cut_full = None    # она же в размер снимка
         self.cut_emb = None     # (снимок, для которого сеть уже «изучила» картинку, её результат)
+        self.steps = Steps()    # шаги правки для Ctrl+Z
+        self.file_log = []      # удалённое и перенесённое за этот запуск: (что сделано, [(где был, где теперь)])
+        self.small = None       # (снимок, он же уменьшенный) для быстрых ползунков
+        self.fx_small = None
+        self.ticket = 0         # номер последней правки: опоздавшие картинки в полном размере не показываем
+        self.full_busy = False
         self.scope = 0          # к чему применять правки: 0 всё, 1 предмет, 2 фон
         self.picker = None
         self.sam_proc = None
@@ -226,8 +264,13 @@ class Window(QMainWindow):
         self.pool.setThreadPriority(QThread.LowPriority)    # миниатюры не мешают остальной работе
         self.thumb_sig = ThumbSignal()
         self.thumb_sig.done.connect(self.thumb_done)
-        self.blank = QPixmap(96, 64)
-        self.blank.fill(QColor(44, 44, 49))
+        self.full_sig = FullSignal()
+        self.full_sig.done.connect(self.full_done)
+        self.full_pool = QThreadPool()
+        self.full_pool.setMaxThreadCount(1)
+        blank = QPixmap(96, 64)
+        blank.fill(QColor(127, 127, 127, 40))
+        self.blank = plain_icon(blank)
 
         self.canvas = Canvas()
         self.canvas.hint = ('Нажмите здесь и выберите любой снимок:\nвместе с ним откроются все снимки его папки.\n\n'
@@ -242,6 +285,7 @@ class Window(QMainWindow):
         self.canvas.cutBoxed.connect(self.cut_boxed)
 
         self.strip = QListWidget()
+        self.strip.setObjectName('strip')
         self.strip.setViewMode(QListView.IconMode)
         self.strip.setFlow(QListView.LeftToRight)
         self.strip.setWrapping(False)
@@ -256,19 +300,30 @@ class Window(QMainWindow):
         self.strip.horizontalScrollBar().valueChanged.connect(lambda *_: self.thumb_timer.start(60))
 
         self.status = QLabel(' ')
-        self.status.setObjectName('status')
         self.status.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
         self.zoom_label = QLabel(' ')
-        self.zoom_label.setObjectName('zoom')
+        self.note = QLabel()                   # «Фото в Корзине» и кнопка «Вернуть»
+        self.back_btn = QPushButton('Вернуть  Ctrl+Z')
+        self.back_btn.setObjectName('back')
+        self.back_btn.setToolTip('Вернуть файлы туда, где они были')
+        self.back_btn.setCursor(Qt.PointingHandCursor)
+        self.back_btn.setFocusPolicy(Qt.NoFocus)
+        self.back_btn.clicked.connect(self.undo_files)
 
         self.side = self.build_side()
         self.side.hide()
 
         self.stack = QStackedWidget()          # поле снимка или видео
         self.stack.addWidget(self.canvas)
-        self.video_icon = QIcon(self.video_tile())
+        self.video_icon = plain_icon(self.video_tile())
         if VIDEO:
             self.stack.addWidget(self.build_video())
+        self.tiles = Tiles(self.theme, int(self.settings.value('tile', 180)))
+        self.tiles.opened.connect(self.open_tile)
+        self.tiles.asked.connect(lambda tid: self.act[tid].trigger())
+        self.tiles.changed.connect(self.tile_changed)
+        self.tiles.size.valueChanged.connect(lambda v: self.settings.setValue('tile', v))
+        self.stack.addWidget(self.tiles)
         mid = QHBoxLayout()
         mid.setContentsMargins(0, 0, 0, 0)
         mid.setSpacing(0)
@@ -278,8 +333,13 @@ class Window(QMainWindow):
         line.setContentsMargins(0, 0, 0, 0)
         line.setSpacing(0)
         line.addWidget(self.status, 1)
+        line.addWidget(self.note)
+        line.addWidget(self.back_btn)
         line.addWidget(self.zoom_label)
+        self.note.hide()
+        self.back_btn.hide()
         self.status_row = QWidget()
+        self.status_row.setObjectName('statusRow')
         self.status_row.setLayout(line)
         lay = QVBoxLayout()
         lay.setContentsMargins(0, 0, 0, 0)
@@ -307,43 +367,69 @@ class Window(QMainWindow):
             a = QAction(text, self)
             a.setToolTip(tip)
             a.setCheckable(checkable)
-            a.setIcon(icon(tid))
-            a.triggered.connect(getattr(self, 'do_' + tid))
+            a.setIconText(SHORT.get(tid, text))
+            a.triggered.connect(lambda on=False, t=tid: self.run_tool(t, on))
             self.act[tid] = a
         self.act['lens'].setChecked(self.canvas.lens)
-        self.folders_act = QAction(icon('folders'), 'Папки', self)
+        for b in self.panel_btns:              # панель справа собрана раньше, чем появились сами действия
+            b.setDefaultAction(self.act[b.property('tool')])
+        self.folders_act = QAction('Папки', self)
         self.folders_act.setToolTip('Показать или убрать папки слева')
         self.folders_act.setCheckable(True)
         self.folders_act.setChecked(self.settings.value('folders', 'true') == 'true')
         self.folders_act.toggled.connect(self.folders_toggled)
         self.folders.setVisible(self.folders_act.isChecked())
+        self.open_act = QAction('Открыть', self)
+        self.open_act.setToolTip('Выбрать снимок: вместе с ним откроются все снимки его папки (Ctrl+O)')
+        self.open_act.triggered.connect(self.open_dialog)
+        self.tiles_act = QAction('Плитка', self)
+        self.tiles_act.setToolTip('Все снимки сразу: выбрать несколько, удалить, перенести, перевести в другой формат (T)')
+        self.tiles_act.setCheckable(True)
+        self.tiles_act.triggered.connect(self.do_tiles)
+        self.sort_mode = int(self.settings.value('sort', 0))
+        self.sort_act = QAction('Порядок', self)
+        menu = QMenu(self)
+        self.sort_group = QActionGroup(self)
+        for i, text in enumerate(SORTS):
+            a = menu.addAction(text)
+            a.setCheckable(True)
+            a.setChecked(i == self.sort_mode)
+            a.triggered.connect(lambda _=False, i=i: self.set_sort(i))
+            self.sort_group.addAction(a)
+        self.sort_act.setMenu(menu)
+        self.sort_act.setToolTip('Порядок снимков: ' + SORTS[self.sort_mode].lower())
+        self.more_act = QAction('Ещё', self)
+        self.more_act.setToolTip('Остальные действия и настройки')
         self.bar = QToolBar()
         self.bar.setMovable(False)
-        self.bar.setIconSize(QSize(20, 20))
+        self.bar.setIconSize(QSize(24, 24))
         self.bar.setContextMenuPolicy(Qt.PreventContextMenu)
+        self.stripes = Stripes(self.theme.stripe)
+        top = QToolBar()
+        top.setMovable(False)
+        top.setContextMenuPolicy(Qt.PreventContextMenu)
+        top.setStyleSheet('QToolBar { padding: 0; border: 0; spacing: 0; }')
+        top.addWidget(self.stripes)
+        self.stripes.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.stripes_bar = top
+        self.addToolBar(top)
+        self.addToolBarBreak()
         self.addToolBar(self.bar)
-        self.sort = QComboBox()
-        self.sort.addItems(SORTS)
-        self.sort.setCurrentIndex(int(self.settings.value('sort', 0)))
-        self.sort.setToolTip('Порядок снимков')
-        self.sort.currentIndexChanged.connect(self.sort_changed)
         self.search = QLineEdit()
         self.search.setPlaceholderText('Поиск по имени')
         self.search.setClearButtonEnabled(True)
-        self.search.setFixedWidth(170)
         self.search.textChanged.connect(lambda *_: self.refill(self.path()))
         self.search.returnPressed.connect(self.canvas.setFocus)
-        self.bar_fields = []                   # одни и те же на всё время: полосу собирают заново много раз
-        for field in (self.sort, self.search):
-            a = QWidgetAction(self)
-            a.setDefaultWidget(field)
-            self.bar_fields.append(a)
-        self.build_bar()
+        self.search_act = QWidgetAction(self)      # один и тот же на всё время: полосу собирают заново много раз
+        self.search_act.setDefaultWidget(self.search)
+        self.paint_theme()
 
         self.render_timer = QTimer(self, singleShot=True, timeout=self.render)
         self.thumb_timer = QTimer(self, singleShot=True, timeout=self.ask_thumbs)
         self.anim_timer = QTimer(self, singleShot=True, timeout=self.next_frame)
         self.slide_timer = QTimer(self, interval=3500, timeout=self.slide_tick)
+        self.full_timer = QTimer(self, singleShot=True, interval=350, timeout=self.start_full)
+        self.note_timer = QTimer(self, singleShot=True, interval=20000, timeout=self.hide_note)
         self.update_actions()
 
     # ---------- видео ----------
@@ -360,7 +446,8 @@ class Window(QMainWindow):
         return pm
 
     def build_video(self):
-        page = QWidget()
+        page = Loose()
+        page.resized.connect(self.fit_video)
         lay = QVBoxLayout(page)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
@@ -398,7 +485,8 @@ class Window(QMainWindow):
         row.addWidget(self.seek, 1)
         row.addWidget(self.time_label)
         row.addSpacing(14)
-        row.addWidget(QLabel('Звук'))
+        self.volume_label = QLabel('Звук')
+        row.addWidget(self.volume_label)
         row.addWidget(self.volume)
         row.addWidget(nxt)
         lay.addLayout(row)
@@ -416,6 +504,11 @@ class Window(QMainWindow):
         self.player.mediaStatusChanged.connect(self.video_status)
         self.player.errorOccurred.connect(self.video_failed)
         return page
+
+    def fit_video(self, width):
+        """В узком окне под видео остаются пуск, перемотка и листание."""
+        for w in (self.volume_label, self.volume):
+            w.setVisible(width > 640)
 
     @staticmethod
     def clock(ms):
@@ -468,7 +561,8 @@ class Window(QMainWindow):
             self.video = None
             self.player.stop()
             self.player.setSource(QUrl())
-        self.stack.setCurrentIndex(0)
+        if not self.tiling():
+            self.stack.setCurrentWidget(self.canvas)
 
     def slide_tick(self):
         if self.video and not self.video_error and self.player.playbackState() == QMediaPlayer.PlayingState:
@@ -586,7 +680,7 @@ class Window(QMainWindow):
     # ---------- верхняя полоса ----------
     def build_bar(self):
         """Прикинуть, сколько места займёт полоса с надписями, со значками и с убранными в «Ещё» кнопками."""
-        shown = self.settings.value('bar')
+        shown = self.settings.value('bar2')
         self.shown = shown.split(',') if isinstance(shown, str) else DEFAULT_BAR
         self.bar_levels = []                   # (нужная ширина, с надписями ли, какие кнопки на виду)
         self.bar_now = None
@@ -594,7 +688,7 @@ class Window(QMainWindow):
         self.bar_levels.append((self.fill_bar(True, tools), True, tools))
         while True:
             self.bar_levels.append((self.fill_bar(False, tools), False, tools))
-            extra = [t for t in tools if t not in ('save', 'delete')]     # эти две уходят последними
+            extra = [t for t in tools if t not in ('edit', 'delete')]     # эти две уходят последними
             if not tools:
                 break
             tools = [t for t in tools if t != (extra or tools)[-1]]
@@ -615,72 +709,131 @@ class Window(QMainWindow):
     def fill_bar(self, text, shown):
         """Собрать полосу заново. Возвращает ширину, которая ей нужна."""
         self.bar.clear()
-        self.bar.setToolButtonStyle(Qt.ToolButtonTextOnly if text else Qt.ToolButtonIconOnly)
-        self.search.setFixedWidth(170 if text else 130)
-        self.bar.addAction(self.folders_act)
-        a = self.bar.addAction(icon('open'), 'Открыть')
-        a.setToolTip('Выбрать снимок: вместе с ним откроются все снимки его папки (Ctrl+O)')
-        a.triggered.connect(self.open_dialog)
-        self.bar.addActions(self.bar_fields)
+        self.bar.setToolButtonStyle(Qt.ToolButtonTextUnderIcon if text else Qt.ToolButtonIconOnly)
+        self.search.setFixedWidth(200 if text else 130)
+        self.bar.addActions([self.folders_act, self.open_act, self.tiles_act, self.sort_act, self.search_act])
         gap = QWidget()
         gap.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         gap.setStyleSheet('background: transparent')
         self.bar.addWidget(gap)
+        for tid in shown:
+            if tid == 'edit' and shown[0] != 'edit':
+                self.bar.addSeparator()
+            self.bar.addAction(self.act[tid])
         menu = QMenu(self)
-        for tid, *_ in TOOLS:
-            if tid in shown:
-                self.bar.addAction(self.act[tid])
-            else:
+        for tid, *_ in TOOLS:                  # то, что и так видно в панели «Править», сюда не повторяем
+            if tid not in shown and tid not in PANEL and tid not in ('undo', 'reset', 'save'):
                 menu.addAction(self.act[tid])
         menu.addSeparator()
         menu.addAction('Открыть папку целиком…', self.open_folder_dialog)
         menu.addAction('Какие кнопки показывать…', self.choose_buttons)
+        menu.addAction('Цвет программы…', self.choose_colors)
         menu.addAction('Клавиши', lambda: QMessageBox.information(self, 'Клавиши', KEYS_HELP))
-        more = QToolButton()
-        more.setText('Ещё ▾')
-        more.setPopupMode(QToolButton.InstantPopup)
-        more.setMenu(menu)
-        self.bar.addWidget(more)
+        self.more_act.setMenu(menu)
+        self.bar.addAction(self.more_act)
+        for a in (self.sort_act, self.more_act):
+            self.bar.widgetForAction(a).setPopupMode(QToolButton.InstantPopup)
         for w in self.bar.findChildren(QWidget):
+            w.setFocusPolicy(Qt.NoFocus if w is not self.search else Qt.ClickFocus)
             w.ensurePolished()                 # без этого ширина считается без отступов
         self.bar.layout().invalidate()
         return self.bar.sizeHint().width()
 
+    # ---------- цвет программы ----------
+    def paint_theme(self):
+        """Раскрасить окно в выбранные цвета."""
+        t = self.theme
+        QApplication.instance().setStyleSheet(t.style())
+        def look(name):
+            return icon(name, t.ink, t.off, '#141414')
+        for tid, a in self.act.items():
+            a.setIcon(look(tid))
+        for name, a in (('folders', self.folders_act), ('open', self.open_act), ('tiles', self.tiles_act),
+                        ('sort', self.sort_act), ('more', self.more_act)):
+            a.setIcon(look(name))
+        self.stripes.color = QColor(t.stripe)
+        self.stripes.update()
+        self.tiles.theme = t
+        self.tiles.view.viewport().update()
+        self.build_bar()
+
+    def choose_colors(self):
+        ColorDialog(self, self.theme, self.set_theme).exec()
+
+    def set_theme(self, accent, ground):
+        self.settings.setValue('accent', accent)
+        self.settings.setValue('ground', ground)
+        self.theme = Theme(accent, ground)
+        self.paint_theme()
+
     def choose_buttons(self):
         d = ButtonsDialog(self, TOOLS, self.shown)
         if d.exec():
-            self.settings.setValue('bar', ','.join(d.choice()))
+            self.settings.setValue('bar2', ','.join(d.choice()))
             self.build_bar()
 
+    def run_tool(self, tid, on=False):
+        """Нажата кнопка. Правка и просмотр в плитке не работают, поэтому сначала открывается сам снимок."""
+        if self.tiling() and tid not in TILE_TOOLS and not self.leave_tiles():
+            self.act[tid].setChecked(False)
+            return
+        getattr(self, 'do_' + tid)(on)
+
     def update_actions(self):
-        has = self.base is not None
+        tiling = self.tiling()
+        has = self.base is not None or tiling and bool(self.view)
+        picked = len(self.targets())
         for tid, a in self.act.items():
-            if tid in ('rename', 'delete', 'slide', 'info'):
-                a.setEnabled(self.path() is not None)      # это работает и для видео
+            if tid in ('rename', 'info'):
+                a.setEnabled(picked == 1)
+            elif tid in ('delete', 'move', 'convert') and tiling or tid in ('delete', 'move'):
+                a.setEnabled(picked > 0)
+            elif tid == 'slide':
+                a.setEnabled(bool(self.view))
             elif tid not in ('lens', 'full'):
                 a.setEnabled(has)
         dirty = self.dirty()
         self.act['save'].setEnabled(dirty)
-        self.act['undo'].setEnabled(dirty)
-        self.save_btn.setEnabled(dirty)
-        self.undo_btn.setEnabled(dirty)
+        self.act['reset'].setEnabled(dirty)
+        self.act['undo'].setEnabled(len(self.steps) > 0)
+        for b, tid in ((self.save_btn, 'save'), (self.undo_btn, 'undo'), (self.reset_btn, 'reset')):
+            b.setEnabled(self.act[tid].isEnabled())
         for b in self.cut_btns:
             b.setEnabled(self.cut_mask is not None)
         self.scope_box.setEnabled(self.cut_mask is not None)
+        for w in list(self.sliders.values()) + [self.fx_list]:
+            w.setEnabled(self.base is not None)
+        self.fx_power.setEnabled(bool(self.fx))
+        self.show_steps()
+
+    def show_steps(self):
+        """Список шагов под инструментами: столько последних, сколько влезает."""
+        got = list(enumerate(self.steps.titles(), 1))
+        room = 5 if self.height() > 860 else 2 if self.height() > 740 else 1
+        if not got:
+            text = 'Исходный файл не меняется, правки идут в копию.'
+        else:
+            text = '\n'.join('%d. %s' % s for s in got[-room:])
+            if len(got) > room > 1:
+                text = '…\n' + text
+        self.steps_label.setText(text)
 
     # ---------- боковая панель ----------
     def build_side(self):
         side = QFrame()
         side.setObjectName('side')
-        side.setFixedWidth(290)
+        side.setFixedWidth(340)
         lay = QVBoxLayout(side)
+        lay.setContentsMargins(12, 10, 12, 12)
+        lay.setSpacing(8)
         self.side_title = QLabel()
         self.side_title.setObjectName('title')
         lay.addWidget(self.side_title)
-        self.pages = QStackedWidget()
-        lay.addWidget(self.pages, 1)
+        self.side_stack = QStackedWidget()                # сведения или правка
+        lay.addWidget(self.side_stack, 1)
 
         page = QWidget()                                  # сведения
+        page.setObjectName('page')
         pl = QVBoxLayout(page)
         pl.setContentsMargins(0, 0, 0, 0)
         self.info_text = QLabel()
@@ -692,114 +845,219 @@ class Window(QMainWindow):
         self.map_btn.clicked.connect(self.open_map)
         pl.addWidget(self.map_btn)
         pl.addStretch()
-        self.pages.addWidget(page)
+        self.side_stack.addWidget(page)
 
-        page = QWidget()                                  # цвет
-        pl = QVBoxLayout(page)
-        pl.setContentsMargins(0, 0, 0, 0)
-        auto = QPushButton('Улучшить автоматически')
-        auto.clicked.connect(self.do_enhance)
-        pl.addWidget(auto)
-        self.sliders = {}
-        for key, text in SLIDERS:
-            pl.addWidget(QLabel(text))
+        edit = QWidget()                                  # правка: все инструменты сразу
+        edit.setObjectName('page')
+        el = QVBoxLayout(edit)
+        el.setContentsMargins(0, 0, 0, 0)
+        el.setSpacing(8)
+        grid = QGridLayout()
+        grid.setSpacing(5)
+        self.panel_btns = []
+        for i, tid in enumerate(PANEL):
+            b = QToolButton()
+            b.setProperty('tool', tid)
+            b.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
+            b.setIconSize(QSize(22, 22))
+            b.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+            b.setFixedHeight(52)
+            b.setFocusPolicy(Qt.NoFocus)
+            self.panel_btns.append(b)
+            grid.addWidget(b, i // 4, i % 4)
+        el.addLayout(grid)
+        self.pages = QStackedWidget()                     # настройки выбранного инструмента
+        el.addWidget(self.pages, 1)
+        for build in (self.build_color, self.build_effects, self.build_cut):
+            self.pages.addWidget(build())
+        self.steps_label = QLabel()
+        self.steps_label.setObjectName('steps')
+        self.steps_label.setWordWrap(True)
+        self.steps_label.setToolTip('Шаги правки')
+        el.addWidget(self.steps_label)
+        row = QHBoxLayout()
+        row.setSpacing(6)
+        self.undo_btn = QPushButton('Отменить шаг  Ctrl+Z')
+        self.undo_btn.setToolTip('Отменить последний шаг правки (Ctrl+Z)')
+        self.undo_btn.clicked.connect(self.do_undo)
+        self.reset_btn = QPushButton('Сбросить')
+        self.reset_btn.setToolTip('Вернуть снимок как в файле. Ctrl+Z отменит и это')
+        self.reset_btn.clicked.connect(self.do_reset)
+        row.addWidget(self.undo_btn, 1)
+        row.addWidget(self.reset_btn)
+        el.addLayout(row)
+        self.save_btn = QPushButton('Сохранить копию')
+        self.save_btn.setObjectName('primary')
+        self.save_btn.setToolTip('Сохранить правки отдельным файлом рядом с исходным (Ctrl+S)')
+        self.save_btn.clicked.connect(self.do_save)
+        el.addWidget(self.save_btn)
+        for b in (self.undo_btn, self.reset_btn, self.save_btn):
+            b.setFocusPolicy(Qt.NoFocus)
+        self.side_stack.addWidget(edit)
+        self.tool = 'color'
+        return side
+
+    @staticmethod
+    def scroll_page():
+        """Страница настроек: в невысоком окне прокручивается, а не распирает его."""
+        page = QWidget()
+        page.setObjectName('page')
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(0, 0, 4, 0)
+        lay.setSpacing(6)
+        area = QScrollArea()
+        area.setWidgetResizable(True)
+        area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        area.setWidget(page)
+        return area, lay
+
+    def build_color(self):
+        area, lay = self.scroll_page()
+        self.sliders, self.slider_values = {}, {}
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(8)
+        grid.setVerticalSpacing(10)
+        for i, (key, text) in enumerate(SLIDERS):
             s = QSlider(Qt.Horizontal)
             s.setRange(-100, 100)
+            s.setFocusPolicy(Qt.NoFocus)
+            s.setToolTip('%s: ползунок посередине ничего не меняет' % text)
             s.valueChanged.connect(lambda v, k=key: self.slider_moved(k, v))
-            self.sliders[key] = s
-            pl.addWidget(s)
-        pl.addStretch()
-        self.pages.addWidget(page)
+            num = QLabel('0')
+            num.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            num.setFixedWidth(36)
+            self.sliders[key], self.slider_values[key] = s, num
+            grid.addWidget(QLabel(text), i, 0)
+            grid.addWidget(s, i, 1)
+            grid.addWidget(num, i, 2)
+        grid.setColumnStretch(1, 1)
+        lay.addLayout(grid)
+        lay.addStretch()
+        return area
 
-        page = QWidget()                                  # эффекты
+    def build_effects(self):
+        page = QWidget()
+        page.setObjectName('page')
         pl = QVBoxLayout(page)
         pl.setContentsMargins(0, 0, 0, 0)
         self.fx_list = QListWidget()
         self.fx_list.setViewMode(QListView.IconMode)
         self.fx_list.setMovement(QListView.Static)
         self.fx_list.setResizeMode(QListView.Adjust)
-        self.fx_list.setIconSize(QSize(112, 76))
-        self.fx_list.setGridSize(QSize(126, 104))
+        self.fx_list.setIconSize(QSize(88, 60))
+        self.fx_list.setGridSize(QSize(97, 86))
+        self.fx_list.setTextElideMode(Qt.ElideRight)
+        self.fx_list.setStyleSheet('font-size: 11px')
         self.fx_list.setFocusPolicy(Qt.NoFocus)
         self.fx_list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.fx_list.currentRowChanged.connect(self.fx_chosen)
         pl.addWidget(self.fx_list, 1)
-        pl.addWidget(QLabel('Сила эффекта'))
+        row = QHBoxLayout()
+        row.addWidget(QLabel('Сила'))
         self.fx_power = QSlider(Qt.Horizontal)
         self.fx_power.setRange(10, 100)
         self.fx_power.setValue(100)
-        self.fx_power.valueChanged.connect(lambda *_: self.render_timer.start(80))
-        pl.addWidget(self.fx_power)
-        self.pages.addWidget(page)
+        self.fx_power.setFocusPolicy(Qt.NoFocus)
+        self.fx_power.setToolTip('Насколько заметен эффект')
+        self.fx_was = 100                                 # сила до того, как ползунок сдвинули
+        self.fx_power.valueChanged.connect(self.fx_power_moved)
+        row.addWidget(self.fx_power, 1)
+        pl.addLayout(row)
+        return page
 
-        page = QWidget()                                  # предмет
-        pl = QVBoxLayout(page)
-        pl.setContentsMargins(0, 0, 0, 0)
+    def build_cut(self):
+        area, pl = self.scroll_page()
         hint = QLabel(CUT_HINT)
         hint.setWordWrap(True)
+        hint.setObjectName('muted')
         pl.addWidget(hint)
         self.cut_btns = []
-        for text, fn in (('Сбросить выделение', self.cut_reset), ('Оставить только предмет', self.cut_keep),
-                         ('Размыть фон', self.cut_blur), ('Вставить в другой снимок…', self.cut_paste),
-                         ('Копировать предмет', self.cut_copy), ('Сохранить предмет в файл', self.cut_save)):
+        grid = QGridLayout()
+        grid.setSpacing(6)
+        for i, (text, tip, fn) in enumerate((
+                ('Без фона', 'Оставить только предмет, фон станет прозрачным', self.cut_keep),
+                ('Размыть фон', 'Предмет останется чётким', self.cut_blur),
+                ('Вставить в…', 'Вставить предмет в другой снимок', self.cut_paste),
+                ('Копировать', 'Скопировать предмет, чтобы вставить в другую программу', self.cut_copy),
+                ('В файл', 'Сохранить предмет без фона отдельным файлом', self.cut_save),
+                ('Снять рамку', 'Сбросить выделение', self.cut_reset))):
             b = QPushButton(text)
+            b.setToolTip(tip)
+            b.setFocusPolicy(Qt.NoFocus)
             b.clicked.connect(fn)
             self.cut_btns.append(b)
-            pl.addWidget(b)
-        pl.addSpacing(8)
+            grid.addWidget(b, i // 2, i % 2)
+        pl.addLayout(grid)
         pl.addWidget(QLabel('Цвет и эффекты применять:'))
         self.scope_box = QComboBox()
         self.scope_box.addItems(SCOPES)
+        self.scope_box.setFocusPolicy(Qt.NoFocus)
         self.scope_box.currentIndexChanged.connect(self.scope_changed)
         pl.addWidget(self.scope_box)
         pl.addStretch()
-        self.pages.addWidget(page)
+        return area
 
-        self.save_btn = QPushButton('Сохранить копию')
-        self.save_btn.setObjectName('primary')
-        self.save_btn.clicked.connect(self.do_save)
-        self.undo_btn = QPushButton('Отменить правки')
-        self.undo_btn.clicked.connect(self.do_undo)
-        lay.addWidget(self.save_btn)
-        lay.addWidget(self.undo_btn)
-        return side
-
-    def show_side(self, name, on):
-        names = ['info', 'color', 'effects', 'cut']
-        if on and name != 'cut' and self.canvas.mode == 'cut':
-            self.set_mode('view')              # выделение остаётся, щелчки больше не ловим
-        for n in names:
-            self.act[n].setChecked(on and n == name)
+    def show_side(self, name, on=True):
+        """Панель справа: info — сведения, edit — правка."""
+        self.act['info'].setChecked(on and name == 'info')
+        self.act['edit'].setChecked(on and name == 'edit')
         self.side.setVisible(on)
-        if on:
-            self.pages.setCurrentIndex(names.index(name))
-            self.side_title.setText({'info': 'Сведения', 'color': 'Цвет и яркость', 'effects': 'Эффекты', 'cut': 'Предмет'}[name])
-            self.save_btn.setVisible(name != 'info')
-            self.undo_btn.setVisible(name != 'info')
-            if name == 'info':
-                self.fill_info()
-            if name == 'effects':
-                self.fill_effects()
+        if not on:
+            return
+        self.side_stack.setCurrentIndex(0 if name == 'info' else 1)
+        self.side_title.setText('Сведения' if name == 'info' else 'Править')
+        if name == 'info':
+            self.fill_info()
+        else:
+            self.show_tool(self.tool)
+
+    def editing(self):
+        """Открыта ли панель правки."""
+        return self.act['edit'].isChecked()
+
+    def show_tool(self, name):
+        """Настройки инструмента в панели правки: color, effects или cut."""
+        if name != 'cut' and self.canvas.mode == 'cut':
+            self.set_mode('view')              # выделение остаётся, щелчки больше не ловим
+        self.tool = name
+        for tid in TOOL_PAGES:
+            self.act[tid].setChecked(tid == name)
+        self.pages.setCurrentIndex(TOOL_PAGES.index(name))
+        if not self.editing():
+            self.show_side('edit')
+        elif name == 'effects':
+            self.fill_effects()
+
+    def do_edit(self, on):
+        if not on and self.canvas.mode in ('cut', 'crop'):
+            self.set_mode('view')
+            self.show_status()
+        if on and self.tool == 'cut':
+            self.tool = 'color'
+        self.show_side('edit', on)
 
     def fill_info(self):
-        if not self.side.isVisible() or self.pages.currentIndex() != 0:
+        if not self.act['info'].isChecked():
             return
         self.gps = None
-        if self.base is None and not self.video:
-            self.info_text.setText('')
+        got = self.targets()
+        if len(got) != 1:
+            self.info_text.setText('Выберите один снимок.' if self.tiling() else '')
             self.map_btn.hide()
             return
+        path = got[0]
         if self.video:
-            rows, _ = loader.info(self.video)
+            rows, _ = loader.info(path)
             size = self.player.metaData().value(QMediaMetaData.Resolution)
             if size and size.isValid():
                 rows.append(('Разрешение', '%d × %d' % (size.width(), size.height())))
             if self.player.duration() > 0:
                 rows.append(('Длительность', self.clock(self.player.duration())))
         else:
-            rows, self.gps = loader.info(self.path(), self.orig.size)
-        html = ''.join('<tr><td style="color:#a1a1aa;padding:3px 10px 3px 0">%s</td><td>%s</td></tr>'
-                       % (a, str(b).replace('&', '&amp;').replace('<', '&lt;')) for a, b in rows)
+            loaded = self.orig is not None and path == self.path()
+            rows, self.gps = loader.info(path, self.orig.size if loaded else loader.dimensions(path))
+        html = ''.join('<tr><td style="color:%s;padding:3px 10px 3px 0">%s</td><td>%s</td></tr>'
+                       % (self.theme.muted, a, str(b).replace('&', '&amp;').replace('<', '&lt;')) for a, b in rows)
         self.info_text.setText('<table>%s</table>' % html)
         self.map_btn.setVisible(self.gps is not None)
 
@@ -808,23 +1066,31 @@ class Window(QMainWindow):
             QDesktopServices.openUrl(QUrl('https://www.google.com/maps?q=%f,%f' % self.gps))
 
     def fill_effects(self):
-        if not self.side.isVisible() or self.pages.currentIndex() != 2 or self.base is None:
+        if not self.editing() or self.tool != 'effects' or self.base is None:
             return
-        small = ops.fit_side(self.base, 224)
+        small = ops.fit_side(self.base, 200)
         self.fx_list.blockSignals(True)
         self.fx_list.clear()
         names = ['Без эффекта'] + [n for n, _ in ops.EFFECTS]
         for n in names:
             im = small if n == 'Без эффекта' else ops.effect(small, n)
-            pm = QPixmap.fromImage(qimage(im)).scaled(112, 76, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
-            pm = pm.copy((pm.width() - 112) // 2, (pm.height() - 76) // 2, 112, 76)
-            self.fx_list.addItem(QListWidgetItem(QIcon(pm), n))
+            pm = QPixmap.fromImage(qimage(im)).scaled(88, 60, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+            pm = pm.copy((pm.width() - 88) // 2, (pm.height() - 60) // 2, 88, 60)
+            it = QListWidgetItem(plain_icon(pm), n)
+            it.setToolTip(n)
+            self.fx_list.addItem(it)
         self.fx_list.setCurrentRow(names.index(self.fx) if self.fx else 0)
         self.fx_list.blockSignals(False)
 
     # ---------- папка и список ----------
     def path(self):
         return self.view[self.idx] if 0 <= self.idx < len(self.view) else None
+
+    def targets(self):
+        """С какими файлами работать: выбранные в плитке или тот, что на экране."""
+        if self.tiling():
+            return self.tiles.selected()
+        return [self.path()] if self.path() else []
 
     def open_dialog(self):
         """Выбор снимка. Именно снимка, а не папки: в окне выбора папки Windows не показывает файлы,
@@ -847,6 +1113,8 @@ class Window(QMainWindow):
         if os.path.isdir(path):
             self.open_folder(path)
         elif os.path.isfile(path):
+            if self.tiling():
+                self.show_tiles(False)
             self.open_folder(os.path.dirname(path), path)
 
     def open_folder(self, folder, select=None):
@@ -883,6 +1151,9 @@ class Window(QMainWindow):
         self.search.clear()
         self.search.blockSignals(False)
         self.refill(select)
+        if self.tiling():
+            self.tiles.clear()
+            self.tiles.view.scrollToTop()
         self.show_folder()
         threading.Thread(target=self.scan_run, args=(job,), daemon=True).start()
         return True
@@ -915,7 +1186,7 @@ class Window(QMainWindow):
         if job is not self.scan:
             return
         changed, self.scan_left = self.scan_left, 0
-        if changed and self.sort.currentIndex() in (0, 1):
+        if changed and self.sort_mode in (0, 1):
             self.resort()
         else:
             self.show_status()
@@ -939,7 +1210,7 @@ class Window(QMainWindow):
         current = self.path()
         q = self.search.text().strip().lower()
         files = [p for p in self.files if q in os.path.basename(p).lower()]
-        mode = self.sort.currentIndex()
+        mode = self.sort_mode
         if mode in (0, 1):
             files.sort(key=lambda p: (self.meta[p][0], natural(os.path.basename(p))), reverse=mode == 0)
         elif mode == 2:
@@ -951,7 +1222,7 @@ class Window(QMainWindow):
         self.strip.blockSignals(True)
         self.strip.clear()
         for p in files:
-            it = QListWidgetItem(self.video_icon if loader.is_video(p) else self.thumbs.get(p) or QIcon(self.blank), '')
+            it = QListWidgetItem(self.video_icon if loader.is_video(p) else self.thumbs.get(p) or self.blank, '')
             it.setToolTip(os.path.basename(p))
             it.setSizeHint(QSize(104, 72))
             self.strip.addItem(it)
@@ -966,16 +1237,88 @@ class Window(QMainWindow):
                 'В папке %s и в её вложенных папках снимков нет.\n\nВыберите другую папку слева.' % name
                 if self.nested.isChecked() else
                 'В самой папке %s снимков нет.\n\nВключите слева «Со вложенными папками» или выберите другую папку.' % name)
-        if select and select == current and select in self.row_of and (self.base is not None or self.video):
-            self.idx = self.row_of[select]          # тот же снимок: заново не читаем, правки целы
-            self.select_row(self.idx)
-            self.show_status()
+        row = self.row_of.get(select, 0) if files else -1
+        if select and select == current and row >= 0 and select in self.row_of and (self.base is not None or self.video):
+            self.idx = row                          # тот же снимок: заново не читаем, правки целы
+            self.select_row(row)
+        elif self.tiling():
+            self.forget()                           # в плитке сам снимок не нужен: прочитаем, когда откроют
+            self.idx = row
+            self.select_row(row)
         else:
-            self.load(self.row_of.get(select, 0) if files else -1)
+            self.load(row)
+        if self.tiling():
+            self.tiles.set_paths(files, self.path(), self.meta)
+        self.show_status()
+        self.update_actions()
 
-    def sort_changed(self, i):
+    def set_sort(self, i):
+        self.sort_mode = i
         self.settings.setValue('sort', i)
+        self.sort_group.actions()[i].setChecked(True)
+        self.sort_act.setToolTip('Порядок снимков: ' + SORTS[i].lower())
         self.refill(self.path())
+
+    # ---------- плитка ----------
+    def tiling(self):
+        return self.stack.currentWidget() is self.tiles
+
+    def do_tiles(self, on=None):
+        on = not self.tiling() if on is None else on
+        if on:
+            self.show_tiles(True)
+        elif not self.leave_tiles():
+            self.tiles_act.setChecked(True)
+
+    def show_tiles(self, on):
+        """Поменять плитку и просмотр местами. Сам снимок при этом не читается."""
+        if on == self.tiling():
+            return
+        if on:
+            if self.act['slide'].isChecked():
+                self.act['slide'].trigger()
+            self.set_mode('view')
+            if self.editing():
+                self.show_side('edit', False)
+            if VIDEO:
+                self.stop_video()
+        self.stack.setCurrentWidget(self.tiles if on else self.canvas)
+        self.strip.setVisible(not on and not self.isFullScreen())
+        self.tiles_act.setChecked(on)
+        self.settings.setValue('tiles', 'true' if on else 'false')
+        if on:
+            self.anim_timer.stop()
+            self.tiles.set_paths(self.view, self.path(), self.meta, jump=True)
+            self.tiles.setFocus()
+        else:
+            self.canvas.setFocus()
+        self.show_status()
+        self.update_actions()
+
+    def leave_tiles(self, path=None):
+        """Из плитки к одному снимку. Возвращает False, если человек остался из-за несохранённых правок."""
+        path = path or self.tiles.current() or self.path()
+        loaded = self.base is not None and path == self.path()
+        if not loaded and not self.leave_ok():
+            return False
+        self.fresh = False
+        self.show_tiles(False)
+        if loaded:
+            self.select_row(self.idx)
+            if self.frames and not self.dirty():
+                self.anim_timer.start(self.frames[self.frame_i][1])
+        else:
+            self.load(self.row_of.get(path, -1))
+        return True
+
+    def open_tile(self, path):
+        self.leave_tiles(path)
+
+    def tile_changed(self):
+        if self.tiling():
+            self.show_status()
+            self.fill_info()
+            self.update_actions()
 
     def ask_thumbs(self):
         if not self.view:
@@ -1001,14 +1344,14 @@ class Window(QMainWindow):
         p = QPainter(pm)
         p.drawPixmap((96 - s.width()) // 2, (64 - s.height()) // 2, s)
         p.end()
-        self.thumbs[path] = QIcon(pm)
+        self.thumbs[path] = plain_icon(pm)
         if len(self.thumbs) > MAX_THUMBS:           # в огромной папке старые миниатюры убираем из памяти
             old = next(iter(self.thumbs))
             del self.thumbs[old]
             self.thumb_asked.discard(old)
             r = self.row_of.get(old)
             if r is not None and self.strip.item(r):
-                self.strip.item(r).setIcon(QIcon(self.blank))
+                self.strip.item(r).setIcon(self.blank)
         row = self.row_of.get(path)
         if row is not None and self.strip.item(row):
             self.strip.item(row).setIcon(self.thumbs[path])
@@ -1042,19 +1385,26 @@ class Window(QMainWindow):
             self.load(new)
 
     # ---------- показ снимка ----------
-    def load(self, idx):
+    def forget(self):
+        """Убрать прежний снимок и всё, что к нему относится."""
         self.anim_timer.stop()
         self.set_mode('view')
-        self.idx = idx
         self.orig = self.base = self.frames = None
+        self.steps.clear()
+        self.ticket += 1
+        self.full_timer.stop()
         self.fx = None
-        self.fx_cache = None
+        self.fx_cache = self.fx_small = self.small = None
         self.cut_clear()
         self.cut_emb = None
         self.stop_sam()
         self.reset_sliders()
         if VIDEO:
             self.stop_video()
+
+    def load(self, idx):
+        self.forget()
+        self.idx = idx
         p = self.path()
         error = ''
         if p and loader.is_video(p):
@@ -1076,7 +1426,8 @@ class Window(QMainWindow):
                     self.orig = loader.load_pil(p)
                 self.base = self.orig
             except Exception as err:
-                error = str(err) or err.__class__.__name__
+                error = err.args[0].decode('utf-8', 'replace') if err.args and isinstance(err.args[0], bytes) else str(err)
+                error = error or err.__class__.__name__
             finally:
                 QApplication.restoreOverrideCursor()
         if error:
@@ -1103,20 +1454,30 @@ class Window(QMainWindow):
 
     def result(self):
         """Снимок со всеми правками в полном размере."""
-        im = self.base
-        if self.fx:
-            c = self.fx_cache
-            if not c or c[0] is not self.base or c[1] != self.fx:
-                c = self.fx_cache = (self.base, self.fx, ops.effect(self.base, self.fx))
-            power = self.fx_power.value()
-            im = c[2]
-            if power < 100:
-                im = Image.blend(self.base.convert(im.mode), im, power / 100)
-        im = ops.adjust(im, **self.adj)
-        if self.scope and self.cut_mask is not None and im is not self.base:
-            mask = self.cut_sel() if self.scope == 1 else ImageChops.invert(self.cut_sel())
-            im = Image.composite(im.convert(self.base.mode), self.base, mask)
-        return im
+        if not self.fx and not any(self.adj.values()):
+            return self.base
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            return ops.apply(self.base, self.adj, self.effect_full(), self.fx_power.value(), self.scope_mask())
+        finally:
+            QApplication.restoreOverrideCursor()
+
+    def effect_full(self, make=True):
+        if not self.fx:
+            return None
+        c = self.fx_cache
+        if not c or c[0] is not self.base or c[1] != self.fx:
+            if not make:
+                return None
+            c = self.fx_cache = (self.base, self.fx, ops.effect(self.base, self.fx))
+        return c[2]
+
+    def scope_mask(self, size=None):
+        """Где видны правки: только предмет, только фон или везде (None)."""
+        if not self.scope or self.cut_mask is None:
+            return None
+        mask = self.cut_sel() if size is None else cutout.full_mask(self.cut_mask, size)
+        return mask if self.scope == 1 else ImageChops.invert(mask)
 
     def render(self, keep=True):
         if self.base is None:
@@ -1124,18 +1485,59 @@ class Window(QMainWindow):
             return
         if self.dirty():
             self.anim_timer.stop()
-        QApplication.setOverrideCursor(Qt.WaitCursor)
-        try:
+        self.ticket += 1
+        self.full_timer.stop()
+        if max(self.base.size) > PREVIEW * 1.3 and (self.fx or any(self.adj.values())):
+            self.render_small(keep)
+            self.full_timer.start()
+        else:
             self.canvas.set_image(qimage(self.result()), keep)
-        finally:
-            QApplication.restoreOverrideCursor()
         self.show_status()
         self.update_actions()
+
+    def render_small(self, keep):
+        """Быстрый ответ на ползунок: те же правки на уменьшенном снимке."""
+        if not self.small or self.small[0] is not self.base:
+            self.small = (self.base, ops.fit_side(self.base, PREVIEW))
+        im = self.small[1]
+        fx = None
+        if self.fx:
+            c = self.fx_small
+            if not c or c[0] is not self.base or c[1] != self.fx:
+                c = self.fx_small = (self.base, self.fx, ops.effect(im, self.fx))
+            fx = c[2]
+        im = ops.apply(im, self.adj, fx, self.fx_power.value(), self.scope_mask(im.size), im.width / self.base.width)
+        self.canvas.set_image(qimage(im), keep, self.base.size)
+
+    def start_full(self):
+        """Ползунок отпустили: досчитать полный размер в фоне, чтобы при приближении и под лупой было чётко."""
+        if self.full_busy or self.base is None:
+            return                              # закончит прошлый и возьмётся за этот, см. full_done
+        self.full_busy = True
+        self.full_pool.start(FullJob(self.full_sig, self.ticket, self.base, self.fx, self.effect_full(False),
+                                     self.fx_power.value(), dict(self.adj), self.scope_mask()))
+
+    def full_done(self, ticket, q, ready):
+        self.full_busy = False
+        if self.base is None:
+            return
+        if ready and ready[0] is self.base and ready[1] == self.fx:
+            self.fx_cache = ready
+        if ticket != self.ticket:
+            if self.canvas.img is not None and self.canvas.img.width() < self.base.width and not self.full_timer.isActive():
+                self.start_full()
+        elif not q.isNull():
+            self.canvas.set_image(q, True)
 
     def dirty(self):
         return self.base is not None and (self.base is not self.orig or bool(self.fx) or any(self.adj.values()))
 
     def show_status(self):
+        if self.tiling():
+            self.status.setText('   ·   '.join([self.folder or ' ', 'снимков %d' % len(self.view)] + self.scan_parts()))
+            self.setWindowTitle(APP)
+            self.zoom_label.setText(' ')
+            return
         p = self.path()
         if not p or (self.base is None and not self.video):
             self.status.setText(self.folder or ' ')
@@ -1158,16 +1560,19 @@ class Window(QMainWindow):
             parts.append('правки: %s' % SCOPES[self.scope].lower())
         if self.dirty():
             parts.append('есть несохранённые правки')
-        if self.scan and not self.scan.listed:
-            parts.append('ищу остальные снимки…')
-        elif self.scan_left:
-            parts.append('дочитываю даты съёмки: %d' % self.scan_left)
-        elif self.scan and self.scan.cut:
-            parts.append('показаны первые %d' % scan.LIMIT)
-        self.status.setText('   ·   '.join(parts))
+        self.status.setText('   ·   '.join(parts + self.scan_parts()))
         self.setWindowTitle('%s — %s' % (os.path.basename(p), APP))
         if not self.video:
             self.show_zoom()
+
+    def scan_parts(self):
+        if self.scan and not self.scan.listed:
+            return ['ищу остальные снимки…']
+        if self.scan_left:
+            return ['дочитываю даты съёмки: %d' % self.scan_left]
+        if self.scan and self.scan.cut:
+            return ['показаны первые %d' % scan.LIMIT]
+        return []
 
     def show_zoom(self):
         if self.canvas.img and self.canvas.mode != 'pick':
@@ -1177,69 +1582,140 @@ class Window(QMainWindow):
         self.status.setText(text)
 
     # ---------- правки ----------
-    def reset_sliders(self):
-        self.adj = {k: 0 for k, _ in SLIDERS}
-        for s in self.sliders.values():
+    def set_sliders(self, adj, power):
+        """Поставить ползунки, не считая это новой правкой."""
+        self.adj = dict(adj)
+        for k, s in self.sliders.items():
             s.blockSignals(True)
-            s.setValue(0)
+            s.setValue(adj[k])
             s.blockSignals(False)
+            self.slider_values[k].setText('%+d' % adj[k] if adj[k] else '0')
         self.fx_power.blockSignals(True)
-        self.fx_power.setValue(100)
+        self.fx_power.setValue(power)
         self.fx_power.blockSignals(False)
+        self.fx_was = power
+
+    def reset_sliders(self):
+        self.set_sliders({k: 0 for k, _ in SLIDERS}, 100)
+
+    def state(self):
+        return {'base': self.base, 'fx': self.fx, 'power': self.fx_was, 'adj': dict(self.adj), 'scope': self.scope,
+                'points': list(self.cut_points), 'mask': self.cut_mask}
+
+    def remember(self, key, title):
+        """Запомнить снимок перед шагом правки. С одним key подряд идущие правки сливаются в один шаг."""
+        self.steps.add(key, title, self.state(), self.orig)
+
+    def tidy(self):
+        """Ползунок вернули на место: такого шага не было."""
+        was, now = self.steps.before(), self.state()
+        if was and was['base'].im is self.base and all(was[k] == now[k] for k in ('fx', 'adj', 'scope', 'points')) \
+                and (not self.fx or was['power'] == now['power']):
+            self.steps.drop()
 
     def slider_moved(self, key, v):
         if self.base is None:
             return
+        self.remember(key, '%s %+d' % (dict(SLIDERS)[key], v))
         self.adj[key] = v
-        self.render_timer.start(80)
+        self.slider_values[key].setText('%+d' % v if v else '0')
+        self.tidy()
+        self.render_timer.start(15)
+
+    def fx_title(self):
+        power = self.fx_power.value()
+        return 'Эффект «%s»%s' % (self.fx, '' if power == 100 else ' %d %%' % power)
 
     def fx_chosen(self, row):
         if self.base is None or row < 0:
             return
-        self.fx = None if row == 0 else ops.EFFECTS[row - 1][0]
+        fx = None if row == 0 else ops.EFFECTS[row - 1][0]
+        self.remember('fx', '')
+        self.fx = fx
+        self.steps.add('fx', self.fx_title() if fx else 'Без эффекта', self.state(), self.orig)
+        self.tidy()
         self.render()
+
+    def fx_power_moved(self, v):
+        if self.base is None or not self.fx:
+            return
+        self.remember('fx', self.fx_title())
+        self.fx_was = v
+        self.tidy()
+        self.render_timer.start(15)
 
     def set_base(self, im, keep=False, keep_cut=False):
         self.base = im
         if not keep_cut:                    # снимок изменил форму: старое выделение к нему не подходит
             self.cut_clear()
+        if not self.editing():              # чтобы «Сохранить копию» и «Отменить шаг» были на виду
+            self.show_side('edit')
         self.render(keep)
         self.fill_effects()
 
     def do_enhance(self, *_):
         if self.base is not None:
+            self.remember(None, 'Улучшить')
             self.set_base(ops.auto_enhance(self.base), keep=True, keep_cut=True)
 
-    def do_rotate(self, *_):
+    def turn(self, title, how, keep=False):
         if self.base is not None:
-            self.set_base(self.base.transpose(Image.ROTATE_270))
+            self.remember(None, title)
+            self.set_base(self.base.transpose(how), keep)
+
+    def do_rotate(self, *_):
+        self.turn('Повернуть', Image.ROTATE_270)
 
     def do_rotate_left(self, *_):
-        if self.base is not None:
-            self.set_base(self.base.transpose(Image.ROTATE_90))
+        self.turn('Повернуть влево', Image.ROTATE_90)
 
     def do_flip(self, *_):
-        if self.base is not None:
-            self.set_base(self.base.transpose(Image.FLIP_LEFT_RIGHT), keep=True)
+        self.turn('Отразить', Image.FLIP_LEFT_RIGHT, keep=True)
 
     def do_undo(self, *_):
-        if self.base is None:
+        """Ctrl+Z: на один шаг правки назад."""
+        if self.base is None or not self.steps:
+            return
+        if self.canvas.mode in ('crop', 'compare', 'pick'):
+            self.set_mode('view')
+        was, title = self.base, self.steps.titles()[-1]
+        s = self.steps.back()
+        self.base, self.fx = s['base'], s['fx']
+        self.set_sliders(s['adj'], s['power'])
+        self.set_scope(s['scope'])
+        self.cut_points, self.cut_mask, self.cut_full = s['points'], s['mask'], None
+        self.cut_show()
+        if self.cut_points and self.cut_mask is None and self.cut_emb and self.cut_emb[0] is self.base:
+            self.cut_compute()
+        self.render(keep=was.size == self.base.size)
+        self.fill_effects()
+        self.resume_frames()
+        self.say('Отменено: %s' % title)
+
+    def do_reset(self, *_):
+        """Вернуть снимок как в файле. Это тоже шаг, его можно отменить."""
+        if not self.dirty():
             return
         self.set_mode('view')
+        self.remember(None, 'Сбросить правки')
         self.base = self.orig
         self.fx = None
         self.cut_clear()
+        self.set_scope(0)
         self.reset_sliders()
         self.render(keep=False)
         self.fill_effects()
-        if self.frames:
+        self.resume_frames()
+
+    def resume_frames(self):
+        if self.frames and not self.dirty():
             self.anim_timer.start(self.frames[self.frame_i][1])
 
-    def do_color(self, on):
-        self.show_side('color', on)
+    def do_color(self, *_):
+        self.show_tool('color')
 
-    def do_effects(self, on):
-        self.show_side('effects', on)
+    def do_effects(self, *_):
+        self.show_tool('effects')
 
     def do_info(self, on):
         self.show_side('info', on)
@@ -1255,8 +1731,8 @@ class Window(QMainWindow):
         for tid in ('crop', 'compare', 'pick', 'cut'):
             self.act[tid].setChecked(tid == mode)
         self.canvas.set_mode(mode, img2, names)
-        if was_cut and mode != 'cut' and self.side.isVisible() and self.pages.currentIndex() == 3:
-            self.show_side('cut', False)
+        if was_cut and mode != 'cut' and self.editing() and self.tool == 'cut':
+            self.show_tool('color')
         self.show_zoom()
 
     # ----- предмет: выделить щелчком, вырезать, вставить, обработать отдельно -----
@@ -1266,8 +1742,8 @@ class Window(QMainWindow):
             QMessageBox.information(self, APP, 'В этой сборке программы нет нейросети для выделения предметов.')
             return
         self.set_mode('cut' if on else 'view')
-        self.show_side('cut', on)
         if on:
+            self.show_tool('cut')
             self.anim_timer.stop()
             self.cut_show()
             if self.ensure_embedding():
@@ -1284,6 +1760,7 @@ class Window(QMainWindow):
         self.canvas.update()
 
     def cut_reset(self):
+        self.remember(None, 'Снять выделение')
         self.cut_clear()
         self.render()
 
@@ -1376,6 +1853,7 @@ class Window(QMainWindow):
     def cut_clicked(self, x, y, label):
         if self.base is None:
             return
+        self.remember(None, 'Предмет: добавить часть' if label else 'Предмет: убрать лишнее')
         self.cut_points.append((x, y, label))
         self.cut_show()
         if self.ensure_embedding():
@@ -1384,6 +1862,7 @@ class Window(QMainWindow):
     def cut_boxed(self, x0, y0, x1, y1):
         if self.base is None:
             return
+        self.remember(None, 'Предмет: рамка')
         self.cut_points = [(x0, y0, 2), (x1, y1, 3)]      # новая рамка начинает выделение заново
         self.cut_mask = self.cut_full = None
         self.cut_show()
@@ -1413,9 +1892,18 @@ class Window(QMainWindow):
             self.say('Предмет выделен. Щелчок добавляет часть, правый щелчок убирает лишнее. '
                      'Действия с предметом справа.')
 
+    def set_scope(self, i):
+        self.scope = i
+        self.scope_box.blockSignals(True)
+        self.scope_box.setCurrentIndex(i)
+        self.scope_box.blockSignals(False)
+
     def scope_changed(self, i):
+        if self.base is not None:
+            self.remember('scope', 'Правки: ' + SCOPES[i].lower())
         self.scope = i
         if self.base is not None:
+            self.tidy()
             self.render()
 
     def cut_object(self):
@@ -1432,6 +1920,7 @@ class Window(QMainWindow):
     def cut_keep(self):
         obj = self.cut_object()
         if obj is not None:
+            self.remember(None, 'Убрать фон')
             self.bake()
             self.set_mode('view')
             self.set_base(obj)
@@ -1440,6 +1929,7 @@ class Window(QMainWindow):
         if self.cut_mask is None:
             return
         mask = self.cut_sel()
+        self.remember(None, 'Размыть фон')
         im = self.bake()
         blur = im.filter(ImageFilter.GaussianBlur(max(4, max(im.size) / 90)))
         self.set_base(Image.composite(im, blur, mask), keep=True, keep_cut=True)
@@ -1480,6 +1970,7 @@ class Window(QMainWindow):
         d = PlaceDialog(self, bg, obj)
         if not d.exec():
             return
+        self.remember(None, 'Вставить предмет')
         self.bake()
         self.set_mode('view')
         self.set_base(cutout.place(bg, obj, **d.choice()))
@@ -1500,6 +1991,7 @@ class Window(QMainWindow):
         self.set_mode('view')
         if c and c.width() >= 2 and c.height() >= 2:
             box = (round(c.left()), round(c.top()), round(c.right()), round(c.bottom()))
+            self.remember(None, 'Обрезать')
             self.set_base(self.base.crop(box))
         else:
             self.show_status()
@@ -1559,6 +2051,7 @@ class Window(QMainWindow):
             return
         c = d.choice()
         a, b = (other, cur) if c['swap'] else (cur, other)
+        self.remember(None, 'Совместить')
         self.fx = None
         self.reset_sliders()
         self.set_base(ops.combine(a, b, c['mode'], c['opacity']))
@@ -1605,6 +2098,7 @@ class Window(QMainWindow):
             return False
         self.add_copy(out, src)
         self.base = self.orig          # правки сохранены: уходить можно без вопроса
+        self.steps.clear()
         self.fx = None
         self.reset_sliders()
         if stay:
@@ -1613,7 +2107,7 @@ class Window(QMainWindow):
         else:
             self.view.append(out)      # лента обновится при следующем открытии списка
             self.row_of[out] = len(self.view) - 1
-            it = QListWidgetItem(QIcon(self.blank), '')
+            it = QListWidgetItem(self.blank, '')
             it.setToolTip(os.path.basename(out))
             it.setSizeHint(QSize(104, 72))
             self.strip.blockSignals(True)
@@ -1622,12 +2116,15 @@ class Window(QMainWindow):
         return True
 
     def do_convert(self, *_):
-        d = ConvertDialog(self, len(self.view))
+        picked = [p for p in self.targets() if not loader.is_video(p)]
+        if not picked:
+            return
+        d = ConvertDialog(self, len(self.view), len(picked))
         if not d.exec():
             return
         c = d.choice()
         cur = self.path()
-        paths = [p for p in self.view if not loader.is_video(p)] if c['all'] else [cur]
+        paths = [p for p in self.view if not loader.is_video(p)] if c['all'] else picked
         outdir = os.path.join(self.folder, 'Преобразованные')
         prog = QProgressDialog('Преобразование…', 'Остановить', 0, len(paths), self)
         prog.setWindowTitle(APP)
@@ -1641,7 +2138,7 @@ class Window(QMainWindow):
                 if prog.wasCanceled():
                     break
                 try:
-                    im = self.result() if p == cur else loader.load_pil(p)
+                    im = self.result() if p == cur and self.base is not None else loader.load_pil(p)
                     im = ops.fit_side(im, c['side'])
                     stem = os.path.splitext(os.path.basename(p))[0]
                     ops.save(im, free_name(outdir, stem, c['ext']), c['quality'], exif_bytes(p))
@@ -1664,9 +2161,10 @@ class Window(QMainWindow):
             QDesktopServices.openUrl(QUrl.fromLocalFile(outdir))
 
     def do_rename(self, *_):
-        src = self.path()
-        if not src or not self.leave_ok():
+        got = self.targets()
+        if len(got) != 1 or got[0] == self.path() and not self.leave_ok():
             return
+        src = got[0]
         stem, ext = os.path.splitext(os.path.basename(src))
         name, ok = QInputDialog.getText(self, 'Переименовать', 'Новое имя файла:', text=stem)
         if ok and VIDEO:
@@ -1686,39 +2184,159 @@ class Window(QMainWindow):
         except OSError as err:
             QMessageBox.warning(self, APP, 'Не удалось переименовать: %s' % err)
             return
-        self.files[self.files.index(src)] = dst
-        self.meta[dst] = self.meta.pop(src)
+        self.replace_path(src, dst)
+        self.refill(dst)
+
+    def replace_path(self, src, dst):
+        """Файл сменил имя или место: лента, сведения и миниатюры переходят на новый путь."""
+        if src in self.meta:
+            self.files[self.files.index(src)] = dst
+            self.meta[dst] = self.meta.pop(src)
         if src in self.thumbs:
             self.thumbs[dst] = self.thumbs.pop(src)
             self.thumb_asked.add(dst)
-        self.refill(dst)
+        self.tiles.forget(src)
+
+    # ----- удаление и перенос, всё можно вернуть -----
+    def in_view(self, path):
+        """Показывается ли файл из этой папки сейчас, с учётом «Со вложенными папками»."""
+        home = os.path.normcase(os.path.abspath(self.folder))
+        at = os.path.normcase(os.path.dirname(os.path.abspath(path)))
+        if at == home:
+            return True
+        inside = at.startswith(home.rstrip(os.sep) + os.sep)
+        return inside and self.nested.isChecked() and os.path.normcase(files.BIN) not in at.split(os.sep)
+
+    def after(self, gone):
+        """Какой снимок показать, когда эти исчезнут: следующий за текущим, а если дальше нет, то предыдущий."""
+        gone = set(gone)
+        rest = [p for p in self.view[self.idx:] if p not in gone] or [p for p in self.view[:self.idx] if p not in gone][-1:]
+        return rest[0] if rest else None
+
+    def each(self, paths, title, work):
+        """Сделать work с каждым файлом. Возвращает, что получилось и что нет. Много файлов: видно ход, можно остановить."""
+        done, bad = [], []
+        prog = QProgressDialog(title, 'Остановить', 0, len(paths), self)
+        prog.setWindowTitle(APP)
+        prog.setWindowModality(Qt.WindowModal)
+        prog.setMinimumDuration(600)
+        for i, p in enumerate(paths):
+            prog.setValue(i)
+            if prog.wasCanceled():
+                break
+            try:
+                done.append((p, work(p)))
+            except Exception as err:
+                bad.append((p, err))
+        prog.setValue(len(paths))
+        return done, bad
+
+    def tell_bad(self, title, bad):
+        if bad:
+            QMessageBox.warning(self, APP, '%s (%d):\n%s' % (
+                title, len(bad), '\n'.join('%s: %s' % (os.path.basename(p), err) for p, err in bad[:8])))
+
+    def take_away(self, kind, paths, title, work, where):
+        """Общее для удаления и переноса: сделать, записать для «Вернуть», показать следующий снимок."""
+        if self.path() in paths:
+            if not self.leave_ok():
+                return
+            self.forget()                      # отпустить файл и не спрашивать о правках второй раз
+        nxt = self.after(paths)
+        done, bad = self.each(paths, title, work)
+        if done:
+            self.file_log.append((kind, done))
+            gone = {p for p, _ in done}
+            self.files = [p for p in self.files if p not in gone]
+            for p, new in done:
+                info = self.meta.pop(p, None)
+                self.tiles.forget(p)
+                if info and kind == 'move' and self.in_view(new):      # перенесли внутри открытой папки
+                    self.files.append(new)
+                    self.meta[new] = info
+            name = '«%s»' % os.path.basename(done[0][0]) if len(done) == 1 else count_text(len(done))
+            self.show_note('%s %s' % (name, where))
+        self.refill(nxt if nxt in self.meta else None)
+        self.tell_bad('Не получилось', bad)
 
     def do_delete(self, *_):
-        src = self.path()
-        if not src:
+        paths = self.targets()
+        if not paths:
             return
-        box = QMessageBox(self)
-        box.setWindowTitle(APP)
-        box.setText('Удалить «%s» в корзину?' % os.path.basename(src))
-        yes = box.addButton('Удалить', QMessageBox.DestructiveRole)
-        box.addButton('Отмена', QMessageBox.RejectRole)
-        box.exec()
-        if box.clickedButton() is not yes:
+        if len(paths) > 1:
+            box = QMessageBox(self)
+            box.setWindowTitle(APP)
+            box.setText('Удалить выбранные файлы (%d)?\nОни уйдут в Корзину, их можно будет вернуть.' % len(paths))
+            yes = box.addButton('Удалить', QMessageBox.DestructiveRole)
+            box.addButton('Отмена', QMessageBox.RejectRole)
+            box.exec()
+            if box.clickedButton() is not yes:
+                return
+        self.take_away('trash', paths, 'Удаляю в Корзину…', lambda p: files.trash(p, self.folder), 'в Корзине')
+
+    def do_move(self, *_):
+        paths = self.targets()
+        if not paths:
             return
-        try:
-            from send2trash import send2trash
-            if VIDEO:
+        folder = QFileDialog.getExistingDirectory(
+            self, 'В какую папку перенести (файлов: %d)' % len(paths), self.settings.value('moved', self.folder))
+        if folder:
+            folder = os.path.normpath(folder)
+            self.settings.setValue('moved', folder)
+            self.move_to(paths, folder)
+
+    def move_to(self, paths, folder):
+        self.take_away('move', paths, 'Переношу…', lambda p: files.move(p, folder),
+                       'в папке «%s»' % (os.path.basename(folder) or folder))
+
+    def undo_files(self, *_):
+        """Вернуть последнее удалённое или перенесённое."""
+        if not self.file_log or not self.leave_ok():
+            return
+        kind, done = self.file_log.pop()
+        self.hide_note()
+        where = dict(done)
+        if kind == 'trash':
+            back, bad = self.each(list(where), 'Возвращаю…', lambda p: files.restore(p, where[p]))
+        else:
+            if VIDEO and self.path() in where.values():
                 self.stop_video()              # отпустить файл
-            send2trash(src)
-        except Exception as err:
-            QMessageBox.warning(self, APP, 'Не удалось удалить: %s' % err)
-            return
-        self.base = self.orig = None       # правки удалённого снимка не спрашиваем
-        self.files.remove(src)
-        self.meta.pop(src, None)
-        nxt = self.view[self.idx + 1] if self.idx + 1 < len(self.view) else \
-            (self.view[self.idx - 1] if self.idx > 0 else None)
-        self.refill(nxt)
+            back, bad = self.each(list(where), 'Возвращаю…', lambda p: files.relocate(where[p], p))
+        for p, _ in back:
+            old = self.meta.pop(where[p], None)
+            if old:
+                self.files.remove(where[p])
+            if self.in_view(p) and p not in self.meta:
+                self.files.append(p)
+                self.meta[p] = old or (self.date_of(p), os.path.getsize(p))
+        if bad:
+            left = {p for p, _ in bad}
+            self.file_log.append((kind, [d for d in done if d[0] in left]))
+        first = next((p for p, _ in back if p in self.meta), self.path())
+        self.base = self.orig = None           # вернувшийся снимок читаем заново
+        self.refill(first)
+        if back:
+            self.show_note('Возвращено на место: %s' % (
+                '«%s»' % os.path.basename(back[0][0]) if len(back) == 1 else count_text(len(back))), False)
+        self.tell_bad('Не вернулись', bad)
+
+    def date_of(self, path):
+        st = os.stat(path)
+        d = self.dates.get(path, st.st_size, st.st_mtime)
+        if d is None:
+            d = loader.date_taken(path)
+            self.dates.put(path, st.st_size, st.st_mtime, d)
+        return d
+
+    def show_note(self, text, back=True):
+        self.note.setText(text)
+        self.note.show()
+        self.back_btn.setVisible(back)
+        self.note_timer.start()
+
+    def hide_note(self):
+        self.note.hide()
+        self.back_btn.hide()
 
     # ----- показ -----
     def do_slide(self, on):
@@ -1730,7 +2348,8 @@ class Window(QMainWindow):
     def do_full(self, *_):
         full = not self.isFullScreen()
         self.bar.setVisible(not full)
-        self.strip.setVisible(not full)
+        self.stripes_bar.setVisible(not full)
+        self.strip.setVisible(not full and not self.tiling())
         self.status_row.setVisible(not full)
         self.folders.setVisible(not full and self.folders_act.isChecked())
         if full:
@@ -1748,6 +2367,7 @@ class Window(QMainWindow):
         ctrl = bool(e.modifiers() & Qt.ControlModifier)
         def letter(ch):
             return k == getattr(Qt, 'Key_' + ch) or vk == ord(ch)
+        tiling = self.tiling()
         if k == Qt.Key_Escape:
             if self.canvas.mode != 'view':
                 self.set_mode('view')
@@ -1756,6 +2376,32 @@ class Window(QMainWindow):
                 self.do_full()
             elif self.act['slide'].isChecked():
                 self.act['slide'].trigger()
+            elif tiling:
+                self.tiles.clear()
+            elif self.view:
+                self.show_tiles(True)
+        elif ctrl and letter('Z'):
+            if self.steps and not tiling:
+                self.do_undo()
+            else:
+                self.undo_files()
+        elif ctrl and letter('O'):
+            self.open_dialog()
+        elif k == Qt.Key_Delete:
+            if not e.isAutoRepeat():           # зажатая клавиша не должна удалить всю папку
+                self.do_delete()
+        elif k == Qt.Key_F2:
+            self.do_rename()
+        elif k == Qt.Key_F11:
+            self.do_full()
+        elif not ctrl and letter('T'):
+            self.do_tiles()
+        elif not ctrl and letter('I'):
+            self.act['info'].trigger()
+        elif not ctrl and letter('E'):
+            self.act['edit'].trigger()
+        elif tiling:
+            super().keyPressEvent(e)
         elif k in (Qt.Key_Return, Qt.Key_Enter) and self.canvas.mode == 'crop':
             self.apply_crop()
         elif k in (Qt.Key_Left, Qt.Key_PageUp, Qt.Key_Backspace):
@@ -1768,12 +2414,6 @@ class Window(QMainWindow):
             self.go(-len(self.view))
         elif k == Qt.Key_End:
             self.go(len(self.view))
-        elif k == Qt.Key_Delete:
-            self.do_delete()
-        elif k == Qt.Key_F2:
-            self.do_rename()
-        elif k == Qt.Key_F11:
-            self.do_full()
         elif k in (Qt.Key_Plus, Qt.Key_Equal):
             self.canvas.zoom_at(self.canvas.rect().center().toPointF(), 1.25)
         elif k == Qt.Key_Minus:
@@ -1785,14 +2425,10 @@ class Window(QMainWindow):
             self.canvas.zoom_actual()
         elif ctrl and letter('S'):
             self.do_save()
-        elif ctrl and letter('O'):
-            self.open_dialog()
         elif not ctrl and letter('R'):
             self.do_rotate()
         elif not ctrl and letter('L'):
             self.act['lens'].trigger()
-        elif not ctrl and letter('I'):
-            self.act['info'].trigger()
         else:
             super().keyPressEvent(e)
 
@@ -1813,8 +2449,11 @@ class Window(QMainWindow):
             self.stop_sam()
             if VIDEO:
                 self.stop_video()
+            self.steps.clear()
             self.pool.clear()
             self.pool.waitForDone(2000)
+            self.tiles.stop()
+            self.full_pool.waitForDone(5000)
             e.accept()
         else:
             e.ignore()
@@ -1829,7 +2468,6 @@ def main():
         sys.exit(selftest.run(args[1] if len(args) > 1 else None))
     app = QApplication(sys.argv)
     app.setStyle('Fusion')
-    app.setStyleSheet(STYLE)
     app.setApplicationName(APP)
     w = Window()
     w.show()
@@ -1849,6 +2487,8 @@ def main():
         sys.exit(app.exec())
     start = args[0] if args else w.settings.value('folder', '')
     if start and os.path.exists(start):
+        if os.path.isdir(start) and w.settings.value('tiles') == 'true':
+            w.show_tiles(True)
         w.open_path(start)
     sys.exit(app.exec())
 

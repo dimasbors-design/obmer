@@ -5,6 +5,7 @@ import os
 import threading
 import time
 
+import files
 import loader
 
 LIMIT = 50000           # больше за один раз не показываем
@@ -32,7 +33,7 @@ def walk(folder, nested, is_media):
                             if is_media(e.name):
                                 st = e.stat()
                                 yield e.path, st.st_size, st.st_mtime
-                        elif nested and e.name[:1] not in '.$' and e.is_dir(follow_symlinks=False):
+                        elif nested and e.name[:1] not in '.$' and e.name != files.BIN and e.is_dir(follow_symlinks=False):
                             if not getattr(e.stat(follow_symlinks=False), 'st_file_attributes', 0) & HIDDEN:
                                 dirs.append(e.path)
                     except OSError:

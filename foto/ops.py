@@ -1,7 +1,7 @@
 """Правка снимков: улучшение, цвет, разрезка на кусочки. Только Pillow, без окон."""
 import math
 
-from PIL import Image, ImageEnhance, ImageFilter, ImageStat
+from PIL import Image, ImageChops, ImageEnhance, ImageFilter, ImageStat
 
 
 def _split(im):
@@ -21,8 +21,9 @@ def _clip(x):
     return 0 if x < 0 else 255 if x > 255 else int(x + 0.5)
 
 
-def adjust(im, brightness=0, contrast=0, saturation=0, warmth=0, sharpness=0):
-    """Все значения от -100 до 100, ноль — без изменений."""
+def adjust(im, brightness=0, contrast=0, saturation=0, warmth=0, sharpness=0, scale=1.0):
+    """Все значения от -100 до 100, ноль — без изменений. scale — во сколько раз снимок уменьшен
+    против настоящего: резкость на уменьшенном должна выглядеть так же, как потом на полном."""
     if not (brightness or contrast or saturation or warmth or sharpness):
         return im
     rgb, alpha = _split(im)
@@ -36,10 +37,22 @@ def adjust(im, brightness=0, contrast=0, saturation=0, warmth=0, sharpness=0):
     if saturation:
         rgb = ImageEnhance.Color(rgb).enhance(1 + saturation / 100)
     if sharpness > 0:
-        rgb = rgb.filter(ImageFilter.UnsharpMask(radius=2, percent=int(sharpness * 2), threshold=2))
+        rgb = rgb.filter(ImageFilter.UnsharpMask(radius=2 * scale, percent=int(sharpness * 2), threshold=2))
     elif sharpness < 0:
-        rgb = rgb.filter(ImageFilter.GaussianBlur(-sharpness / 25))
+        rgb = rgb.filter(ImageFilter.GaussianBlur(-sharpness / 25 * scale))
     return _join(rgb, alpha)
+
+
+def apply(base, adj, fx=None, power=100, mask=None, scale=1.0):
+    """Снимок со всеми правками: эффект fx (уже готовая картинка) с силой power, потом цвет.
+    mask — где правки видны (белое), остальное остаётся как в base."""
+    im = base
+    if fx is not None:
+        im = fx if power >= 100 else Image.blend(base.convert(fx.mode), fx, power / 100)
+    im = adjust(im, scale=scale, **adj)
+    if mask is not None and im is not base:
+        im = Image.composite(im.convert(base.mode), base, mask)
+    return im
 
 
 def auto_enhance(im):
@@ -149,14 +162,12 @@ def fx_pencil(rgb):
 
 
 def fx_color_pencil(rgb):
-    from PIL import ImageChops
     soft = ImageEnhance.Color(rgb.filter(ImageFilter.GaussianBlur(max(1, max(rgb.size) / 500)))).enhance(1.4)
     soft = Image.blend(soft, Image.new('RGB', rgb.size, (255, 255, 255)), 0.3)
     return ImageChops.multiply(soft, fx_pencil(rgb))
 
 
 def fx_cartoon(rgb):
-    from PIL import ImageChops
     c = fit_side(rgb, 900).filter(ImageFilter.MedianFilter(5)).filter(ImageFilter.MedianFilter(5))
     c = ImageEnhance.Color(c).enhance(1.4)
     c = c.quantize(colors=24, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).convert('RGB')
@@ -212,7 +223,6 @@ def fx_drama(rgb):
 
 
 def fx_glow(rgb):
-    from PIL import ImageChops
     blur = rgb.filter(ImageFilter.GaussianBlur(max(3, max(rgb.size) / 90)))
     return Image.blend(rgb, ImageChops.screen(rgb, blur), 0.6)
 

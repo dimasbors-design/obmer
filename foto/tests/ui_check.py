@@ -41,7 +41,6 @@ os.environ['XDG_CONFIG_HOME'] = os.environ['XDG_DATA_HOME'] = tempfile.mkdtemp()
 
 app = QApplication(sys.argv[:1])
 app.setStyle('Fusion')
-app.setStyleSheet(foto.STYLE)
 w = foto.Window()
 w.resize(1360, 860)
 w.show()
@@ -77,7 +76,7 @@ for i in range(len(w.view)):
     if w.base is None and not w.video:
         bad.append(os.path.basename(w.path()))
 check(not bad, 'все форматы открываются в окне %s' % bad)
-w.sort.setCurrentIndex(2)
+w.set_sort(2)
 big = [i for i, p in enumerate(w.view) if os.path.basename(p) == BIG][0]
 w.load(big)
 wait(800)
@@ -126,6 +125,9 @@ w.do_enhance()
 w.do_rotate()
 check(w.base.size == (w.orig.height, w.orig.width), 'поворот')
 w.do_undo()
+check(w.base.size == w.orig.size and w.dirty(), 'первый Ctrl+Z отменяет только поворот')
+w.do_undo()
+check(not w.dirty(), 'второй отменяет «Улучшить»')
 w.act['crop'].trigger()
 c.crop = QRectF(100, 80, 600, 400)
 shot('obrezka')
@@ -186,7 +188,7 @@ if foto.cutout.available():
     w.fx_list.setCurrentRow(6)
     check(w.cut_mask is not None and w.dirty(), 'эффект только к фону')
     shot('predmet_fon_cherno_belyy')
-    w.do_undo()
+    w.do_reset()
     w.act['cut'].trigger()
     QTest.mouseClick(c, Qt.LeftButton, Qt.NoModifier, spot)
     for _ in range(600):
@@ -216,7 +218,7 @@ if foto.cutout.available():
     w.cut_keep()
     check(w.base.mode == 'RGBA' and w.base.size == obj.size, 'оставлен только предмет: %s' % (w.base.size,))
     shot('predmet_bez_fona')
-    w.do_undo()
+    w.do_reset()
 else:
     print('--   нейросети нет, выделение предмета не проверялось')
 if foto.VIDEO:

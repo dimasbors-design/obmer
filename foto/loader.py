@@ -99,6 +99,18 @@ def load_pil(path, thumb=None):
     return im
 
 
+def dimensions(path):
+    """Размер снимка в точках, не читая его целиком. None, если так не узнать."""
+    if ext(path) in RAW_EXT or ext(path) == '.svg' or is_video(path):
+        return None
+    try:
+        with Image.open(path) as im:
+            turned = im.getexif().get(274) in (5, 6, 7, 8)
+            return im.size[::-1] if turned else im.size
+    except Exception:
+        return None
+
+
 def load_frames(path, limit=400):
     """Кадры анимации [(картинка, мс)] или None, если снимок обычный."""
     if ext(path) not in ('.gif', '.webp', '.png', '.avif'):

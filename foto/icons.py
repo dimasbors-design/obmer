@@ -118,6 +118,32 @@ BODY = {
         '5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0'
         ' 0 1 2 2v2"/>'
     ),
+    'edit': (
+        '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.'
+        '5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>'
+    ),
+    'tiles': (
+        '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" r'
+        'x="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3"'
+        ' y="14" rx="1"/>'
+    ),
+    'sort': (
+        '<path d="m3 16 4 4 4-4"/><path d="M7 20V4"/><path d="M11 4h10"/><path d="M11 8h7"/><path'
+        ' d="M11 12h4"/>'
+    ),
+    'box': (
+        '<path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2'
+        ' 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><path d="m7.5 4.27 9 5.'
+        '15"/>'
+    ),
+    'move': (
+        '<path d="M2 13h8"/><path d="M2 9V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 '
+        '1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-1"/><path d="m7 16 3-3-3-3"/>'
+    ),
+    'reset': (
+        '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d'
+        '="M12 7v5l4 2"/>'
+    ),
     'more': (
         '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="'
         '1"/>'
@@ -125,19 +151,22 @@ BODY = {
 }
 
 
-def icon(name, color='#e4e4e7', off='#5b5b63'):
-    """Значок кнопки: обычный и приглушённый для выключенной."""
+def icon(name, color='#e4e4e7', off='#5b5b63', on=None):
+    """Значок кнопки: обычный, приглушённый для выключенной и on — цвет, когда кнопка нажата."""
     out = QIcon()
-    for mode, c in ((QIcon.Normal, color), (QIcon.Disabled, off)):
+    looks = [(QIcon.Normal, QIcon.Off, color), (QIcon.Disabled, QIcon.Off, off)]
+    if on:
+        looks += [(QIcon.Normal, QIcon.On, on), (QIcon.Active, QIcon.On, on)]
+    for mode, state, c in looks:
         r = QSvgRenderer(QByteArray((SVG % (c, BODY[name])).encode()))
-        for side in (20, 40, 60):          # для экранов с разным масштабом
+        for side in (24, 48, 72):          # для экранов с разным масштабом
             pm = QPixmap(side, side)
             pm.fill(Qt.transparent)
             p = QPainter(pm)
             p.setRenderHint(QPainter.Antialiasing)
             r.render(p)
             p.end()
-            out.addPixmap(pm, mode)
+            out.addPixmap(pm, mode, state)
     return out
 
 
