@@ -311,13 +311,109 @@ function Quar([string]$p) {
   [IO.File]::WriteAllText((Join-Path $d 'откуда.txt'), $p, (New-Object Text.UTF8Encoding $true))
   return @{ kind = 'unquar'; from = $dst; to = $p }
 }
+function NewQ {
+  $d = Join-Path $qdir ((Get-Date).ToString('yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0, 6))
+  New-Item -ItemType Directory -Path $d -Force | Out-Null
+  return $d
+}
+# Папку переносим целиком. На другой диск — копия, проверка и только потом удаление; ссылки на чужие папки не раскрываем.
+function MoveDir([string]$src, [string]$dst) {
+  if ([IO.Path]::GetPathRoot($src) -ieq [IO.Path]::GetPathRoot($dst)) {
+    try { [IO.Directory]::Move($src, $dst) } catch { throw ('Папка занята другой программой, поэтому осталась на месте: ' + $src) }
+    return
+  }
+  & "$env:SystemRoot\System32\robocopy.exe" $src $dst /E /COPY:DAT /DCOPY:DAT /R:1 /W:1 /XJ /NFL /NDL /NJH /NJS /NP | Out-Null
+  if ($LASTEXITCODE -ge 8) { & "$env:SystemRoot\System32\cmd.exe" /d /c rd /s /q $dst; throw ('Не удалось скопировать папку в карантин, поэтому она осталась на месте: ' + $src) }
+  & "$env:SystemRoot\System32\cmd.exe" /d /c rd /s /q $src
+}
+$flag = [string]$q.prog
+function Halt { if ($flag -and (Test-Path -LiteralPath ($flag + '.стоп'))) { throw 'Остановлено вами, эта программа не тронута.' } }
+# Ждём, пока закончит программа удаления и все, кого она запустила (многие копируют себя во временную папку и продолжают оттуда).
+function Watch-Uninstall([int]$id, $t0, [string]$key) {
+  $ids = @{}; if ($id) { $ids[$id] = 1 }
+  $until = (Get-Date).AddMinutes(40); $gone = $null; $quiet = Get-Date
+  $skip = $flag + '.дальше'
+  while ((Get-Date) -lt $until) {
+    Start-Sleep -Milliseconds 800
+    if ($flag -and (Test-Path -LiteralPath $skip)) { Remove-Item -LiteralPath $skip -Force -ErrorAction SilentlyContinue; break }
+    $reg = Test-Path -LiteralPath $key
+    if (-not $reg -and -not $gone) { $gone = Get-Date }
+    if (-not $id) { if ($gone) { break }; continue }
+    $all = @(Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, Name, CreationDate -ErrorAction SilentlyContinue)
+    do {
+      $more = $false
+      foreach ($x in $all) { if (-not $ids.ContainsKey([int]$x.ProcessId) -and $ids.ContainsKey([int]$x.ParentProcessId) -and $x.CreationDate -ge $t0) { $ids[[int]$x.ProcessId] = 1; $more = $true } }
+    } while ($more)
+    $live = @($all | Where-Object { $ids.ContainsKey([int]$_.ProcessId) -and $_.Name -notmatch '^(msedge|chrome|firefox|opera|browser|brave|iexplore|explorer|conhost|dllhost)\.exe$' }).Count
+    if ($live) { $quiet = Get-Date }
+    if (-not $live -and $gone) { break }
+    if (((Get-Date) - $quiet).TotalSeconds -gt 6) { break }
+    if ($gone -and ((Get-Date) - $gone).TotalSeconds -gt 90) { break }
+  }
+}
 $res = @()
-foreach ($a in @($q.acts)) {
+foreach ($a in @($q.acts | Where-Object { $_ })) {
   $r = [ordered]@{ id = [string]$a.id; ok = $true; msg = ''; undo = $null }
   $g = $a.args
   Step ([string]$a.id)
   try {
     switch ([string]$a.kind) {
+      'proguninst' {
+        Halt
+        $t0 = (Get-Date).AddSeconds(-1)
+        $si = @{ FilePath = [string]$g.exe; PassThru = $true }
+        if ($g.args) { $si.ArgumentList = [string]$g.args }
+        if ($g.cwd -and (Test-Path -LiteralPath $g.cwd)) { $si.WorkingDirectory = [string]$g.cwd }
+        $p = Start-Process @si
+        $code = Watch-Uninstall $p.Id $t0 ([string]$g.key)
+        if (Test-Path -LiteralPath $g.key) { throw 'Программа осталась на месте: удаление отменили или оно не закончилось.' }
+        $r.msg = 'Программа удалена.'
+      }
+      'steamuninst' {
+        Halt
+        Start-Process ('steam://uninstall/' + [int]$g.id)
+        Watch-Uninstall 0 (Get-Date) ([string]$g.key) | Out-Null
+        if (Test-Path -LiteralPath $g.key) { throw 'Игра осталась: в окне Steam не нажали «Удалить».' }
+        $r.msg = 'Игра удалена через Steam. Поставить снова можно из библиотеки.'
+      }
+      'appxrm' {
+        Halt
+        Remove-AppxPackage -Package $g.full
+        if (Get-AppxPackage | Where-Object { $_.PackageFullName -eq $g.full }) { throw 'Windows не удалила приложение.' }
+        $r.msg = 'Приложение удалено. Поставить снова можно из Microsoft Store.'
+      }
+      'regkeyoff' {
+        if (-not (Test-Path -LiteralPath $g.key)) { throw 'Записи в реестре уже нет.' }
+        $d = NewQ
+        $f = Join-Path $d 'запись.reg'
+        & "$env:SystemRoot\System32\reg.exe" export (([string]$g.key) -replace ':', '') $f /y | Out-Null
+        if (-not (Test-Path -LiteralPath $f)) { throw 'Не удалось сохранить копию записи, поэтому она не тронута.' }
+        Remove-Item -LiteralPath $g.key -Recurse -Force
+        $r.undo = @{ kind = 'regkeyback'; from = $f; key = [string]$g.key }
+        $r.msg = 'Запись убрана из реестра (копия в карантине).'
+      }
+      'regkeyback' {
+        Start-Process "$env:SystemRoot\System32\reg.exe" -ArgumentList ('import "' + $g.from + '"') -WindowStyle Hidden -Wait
+        if (-not (Test-Path -LiteralPath $g.key)) { throw 'Windows не приняла запись обратно.' }
+        $r.msg = 'Запись в реестре возвращена.'
+      }
+      'quardir' {
+        $src = ([string]$g.path).TrimEnd('\')
+        if (-not (Test-Path -LiteralPath $src -PathType Container)) { throw ('Папки уже нет: ' + $src) }
+        if (($src -split '\\').Count -lt 3 -or $src -like ($env:SystemRoot + '*')) { throw ('Эту папку трогать нельзя: ' + $src) }
+        $d = NewQ
+        $dst = Join-Path $d (Split-Path $src -Leaf)
+        MoveDir $src $dst
+        [IO.File]::WriteAllText((Join-Path $d 'откуда.txt'), $src, (New-Object Text.UTF8Encoding $true))
+        $r.undo = @{ kind = 'unquardir'; from = $dst; to = $src }
+        $r.msg = 'Остатки перенесены в карантин. Ничего не удалено.'
+      }
+      'unquardir' {
+        if (Test-Path -LiteralPath $g.to) { throw ('На прежнем месте уже есть такая папка: ' + $g.to) }
+        New-Item -ItemType Directory -Path (Split-Path $g.to) -Force | Out-Null
+        MoveDir ([string]$g.from) ([string]$g.to)
+        $r.msg = 'Возвращено на место.'
+      }
       'drvdel' {
         if ([string]$g.oem -notmatch '^oem\d+\.inf$') { throw 'Неверное имя драйвера.' }
         New-Item -ItemType Directory -Path $g.dst -Force | Out-Null

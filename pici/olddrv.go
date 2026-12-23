@@ -318,10 +318,10 @@ func (h *Hub) oldDrvDelete(oems []string, dir string) (string, error) {
 	var js []secJournal
 	for _, d := range pick {
 		sub := fmt.Sprintf("%s %s (%s)", d.Prov, d.Ver, strings.TrimSuffix(d.Oem, ".inf"))
-		js = append(js, secJournal{Src: "drv", Title: "Старая копия драйвера: " + d.Dev, What: fmt.Sprintf("%s %s от %s. Копия: %s", d.Prov, d.Ver, ruDate(d.Date), base),
+		js = append(js, secJournal{Title: "Старая копия драйвера: " + d.Dev, What: fmt.Sprintf("%s %s от %s. Копия: %s", d.Prov, d.Ver, ruDate(d.Date), base),
 			acts: []secAct{{Kind: "drvdel", Args: map[string]string{"oem": d.Oem, "inf": d.Inf, "dir": d.Dir, "dst": filepath.Join(base, safeName(sub))}}}})
 	}
-	if err := h.secStart(js, "старые драйверы", func() { h.oldDrvScan() }); err != nil {
+	if err := h.secStart("drv", js, "перед удалением старых драйверов", true, h.oldDrvScan); err != nil {
 		return "", err
 	}
 	return base, nil

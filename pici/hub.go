@@ -41,6 +41,7 @@ type Hub struct {
 	sec      secState
 	space    spaceState
 	oldDrv   oldDrvState
+	progs    progsState
 	move     moveJob
 	master   masterState
 
@@ -162,7 +163,7 @@ func (h *Hub) idle(prev, now, step, limit int64) bool {
 		h.lastPing.Store(now)
 		return false
 	}
-	return now-h.lastPing.Load() > limit && !h.move.busy()
+	return now-h.lastPing.Load() > limit && !h.move.busy() && !h.secBusy() && !h.progsBusy()
 }
 
 func hubAlive(dataDir string) bool {
@@ -305,6 +306,7 @@ func (h *Hub) routes() http.Handler {
 			"move":   moveVersion,
 			"sec":    secVersion,
 			"space":  spaceVersion,
+			"progs":  progsVersion,
 			"take":   pendingTake(h.dataDir),
 			"taken":  takeResult,
 		})
@@ -320,6 +322,10 @@ func (h *Hub) routes() http.Handler {
 	api("/api/quit", func(w http.ResponseWriter, r *http.Request) {
 		if h.move.busy() {
 			hubErr(w, "Идёт «Переезд»: если закрыть программу сейчас, часть файлов не скопируется. Дождитесь конца или нажмите «Остановить» во вкладке 7.")
+			return
+		}
+		if h.secBusy() || h.progsBusy() {
+			hubErr(w, "Идёт удаление программ или старых драйверов. Дождитесь конца, потом закройте программу.")
 			return
 		}
 		hubJSON(w, "ok")
@@ -359,6 +365,7 @@ func (h *Hub) routes() http.Handler {
 	h.secRoutes(api)
 	h.spaceRoutes(api)
 	h.oldDrvRoutes(api)
+	h.progsRoutes(api)
 	return mux
 }
 

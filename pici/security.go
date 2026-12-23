@@ -389,6 +389,10 @@ func (h *Hub) secPoll() {
 			switch {
 			case s.fixUndo:
 				s.fixMsg = "Отмена выполнена."
+			case s.fixSrc == "prog" && res.RP != "" && res.RP != "ok":
+				s.fixMsg = "Точку восстановления Windows создать не удалось (" + res.RP + "). Если удалённая программа понадобится, её придётся поставить заново."
+			case res.RP == "ok" && s.fixSrc != "":
+				s.fixMsg = "Перед началом создана точка восстановления Windows."
 			case res.RP == "ok":
 				s.fixMsg = "Перед исправлением создана точка восстановления Windows."
 			case res.RP != "":
@@ -434,15 +438,20 @@ func (h *Hub) secPatience() time.Duration {
 	if s.fixSrc == "" {
 		return 6 * time.Minute
 	}
+	step := 25 * time.Minute
+	if s.fixSrc == "prog" {
+		step = 45 * time.Minute // окно удаления может ждать ответа человека; сам сценарий ждёт не дольше 40 минут
+	}
 	wait := 6 * time.Minute // пока человек не ответил на вопрос Windows, шагов нет
 	if st, err := os.Stat(s.fixProg); err == nil {
-		wait = st.ModTime().Sub(s.fixAt) + 25*time.Minute
+		wait = st.ModTime().Sub(s.fixAt) + step
 	}
 	return wait
 }
 
-// secStart выполняет подготовленные действия с точкой восстановления и записывает их в общий журнал.
-func (h *Hub) secStart(js []secJournal, what string, done func()) error {
+// secStart выполняет подготовленные действия вкладки src и записывает их в общий журнал.
+// what — название точки восстановления (пусто — без неё), admin — с правами администратора.
+func (h *Hub) secStart(src string, js []secJournal, what string, admin bool, done func()) error {
 	s := &h.sec
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -455,18 +464,15 @@ func (h *Hub) secStart(js []secJournal, what string, done func()) error {
 	var acts []secAct
 	for i := range js {
 		j := &js[i]
-		j.ID, j.Time, j.State = fmt.Sprintf("%s%d", secNewID(), i), time.Now().Format("02.01.2006 15:04"), "run"
+		j.ID, j.Time, j.State, j.Src = fmt.Sprintf("%s%d", secNewID(), i), time.Now().Format("02.01.2006 15:04"), "run", src
 		ids = append(ids, j.ID)
 		for n, a := range j.acts {
 			a.ID = fmt.Sprintf("%s.%d", j.ID, n)
 			acts = append(acts, a)
 		}
 	}
-	s.fixSrc = ""
-	if len(js) > 0 {
-		s.fixSrc = js[0].Src
-	}
-	if err := h.secRunAs(ids, acts, true, false, what); err != nil {
+	s.fixSrc = src
+	if err := h.secRunAs(ids, acts, admin, what != "", false, what); err != nil {
 		return err
 	}
 	s.fixDone = done
@@ -499,7 +505,7 @@ func (h *Hub) secWork(src string) map[string]any {
 				if strings.HasPrefix(step, id+".") {
 					v["step"] = i + 1
 					if j := h.secJ(id); j != nil {
-						v["now"] = j.Title
+						v["now"], v["nowKey"] = j.Title, j.Key
 					}
 				}
 			}
@@ -531,13 +537,15 @@ func (h *Hub) secJ(id string) *secJournal {
 // secRun выполняет действия в скрипте с правами администратора. Вызывать под замком.
 func (h *Hub) secRun(ids []string, acts []secAct, restore, undo bool) error {
 	h.sec.fixSrc = ""
-	return h.secRunAs(ids, acts, restore, undo, "исправления (Безопасность)")
+	return h.secRunAs(ids, acts, true, restore, undo, "перед исправлениями (Безопасность)")
 }
 
-func (h *Hub) secRunAs(ids []string, acts []secAct, restore, undo bool, what string) error {
+func (h *Hub) secRunAs(ids []string, acts []secAct, admin, restore, undo bool, what string) error {
 	s := &h.sec
 	s.fixProg = filepath.Join(h.dataDir, "безопасность-ход.txt")
 	os.Remove(s.fixProg)
+	os.Remove(s.fixProg + ".стоп")
+	os.Remove(s.fixProg + ".дальше")
 	in := filepath.Join(h.dataDir, "безопасность-задание.json")
 	out := filepath.Join(h.dataDir, "безопасность-итог.json")
 	os.Remove(out)
@@ -558,7 +566,7 @@ func (h *Hub) secRunAs(ids []string, acts []secAct, restore, undo bool, what str
 			var rs []r
 			for _, a := range acts {
 				x := r{ID: a.ID, OK: true, Msg: "Сделано (демонстрация)."}
-				if !undo {
+				if !undo && a.Kind != "proguninst" && a.Kind != "steamuninst" && a.Kind != "appxrm" {
 					x.Undo = map[string]string{"kind": "demo"}
 				}
 				rs = append(rs, x)
@@ -572,7 +580,11 @@ func (h *Hub) secRunAs(ids []string, acts []secAct, restore, undo bool, what str
 		}()
 	} else {
 		args := `-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "` + h.psFile("безопасность-исправление.ps1", secFixPS) + `" -In "` + in + `" -Out "` + out + `"`
-		if err := shellRun("runas", "powershell.exe", args, h.dataDir, false); err != nil {
+		verb := "runas"
+		if !admin {
+			verb = "open"
+		}
+		if err := shellRun(verb, "powershell.exe", args, h.dataDir, false); err != nil {
 			return err
 		}
 	}
@@ -644,7 +656,7 @@ func (h *Hub) secUndo(id string) error {
 		acts[i] = a
 	}
 	s.fixSrc = j.Src
-	if err := h.secRunAs([]string{id}, acts, false, true, ""); err != nil {
+	if err := h.secRunAs([]string{id}, acts, true, false, true, ""); err != nil {
 		return err
 	}
 	if j.Src == "drv" {

@@ -435,3 +435,15 @@ button.disk:hover, .disk.on { border-color: var(--or); }
   .spdirs th:nth-child(4), .spfiles th:nth-child(4) { width: 128px; } .spdirs th:nth-child(5), .spfiles th:nth-child(5) { width: 108px; }
 }
 .hchips { margin: 0; } .sptbl .tbl { font-size: 15.5px; } .sptbl .tbl td { padding: 4px 8px; } .sptbl .tbl td .note { margin: 0; font-size: 13px; line-height: 1.25; }
+.pgtwo { grid-template-columns: minmax(0, 60fr) minmax(0, 40fr); align-items: start; }
+@media (max-width: 1250px) { .pgtwo { grid-template-columns: minmax(0, 1fr); } }
+.pgtwo .spscroll { max-height: max(430px, calc(100vh - 330px)); }
+.pgtwo #pgside > .sect { margin: 0 0 14px; }
+.pgtwo .tag { margin: 0; } .pgi { font-size: 22px; text-align: center; }
+.pgtbl th:nth-child(1) { width: 36px; } .pgtbl th:nth-child(2) { width: 46px; } .pgtbl th:nth-child(4) { width: 128px; } .pgtbl th:nth-child(5) { width: 104px; } .pgtbl th:nth-child(6) { width: 182px; }
+.pgsort { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-transform: inherit; letter-spacing: inherit; cursor: pointer; } .pgsort:hover { text-decoration: underline; }
+#pgfind { background: var(--deep2); color: var(--ink); border: 2px solid var(--line); border-radius: 8px; padding: 9px 12px; font: inherit; font-size: 15.5px; width: 240px; }
+.pgsteps { list-style: none; margin: 10px 0 14px; padding: 0; counter-reset: pg; } .pgsteps li { counter-increment: pg; padding: 5px 0; font-size: 16.5px; display: flex; gap: 12px; align-items: center; }
+.pgsteps li::before { content: counter(pg); background: var(--or); color: #141414; font-weight: 800; border-radius: 5px; width: 26px; height: 26px; line-height: 26px; text-align: center; flex: none; }
+.pgleftt { table-layout: fixed; } .pgleftt th:nth-child(1) { width: 36px; } .pgleftt th:nth-child(3) { width: 160px; } .pgleftt .link { padding: 0; font: inherit; }
+.pgtwo #pgside .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; } .pgtwo #pgside .row + .note { margin: 12px 0 0; }
