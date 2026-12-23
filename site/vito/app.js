@@ -2,9 +2,9 @@
 (function () {
   var V = VITO, C = CORE, $ = function (i) { return document.getElementById(i); };
   var DRIVE = {no: 'Ехать нельзя', care: 'Осторожно, до гаража', ok: 'Ехать можно'};
-  var GROUPS = [['fuel', 'Топливо'], ['air', 'Воздух и выхлоп'], ['vac', 'Вакуум'], ['sens', 'Датчики'], ['elec', 'Электрика и блоки'], ['light', 'Свет и повороты'], ['lock', 'Центральный замок'], ['comf', 'Стёкла, дворники, печка, кондиционер'], ['susp', 'Подвеска'], ['steer', 'Рулевое'], ['brk', 'Тормоза и ручник'], ['abs', 'ABS'], ['mech', 'Механика']];
+  var GROUPS = [['fuel', 'Топливо'], ['air', 'Воздух и выхлоп'], ['vac', 'Вакуум'], ['sens', 'Датчики'], ['elec', 'Электрика и блоки'], ['light', 'Свет и повороты'], ['lock', 'Центральный замок'], ['comf', 'Стёкла, дворники, печка, кондиционер'], ['susp', 'Подвеска'], ['steer', 'Рулевое'], ['brk', 'Тормоза и ручник'], ['abs', 'ABS'], ['tran', 'Сцепление и коробка'], ['mech', 'Механика']];
   // ширина провода по виду связи: телефон, компьютер
-  var WIDTH = {fuel: [4, 6], air: [6, 11], vac: [2.4, 3.4], sig: [2.2, 3], pow: [3.6, 5], can: [2.6, 4], mech: [4, 6], wat: [5, 8], frz: [4, 6.5], hyd: [4, 6.5]};
+  var WIDTH = {fuel: [4, 6], air: [6, 11], vac: [2.4, 3.4], sig: [2.2, 3], pow: [3.6, 5], can: [2.6, 4], mech: [4, 6], wat: [5, 8], frz: [4, 6.5], hyd: [4, 6.5], oil: [4, 6.5]};
   var st = {tab: 'map', view: 'fuel', node: null, hov: null, sym: null, trail: [], q: '', say: '', full: false, guide: null, wire: null};
   var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]; }); };
   var wide = function () { return matchMedia('(min-width:960px)').matches; };
@@ -231,7 +231,7 @@
   }
   function pageList() {
     if (st.guide) return pageGuide();
-    return '<div class="page">' + PART.html() + '<h2>Справочные таблицы</h2>' + V.guides.map(guideRow).join('') + '<h2 style="margin-top:26px">Все узлы</h2><p>Двигатель, топливо, электрика, свет, замок, стёкла, дворники, печка, кондиционер, подвеска, руль, тормоза и ABS. Сцепление, коробка и кузов появятся после проверки этих разделов.</p>' + GROUPS.map(function (g) {
+    return '<div class="page">' + PART.html() + '<h2>Справочные таблицы</h2>' + V.guides.map(guideRow).join('') + '<h2 style="margin-top:26px">Все узлы</h2><p>Двигатель, топливо, электрика, свет, замок, стёкла, дворники, печка, кондиционер, подвеска, руль, тормоза, ABS, сцепление и коробка. Кузов появится после проверки этих разделов.</p>' + GROUPS.map(function (g) {
       return '<h3>' + g[1] + '</h3>' + Object.keys(V.nodes).filter(function (k) { return V.nodes[k].g === g[0]; }).map(function (k) { return resRow('n', k, (V.nodes[k].c ? V.nodes[k].c[0] + '. ' : '') + esc(V.nodes[k].p.split('. ')[0]).replace(/\.$/, '') + '.'); }).join('');
     }).join('') + '</div>';
   }
