@@ -256,7 +256,7 @@
     document.querySelectorAll('#nav button').forEach(function (b) { var on = !find && b.dataset.tab === st.tab; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     $('clr').hidden = !st.q;
     if (!find && st.tab === 'map') { drawMap(); var on = document.querySelector('.views .on'); if (on) on.parentNode.scrollLeft = on.offsetLeft - 60; }
-    drawCard();
+    drawCard(); note();
     if (wide()) m.scrollTop = y; else scrollTo(0, y);
   }
   function reveal() { // на телефоне карточка снизу: поднять выбранную деталь над ней
@@ -267,10 +267,22 @@
   }
 
   // ---------- переходы: адрес после # хранит место, поэтому «назад» на телефоне закрывает карточку
+  // у каждого места в истории браузера свой номер и вид экрана: по ним работают стрелки у названия
+  var pos = -1, end = 0;
+  function note() {
+    try { history.replaceState({i: pos, s: [st.tab, st.view, st.sym, st.trail, st.q, st.guide]}, ''); } catch (e) {}
+    document.querySelectorAll('#hist button').forEach(function (b) { b.disabled = b.dataset.hist < 0 ? pos < 1 : pos >= end; });
+  }
+  function place() { // пришли на место: новое получает следующий номер, прошлое возвращает свой вид
+    var h = history.state;
+    if (!h || !h.s) { end = ++pos; return; }
+    pos = h.i; end = Math.max(end, pos);
+    st.tab = h.s[0]; st.view = h.s[1]; st.sym = h.s[2]; st.trail = h.s[3]; st.q = $('q').value = h.s[4]; st.guide = h.s[5];
+  }
   function go(h) { if (location.hash === h) apply(); else location.hash = h; }
-  function apply() {
-    var m = /^#(v|n|s|g)-(\w+)$/.exec(location.hash), was = JSON.stringify([st.tab, st.view, st.sym, st.q, st.guide]);
-    st.hov = null;
+  function apply(moved) {
+    var m = /^#(v|n|s|g)-(\w+)$/.exec(location.hash), was = JSON.stringify([st.tab, st.view, st.sym, st.q, st.guide, st.trail]);
+    st.hov = null; if (moved) place();
     if (m && m[1] === 'n' && (V.nodes[m[2]] || V.slots[m[2]])) {
       st.node = m[2];
       if (st.tab === 'map' && !st.q && V.slots[st.node]) st.view = C.slotView(st.node);
@@ -284,16 +296,17 @@
       if (location.hash === '#sym') { st.tab = 'sym'; st.sym = null; st.trail = []; }
       if (!location.hash) { st.tab = 'map'; }
     }
-    if (was !== JSON.stringify([st.tab, st.view, st.sym, st.q, st.guide]) || !$('main').innerHTML) render(false); else { light(); drawCard(); }
+    if (was !== JSON.stringify([st.tab, st.view, st.sym, st.q, st.guide, st.trail]) || !$('main').innerHTML) render(false); else { light(); drawCard(); note(); }
     if (st.node) reveal();
   }
-  addEventListener('hashchange', apply);
+  addEventListener('hashchange', function () { apply(true); });
 
   document.addEventListener('click', function (e) {
     var t = e.target.closest('button,[data-k]'); if (!t) { if (e.target.id === 'ov') $('ov').className = ''; return; }
     var d = t.dataset;
     if (t.classList.contains('nd')) return go(st.node === d.id ? '#v-' + st.view : '#n-' + d.id);
     if (d.k) return wire(d.k);
+    if (d.hist) return history.go(+d.hist);
     if (d.grp) { st.node = null; return go('#v-' + d.grp); }
     if (d.view) { st.node = null; return go('#v-' + d.view); }
     if (d.tab) { st.q = $('q').value = ''; var h = d.tab === 'map' ? '#v-' + st.view : '#' + d.tab; if (location.hash === h) { if (d.tab === 'sym') { st.sym = null; st.trail = []; } render(false); } else go(h); return; }
@@ -331,7 +344,7 @@
   $('q').addEventListener('keydown', function (e) { if (e.key === 'Enter') this.blur(); });
 
   function help() {
-    $('ovb').innerHTML = '<h2>Как пользоваться</h2><ul><li><b>Схема.</b> ' + (wide() ? 'Наведите на деталь, и загорятся её провода и трубки, справа откроется карточка. Щелчок закрепляет карточку.' : 'Нажмите на деталь: загорятся её провода и трубки, снизу откроется карточка. Стрелка разворачивает её на весь экран.') + '</li><li><b>Предохранители и реле.</b> Места стоят как на машине. Нажмите на место, и откроется, что оно питает.</li><li><b>Что случилось.</b> Опишите поломку своими словами или выберите симптом и ответьте на вопросы. Причины идут от вероятных и дешёвых к дорогим.</li><li><b>Контакты и проверка.</b> В карточке детали: номер контакта, цвет провода, что померить тестером и сколько должно быть. Ниже написано, что значит другое число.</li><li><b>Справочные таблицы.</b> Раздел «Все узлы»: цвета проводов, как мерить тестером, номера клемм, массы кузова, сокращения на сканере.</li><li><b>Поиск.</b> Пишите обычными словами или код с детали: «нет тяги», «B39», цвет провода «rt/ws». Опечатка и забытая раскладка не мешают. Можно вставить и номер детали.</li><li><b>Номер детали.</b> Раздел «Все узлы», сверху. Введите номер или снимите наклейку, и программа откроет поиск по магазинам. Фото остаётся в телефоне.</li></ul>' +
+    $('ovb').innerHTML = '<h2>Как пользоваться</h2><ul><li><b>Схема.</b> ' + (wide() ? 'Наведите на деталь, и загорятся её провода и трубки, справа откроется карточка. Щелчок закрепляет карточку.' : 'Нажмите на деталь: загорятся её провода и трубки, снизу откроется карточка. Стрелка разворачивает её на весь экран.') + '</li><li><b>Стрелки у названия.</b> Возвращают на прошлую карточку или схему и обратно.</li><li><b>Предохранители и реле.</b> Места стоят как на машине. Нажмите на место, и откроется, что оно питает.</li><li><b>Что случилось.</b> Опишите поломку своими словами или выберите симптом и ответьте на вопросы. Причины идут от вероятных и дешёвых к дорогим.</li><li><b>Контакты и проверка.</b> В карточке детали: номер контакта, цвет провода, что померить тестером и сколько должно быть. Ниже написано, что значит другое число.</li><li><b>Справочные таблицы.</b> Раздел «Все узлы»: цвета проводов, как мерить тестером, номера клемм, массы кузова, сокращения на сканере.</li><li><b>Поиск.</b> Пишите обычными словами или код с детали: «нет тяги», «B39», цвет провода «rt/ws». Опечатка и забытая раскладка не мешают. Можно вставить и номер детали.</li><li><b>Номер детали.</b> Раздел «Все узлы», сверху. Введите номер или снимите наклейку, и программа откроет поиск по магазинам. Фото остаётся в телефоне.</li></ul>' +
       '<p><span class="bd no">Ехать нельзя</span> <span class="bd care">Осторожно, до гаража</span> <span class="bd ok">Ехать можно</span></p>' +
       '<h3>Откуда данные</h3><ul><li>«Книга» это ваше руководство Mercedes Vito CDI 1998–2004, рядом номер страницы.</li><li>Ссылки ведут на форумы и сайты. Они найдены поиском, целиком все страницы не перечитаны, часть написана про похожие Mercedes с тем же двигателем.</li><li>«Обычная практика» значит, что в ваших файлах этого нет.</li><li>«Сверить на машине» стоит там, где источники расходятся.</li><li>Линии на схеме показывают, что с чем связано, а не настоящую укладку проводов и трубок.</li></ul><button class="btn" id="ovc">Понятно</button>';
     $('ov').className = 'on'; $('ovc').focus();
@@ -339,6 +352,6 @@
   var W0 = 0;
   addEventListener('resize', function () { var m = $('map'); if (innerWidth !== W0) { W0 = innerWidth; if (m) drawMap(); $('card').dataset.id = ''; drawCard(); } });
   W0 = innerWidth;
-  apply();
+  apply(true);
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(function () {});
 })();

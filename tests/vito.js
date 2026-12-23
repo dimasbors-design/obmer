@@ -22,6 +22,25 @@ const fit = () => {
     await c.close();
   }
 
+  // стрелки у названия: прошлое место открывается таким, каким его оставили
+  for (const [w, h] of [[390, 844], [1366, 768]]) {
+    const c = await b.newContext({viewport: {width: w, height: h}, serviceWorkers: 'block'}), a = watch(await c.newPage()), e = [];
+    const must = async (n, f, x) => { await a.waitForTimeout(150); if (!await a.evaluate(f, x)) e.push(n); };
+    const title = t => (document.querySelector('#card h2') || {}).textContent === t, back = '[data-hist="-1"]', fwd = '[data-hist="1"]';
+    await a.goto(U); await must('вначале обе неактивны', () => [...document.querySelectorAll('#hist button')].every(x => x.disabled));
+    await a.click('[data-id=rail]'); await a.click('#card .lk[data-n=hpump]'); if (w < 800) await a.click('#big');
+    await must('на развёрнутой карточке стрелка не закрыта', () => { const r = document.querySelector('[data-hist="-1"]').getBoundingClientRect(); return !!document.elementFromPoint(r.x + 22, r.y + 21).closest('#hist'); });
+    await a.click(back); await must('назад на прошлую карточку', title, 'Топливная рампа (ТКВД)');
+    await a.click(back); await must('назад на схему', () => !document.querySelector('.nd.sel') && document.querySelector('[data-hist="-1"]').disabled);
+    await a.click(fwd); await a.click(fwd); await must('вперёд до последней', () => /ТНВД/.test(document.querySelector('#card h2').textContent) && document.querySelector('[data-hist="1"]').disabled);
+    if (w < 800) await a.click('#cls'); await a.click('[data-tab=sym]'); await a.click('[data-sym=nostart]'); await a.click('[data-ans="0"]'); const step = await a.textContent('main');
+    await a.click('[data-tab=list]'); await a.click(back); await must('вопросы на том же шаге', s => document.querySelector('main').textContent === s, step);
+    await a.fill('#q', 'расходомер'); await a.click('.res[data-n=b39]'); if (w < 800) await a.click('#cls'); await a.click('[data-tab=map]'); await a.click(back);
+    await must('поиск вернулся вместе с запросом', () => document.getElementById('q').value === 'расходомер' && !!document.querySelector('.res[data-n=b39]'));
+    await a.click('#clr'); await a.click('[data-tab=map]'); await must('новое место отменяет «вперёд»', () => document.querySelector('[data-hist="1"]').disabled);
+    ok('стрелки «назад» и «вперёд», ' + w + '×' + h, !e.length, e); await c.close();
+  }
+
   // телефон
   const pc = await b.newContext({viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true}), p = watch(await pc.newPage());
   await p.goto(U);
