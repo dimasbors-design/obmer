@@ -323,7 +323,7 @@ async function smallRow(set, del) {
 
 // два кадра рядом: все группы вкладки по очереди
 function duoGroups(g) {
-  const conv = g => ({ src: g, items: g.items.map(it => ({ it, p: it.path, n: it.name, e: it.ext, info: `${it.w ? it.w + '×' + it.h + ' · ' : ''}${it.size} · ${it.date}`, mark: it.best ? 'лучшее' : it.hint ? 'самый резкий' : '' })) });
+  const conv = g => ({ src: g, items: g.items.map(it => ({ it, p: it.path, n: it.name, e: it.ext, info: `${it.folder === '.' ? 'корень архива' : it.folder} · ${it.w ? it.w + '×' + it.h + ' · ' : ''}${it.size} · ${it.date}`, mark: it.best ? 'лучшее' : it.hint ? 'самый резкий' : '' })) });
   const list = groupsData.map(conv);
   openDuo(list, groupsData.indexOf(g), {
     title: curKind === 'series' ? 'Серия' : 'Группа', total: () => groupsTotal,
@@ -544,7 +544,7 @@ async function loadRows(part) {
   if (!r) return;
   const rel = (root, p) => p && root && p.toLowerCase().startsWith(root.toLowerCase()) ? p.slice(root.length).replace(/^[\\/]/, '') : p;
   const html = r.rows.map(x => `<tr><td class="st"><span class="stx ${x.status}">${stName[x.status] || x.status}</span></td>
-    <td title="${esc(x.from)}">${esc(rel(r.root, x.from) !== x.from ? rel(r.root, x.from) : (r.dest && x.from.toLowerCase().startsWith(r.dest.toLowerCase()) ? 'копия: ' + rel(r.dest, x.from) : x.from))}</td><td title="${esc(x.to)}">${esc(rel(r.dest || r.root, x.to) || '—')}</td>
+    <td title="${esc(x.from)}">${esc(rel(r.root, x.from) !== x.from ? rel(r.root, x.from) : (r.dest && x.from.toLowerCase().startsWith(r.dest.toLowerCase()) ? 'копия: ' + rel(r.dest, x.from) : x.from))}</td><td title="${esc(x.to)}">${esc(rel(r.root, rel(r.dest, x.to)) || '—')}</td>
     <td class="st">${esc(x.date)}</td><td class="st">${esc(x.dsrc)}</td><td>${esc(x.note)}</td></tr>`).join('');
   $('tbody', part).insertAdjacentHTML('beforeend', html);
   const more = $('[data-rows]', part), left = r.total - had - r.rows.length;

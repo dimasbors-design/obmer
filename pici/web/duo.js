@@ -58,6 +58,7 @@ const duoZoom = zoomer($$('#duo .duoPane'), zm => { $('#duoTip').textContent = z
 
 function openDuo(groups, g, opt) {
   Object.assign(duo, { groups, isDel: opt.isDel, setDel: opt.setDel, more: opt.more || null, total: opt.total || (() => groups.length), title: opt.title });
+  $('#toasts').innerHTML = ''; // сообщения не должны закрывать кнопку под правым кадром
   $('#duo').classList.remove('hidden');
   duoGroup(g);
 }

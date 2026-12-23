@@ -458,7 +458,7 @@ $('#viewSeries').onclick = async () => {
 // два кадра рядом: найденные серии по очереди или выбранные фото. «Лишний» здесь значит «выделен»
 $('#viewDuo').onclick = () => {
   const at = new Map(monthItems.map(it => [it.p, it]));
-  const conv = p => { const it = at.get(p); return { p, n: it.n, e: it.e, info: `${it.w ? it.w + '×' + it.h + ' · ' : ''}${it.b} · ${it.d}`, mark: seriesBest.has(p) ? 'самый резкий' : '' }; };
+  const conv = p => { const it = at.get(p); return { p, n: it.n, e: it.e, info: `${it.f || 'корень архива'} · ${it.w ? it.w + '×' + it.h + ' · ' : ''}${it.b} · ${it.d}`, mark: seriesBest.has(p) ? 'самый резкий' : '' }; };
   const list = series.map(g => [g.best, ...g.others].filter(p => at.has(p))).filter(g => g.length > 1);
   const sel = [...viewSel].filter(p => !at.get(p).v), ours = sel.every(p => list.some(g => g.includes(p)));
   let groups = list, first = sel.length === 1 ? list.findIndex(g => g.includes(sel[0])) : 0;
