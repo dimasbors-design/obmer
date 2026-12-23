@@ -39,6 +39,7 @@ type Hub struct {
 	netScan  *NetScan
 	health   healthState
 	sec      secState
+	space    spaceState
 	move     moveJob
 	master   masterState
 
@@ -302,6 +303,7 @@ func (h *Hub) routes() http.Handler {
 			"health": healthVersion,
 			"move":   moveVersion,
 			"sec":    secVersion,
+			"space":  spaceVersion,
 			"take":   pendingTake(h.dataDir),
 			"taken":  takeResult,
 		})
@@ -354,6 +356,7 @@ func (h *Hub) routes() http.Handler {
 	h.healthRoutes(api)
 	h.moveRoutes(api)
 	h.secRoutes(api)
+	h.spaceRoutes(api)
 	return mux
 }
 

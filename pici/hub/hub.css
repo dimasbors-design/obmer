@@ -388,3 +388,49 @@ code { background: rgba(0,0,0,.18); color: var(--head); padding: 1px 6px; border
 .tab.helpq { flex: none; }
 @media (max-width: 1290px) { .tab.helpq .tl { display: none; } }
 @media (max-width: 1210px) { .tab { padding: 8px 7px 7px; font-size: 12.5px; gap: 4px; } .tab .num { width: 20px; height: 20px; } nav { gap: 2px; padding-left: 6px; padding-right: 6px; } }
+
+/* ---------- Место, Программы, старые копии драйверов ---------- */
+.disks { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.disk { background: var(--metal); border: 2px solid var(--line); border-radius: 10px; padding: 12px 16px; display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: center; color: var(--ink); font: inherit; text-align: left; box-shadow: 0 4px 0 var(--shadow); }
+button.disk { cursor: pointer; }
+button.disk:hover, .disk.on { border-color: var(--or); }
+.disk b { font-size: 18px; color: var(--head); } .disk .note { margin: 0; } .disk .meter { grid-column: 1 / 3; height: 14px; display: block; }
+.sptwo { display: grid; grid-template-columns: minmax(0, 47fr) minmax(0, 53fr); gap: 14px; align-items: stretch; margin-bottom: 14px; }
+.sptwo > .sect { margin: 0; min-width: 0; }
+@media (max-width: 1250px) { .sptwo { grid-template-columns: minmax(0, 1fr); } }
+.sptwo .tbl { font-size: 15.5px; } .sptwo .tbl td { padding: 4px 8px; height: 35px; } .sptwo .tbl .note { margin: 0; font-size: 13.5px; }
+.tbl .r { text-align: right; white-space: nowrap; } .tbl .nw { white-space: nowrap; }
+.tbl tr.sel td { background: color-mix(in srgb, var(--or) 20%, transparent); }
+.tbl tr.dim td { color: var(--muted); }
+.tbl tr[data-sprow]:not([data-sprow=""]), .tbl tr[data-pgrow] { cursor: pointer; }
+.tbl tr[data-sprow]:hover td, .tbl tr[data-pgrow]:hover td { background: var(--hi); }
+.tbl input[type=checkbox], .pgleft input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--or); vertical-align: middle; }
+.spscroll { overflow: auto; max-height: max(430px, calc(100vh - 470px)); }
+.spscroll .tbl th { position: sticky; top: 0; background: var(--metal); z-index: 2; }
+.spname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spscroll .tbl { table-layout: fixed; }
+.spdirs th:nth-child(3) { width: 90px; } .spdirs th:nth-child(4), .spfiles th:nth-child(4) { width: 142px; } .spdirs th:nth-child(5), .spfiles th:nth-child(5) { width: 118px; } .spfiles th:nth-child(1) { width: 34px; }
+.sparr { flex: none; }
+.sparr { display: inline-block; width: 20px; padding: 0; background: none; border: 0; color: var(--or); font-size: 15px; cursor: pointer; text-align: left; }
+.spbar { position: relative; height: 22px; background: var(--deep2); border-radius: 4px; overflow: hidden; }
+.spbar i { position: absolute; inset: 0 auto 0 0; background: #2f6fbe; border-radius: 0 4px 4px 0; }
+.spbar em { position: absolute; left: 8px; top: 0; line-height: 22px; font-style: normal; font-weight: 700; color: #fff; text-shadow: 0 0 3px #000, 0 0 2px #000; }
+.crumb { display: flex; gap: 6px; align-items: center; font-weight: 700; margin-bottom: 8px; flex-wrap: wrap; }
+.crumb .or { color: var(--or2); } .crumb .sp, .spact .sp { flex: 1; } .crumb .note { margin: 0; font-weight: 400; } .crumb .link { padding: 0; }
+.chip.on { background: var(--or); color: #141414; font-weight: 700; }
+.sptwo .chips { margin: 0 0 10px; } .chips .chip { font-size: 14px; }
+.spmap { position: relative; height: max(380px, calc(100vh - 560px)); border-radius: 6px; overflow: hidden; background: var(--deep2); }
+.spmap div { position: absolute; border-radius: 4px; overflow: hidden; padding: 6px 8px; font-weight: 700; line-height: 1.25; color: #101214; font-size: 15px; cursor: pointer; overflow-wrap: break-word; hyphens: auto; }
+.spmap div small { display: block; font-weight: 600; font-size: 14px; opacity: .85; } .spmap div .s { display: block; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spmap div:hover { filter: brightness(1.12); } .spmap .pick { outline: 3px solid #fff; outline-offset: -3px; }
+.c-game { background: #3987e5; } .c-media { background: #008300; } .spmap .c-media { color: #fff; } .c-app { background: #c98500; } .c-down { background: #d55181; } .c-other { background: #a39b8b; } .spmap .c-sys { color: #e8e2d6; } .c-sys { background: #5b616a; }
+.spleg { display: flex; gap: 6px 18px; flex-wrap: wrap; margin-top: 10px; font-size: 14.5px; color: var(--soft); }
+.spleg i { display: inline-block; width: 14px; height: 14px; border-radius: 3px; margin-right: 7px; vertical-align: -2px; }
+.spact { position: sticky; bottom: 12px; display: flex; gap: 10px 12px; align-items: center; flex-wrap: wrap; background: var(--deep); border: 2px solid var(--or); border-radius: 10px; padding: 10px 16px; z-index: 5; box-shadow: 0 6px 20px rgba(0,0,0,.35); }
+.spact .note { margin: 0; } .spact > b { font-size: 16px; }
+/* окно поуже: подписи вкладок целиком, в списке папок — без числа файлов */
+@media (max-width: 1560px) {
+  nav { gap: 2px; padding: 8px 6px 0; } .tab { padding: 8px 7px 7px; font-size: 12.5px; gap: 4px; } .tab.home { padding: 9px 8px 8px; } .tab .num { width: 18px; height: 18px; font-size: 11px; }
+  .spdirs th:nth-child(3), .spdirs td:nth-child(3) { display: none; } .spdirs th:nth-child(2) { width: 28% !important; }
+  .spdirs th:nth-child(4), .spfiles th:nth-child(4) { width: 128px; } .spdirs th:nth-child(5), .spfiles th:nth-child(5) { width: 108px; }
+}
