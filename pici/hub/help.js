@@ -614,7 +614,8 @@ const Help = {
       <p>${uk ? 'Налаштування, списки, журнали, мініатюри фото' : 'Настройки, списки, журналы, миниатюры фото'}: <code>${esc(d.path)}</code> — ${esc(note)}, ${mb}.</p>
       <p><button class="btn" data-dact="open">📁 ${uk ? 'Відкрити папку' : 'Открыть папку'}</button>
       <button class="btn" data-dact="move">${uk ? 'Перенести в інше місце…' : 'Перенести в другое место…'}</button>
-      ${d.note !== 'рядом с программой' ? `<button class="btn" data-dact="def">${uk ? 'Повернути поруч із програмою' : 'Вернуть рядом с программой'}</button>` : ''}</p>
+      ${d.note !== 'рядом с программой' ? `<button class="btn" data-dact="def">${uk ? 'Повернути поруч із програмою' : 'Вернуть рядом с программой'}</button>` : ''}
+      <button class="btn" data-dact="pick" title="${uk ? 'Якщо нову версію розпаковано в іншу папку: покажіть папку попередньої' : 'Если новую версию распаковали в другую папку: покажите папку прежней'}">${uk ? 'Взяти дані попередньої програми…' : 'Взять данные прежней программы…'}</button></p>
       <p class="note">${uk ? 'При перенесенні все копіюється в нове місце, після чого програма перезапуститься. Стара папка видалиться при наступному запуску.' : 'При переносе всё копируется в новое место, затем программа перезапустится. Старая папка удалится при следующем запуске.'}</p>`;
   },
   render() {
@@ -634,6 +635,7 @@ document.addEventListener('click', async e => {
   const a = e.target.closest('[data-dact]'); if (!a) return;
   const uk = I18N.lang === 'uk';
   if (a.dataset.dact === 'open') { api('/api/data/open', {}).catch(() => { }); return; }
+  if (a.dataset.dact === 'pick') { takeData('pick'); return; }
   try {
     toast(uk ? 'Переношу дані…' : 'Переношу данные…');
     const r = await api('/api/data/move', { default: a.dataset.dact === 'def' });

@@ -115,8 +115,12 @@ func (h *Hub) masterRoutes(api func(string, func(http.ResponseWriter, *http.Requ
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		h.masterCheck()
+		ps1 := h.masterPath()
+		if err := checkScript(ps1); err != nil {
+			hubErr(w, err.Error())
+			return
+		}
 		if q.Window { // запасной путь: обычное отдельное окно, как раньше
-			ps1 := h.masterPath()
 			if err := shellRun("runas", "powershell.exe", fmt.Sprintf(`-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%s"`, ps1), filepath.Dir(ps1), false); err != nil {
 				hubErr(w, err.Error())
 				return
@@ -126,11 +130,6 @@ func (h *Hub) masterRoutes(api func(string, func(http.ResponseWriter, *http.Requ
 		}
 		if m.state == "ready" || (m.state == "starting" && time.Since(m.since) < 90*time.Second) {
 			hubJSON(w, map[string]string{"state": m.state})
-			return
-		}
-		ps1 := h.masterPath()
-		if _, err := os.Stat(ps1); err != nil {
-			hubErr(w, "Не найдена папка «Мастерская очистки» рядом с программой.")
 			return
 		}
 		os.Remove(h.masterOkFile())

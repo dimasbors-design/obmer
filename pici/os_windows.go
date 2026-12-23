@@ -281,6 +281,8 @@ func oemText(b []byte) string {
 			sb.WriteRune('Ё')
 		case c == 0xF1:
 			sb.WriteRune('ё')
+		case c >= 0xF2 && c <= 0xF7:
+			sb.WriteRune([]rune("ЄєЇїЎў")[c-0xF2])
 		default:
 			sb.WriteRune('?')
 		}

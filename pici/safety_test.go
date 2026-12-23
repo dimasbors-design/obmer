@@ -475,3 +475,118 @@ func TestDupesKeepLastCopy(t *testing.T) {
 		}
 	}
 }
+
+// ---------- пункт 11: новая папка программы ----------
+
+func TestNewFolderOffersOldData(t *testing.T) {
+	d := t.TempDir()
+	memo := d + "/профиль.txt"
+	old := lastPlace{Root: d + "/v1/Данные", Exe: d + "/v1"}
+	now := lastPlace{Root: d + "/v2/Данные", Exe: d + "/v2"}
+	// первый запуск: предлагать нечего, место запомнили
+	must(t, os.MkdirAll(old.Root, 0o755))
+	checkPlace(memo, old)
+	writeText(t, old.Root+"/token", "1")
+	writeText(t, old.Root+"/files.json", "список")
+	writeText(t, old.Root+"/Фото/settings.json", "архив")
+	writeText(t, old.Root+"/окно/мусор", "профиль окна")
+	writeText(t, old.Root+"/.задания-Windows.txt", "старый exe")
+	writeText(t, d+"/v1/Оптимизатор/journal.json", "отмена")
+	writeText(t, d+"/v1/Оптимизатор/backup/a.reg", "реестр")
+	checkPlace(memo, old)
+	if pendingTake(old.Root) != "" {
+		t.Fatal("предлагаем взять данные у самих себя")
+	}
+	// новая версия в новой папке
+	must(t, os.MkdirAll(now.Root, 0o755))
+	checkPlace(memo, now)
+	if pendingTake(now.Root) != old.Root {
+		t.Fatalf("не предложили прежние данные: %q", pendingTake(now.Root))
+	}
+	writeText(t, now.Root+"/files.json", "пусто")
+	checkPlace(memo, now) // ещё один запуск без ответа
+	if pendingTake(now.Root) != old.Root || readPlace(memo).Root != old.Root {
+		t.Fatal("после перезапуска вопрос потерялся")
+	}
+	must(t, agreeTake(now, readPlace(filepath.Join(now.Root, askTakeFile))))
+	checkPlace(memo, now)
+	takeData(now.Root)
+	wantText(t, now.Root+"/files.json", "список")
+	wantText(t, now.Root+"/Фото/settings.json", "архив")
+	wantText(t, now.Exe+"/Оптимизатор/journal.json", "отмена")
+	wantText(t, now.Exe+"/Оптимизатор/backup/a.reg", "реестр")
+	wantText(t, old.Root+"/files.json", "список") // прежняя папка не тронута
+	if g, _ := filepath.Glob(now.Root + "/до переноса */files.json"); len(g) != 1 {
+		t.Fatal("файл новой папки пропал, а должен был отложиться")
+	}
+	for _, n := range []string{"token", "окно", ".задания-Windows.txt", doTakeFile, askTakeFile} {
+		if _, err := os.Stat(filepath.Join(now.Root, n)); err == nil {
+			t.Fatalf("лишнее в новой папке: %s", n)
+		}
+	}
+	checkPlace(memo, now)
+	if readPlace(memo).Root != now.Root || pendingTake(now.Root) != "" {
+		t.Fatal("новое место не запомнилось")
+	}
+}
+
+func TestNewFolderCustomPlace(t *testing.T) {
+	d := t.TempDir()
+	data := d + "/D/Чистка PiCi — данные"
+	writeText(t, data+"/files.json", "список")
+	writeText(t, d+"/v1/"+dataPointer, "\uFEFF"+data+"\r\n")
+	now := lastPlace{Root: d + "/v2/Данные", Exe: d + "/v2"}
+	must(t, os.MkdirAll(now.Root, 0o755))
+	from, err := findPlace(d + "/v1")
+	if err != nil || !from.Custom || from.Root != data {
+		t.Fatalf("%+v %v", from, err)
+	}
+	must(t, agreeTake(now, from))
+	b, _ := os.ReadFile(filepath.Join(now.Exe, dataPointer))
+	if !strings.Contains(string(b), data) {
+		t.Fatal("новая папка не указывает на выбранное место")
+	}
+	if _, err := findPlace(d + "/D"); err == nil {
+		t.Fatal("приняли случайную папку за данные программы")
+	}
+}
+
+// ---------- мелочи ----------
+
+func TestWifiAnyLanguage(t *testing.T) {
+	for name, s := range map[string]string{
+		"ru": "    SSID                   : Дом\r\n    BSSID                  : aa:bb:cc:dd:ee:ff\r\n    Диапазон               : 5 ГГц\r\n    Канал                  : 44\r\n    Скорость приема (Мбит/с)  : 433.3\r\n    Скорость передачи (Мбит/с): 866\r\n    Сигнал                 : 78%\r\n",
+		"uk": "    SSID                   : Дом\r\n    Канал                  : 44\r\n    Швидкiсть прийому (Мбiт/с)  : 433.3\r\n    Швидкiсть передавання (Мбiт/с): 866\r\n    Сигнал                 : 78%\r\n",
+		"en": "    SSID                   : Дом\r\n    Band                   : 5 GHz\r\n    Channel                : 44\r\n    Receive rate (Mbps)    : 433.3\r\n    Transmit rate (Mbps)   : 866\r\n    Signal                 : 78%\r\n",
+	} {
+		var ni netInfo
+		ni.readWifi(parseKV(s))
+		if ni.SSID != "Дом" || ni.Signal != 78 || ni.Channel != "44" || ni.Rate != "433.3 Мбит/с" || !strings.HasPrefix(ni.Band, "5 ") {
+			t.Fatalf("%s: %+v", name, ni)
+		}
+	}
+}
+
+func TestScriptSums(t *testing.T) {
+	files := []string{"../masterskaya/MasterOchistki.ps1", "../optimizer/PCOpt.ps1"}
+	if os.Getenv("PICI_UPDATE_SUMS") != "" {
+		scriptSums = ""
+		for _, f := range files {
+			b, err := os.ReadFile(f)
+			must(t, err)
+			scriptSums += scriptSum(b) + "  " + filepath.Base(f) + "\n"
+		}
+		must(t, os.WriteFile("scripts.sha256", []byte(scriptSums), 0o644))
+	}
+	for _, f := range files {
+		if err := checkScript(f); err != nil {
+			t.Fatalf("сценарий изменился, а сумма в scripts.sha256 старая: %v", err)
+		}
+	}
+	bad := filepath.Join(t.TempDir(), "PCOpt.ps1")
+	b, _ := os.ReadFile(files[1])
+	must(t, os.WriteFile(bad, append(b, ' '), 0o644))
+	if checkScript(bad) == nil || checkScript(bad+".нет") == nil {
+		t.Fatal("изменённый или пропавший сценарий прошёл проверку")
+	}
+}

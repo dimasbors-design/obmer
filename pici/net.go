@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -93,22 +94,7 @@ if ($c) { [pscustomobject]@{ a = $c.InterfaceAlias; d = $c.InterfaceDescription;
 		}
 	}
 	if s, err := runHidden(10*time.Second, "netsh", "wlan", "show", "interfaces"); err == nil {
-		kv := parseKV(s)
-		for k, v := range kv {
-			kl := strings.ToLower(k)
-			switch {
-			case kl == "ssid":
-				ni.SSID = v
-			case strings.Contains(kl, "сигнал") || strings.Contains(kl, "signal"):
-				fmt.Sscanf(strings.TrimSuffix(v, "%"), "%d", &ni.Signal)
-			case strings.Contains(kl, "канал") || strings.Contains(kl, "channel"):
-				ni.Channel = v
-			case strings.Contains(kl, "диапазон") || kl == "band":
-				ni.Band = v
-			case strings.Contains(kl, "скорость приема") || strings.Contains(kl, "скорость приёма") || strings.Contains(kl, "receive rate"):
-				ni.Rate = v + " Мбит/с"
-			}
-		}
+		ni.readWifi(parseKV(s))
 		ni.Wifi = ni.SSID != ""
 	}
 	var wg sync.WaitGroup
@@ -135,6 +121,34 @@ if ($c) { [pscustomobject]@{ a = $c.InterfaceAlias; d = $c.InterfaceDescription;
 }
 
 var reKV = regexp.MustCompile(`^\s*([^:]+?)\s*:\s*(.+?)\s*$`)
+
+// readWifi разбирает ответ «netsh wlan show interfaces». Слова в нём зависят от языка Windows (русский, украинский, английский),
+// поэтому, где можно, смотрим на само значение: сигнал — с «%», скорость — в Мбит/с, диапазон — в ГГц или по номеру канала.
+func (ni *netInfo) readWifi(kv map[string]string) {
+	for k, v := range kv {
+		kl := strings.ToLower(k)
+		switch {
+		case kl == "ssid":
+			ni.SSID = v
+		case strings.HasSuffix(v, "%"):
+			fmt.Sscanf(strings.TrimSuffix(v, "%"), "%d", &ni.Signal)
+		case strings.Contains(kl, "канал") || strings.Contains(kl, "channel"):
+			ni.Channel = v
+		case strings.HasSuffix(v, "GHz") || strings.HasSuffix(v, "ГГц"):
+			ni.Band = v
+		case (strings.Contains(kl, "мб") || strings.Contains(kl, "mbps")) && !strings.Contains(kl, "перед") && !strings.Contains(kl, "transmit"):
+			ni.Rate = v + " Мбит/с"
+		}
+	}
+	// старые Windows 10 диапазон не пишут
+	if ch, err := strconv.Atoi(ni.Channel); err == nil && ni.Band == "" {
+		if ch <= 14 {
+			ni.Band = "2,4 ГГц"
+		} else {
+			ni.Band = "5 ГГц"
+		}
+	}
+}
 
 func parseKV(s string) map[string]string {
 	m := map[string]string{}
@@ -166,8 +180,8 @@ type netDevice struct {
 type NetScan struct {
 	mu      sync.Mutex
 	path    string
-	Known   map[string]string `json:"known"`  // MAC → подпись человека
-	Seen    map[string]string `json:"seen"`   // MAC → когда впервые увидели
+	Known   map[string]string `json:"known"` // MAC → подпись человека
+	Seen    map[string]string `json:"seen"`  // MAC → когда впервые увидели
 	running bool
 	done    int
 	total   int

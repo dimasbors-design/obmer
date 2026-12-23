@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -66,6 +67,10 @@ func exeDir() string {
 func main() {
 	dataDir := hubDataDir()
 	os.MkdirAll(dataDir, 0o755)
+	background := slices.Contains(os.Args[1:], "--sync") || slices.Contains(os.Args[1:], "--files-sync")
+	if !background && os.Getenv("PICI_DATA") == "" {
+		checkPlace(lastPlaceFile(), herePlace())
+	}
 	migrateLegacy()
 	cleanupOldData()
 	for _, arg := range os.Args[1:] {
@@ -103,12 +108,17 @@ func main() {
 	}
 	tb := make([]byte, 16)
 	rand.Read(tb)
+	takeData(dataDir)
 	h := &Hub{dir: exeDir(), dataDir: dataDir, token: hex.EncodeToString(tb), optState: "off"}
 	os.WriteFile(filepath.Join(dataDir, "token"), []byte(h.token), 0o600)
 	os.WriteFile(filepath.Join(dataDir, "port"), []byte(strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)), 0o600)
 	h.files = loadMyFiles(dataDir)
 	h.netScan = loadNetScan(dataDir)
 	go h.files.loop()
+	if exe, err := os.Executable(); err == nil {
+		s := loadSettings(fotoDataDir())
+		go refreshTasks(dataDir, exe, h.files.Bg, s.SyncDays, s.SyncAt)
+	}
 
 	go (&http.Server{Handler: h.routes()}).Serve(ln)
 	url := fmt.Sprintf("http://%s/#%s", ln.Addr().String(), h.token)
@@ -289,6 +299,8 @@ func (h *Hub) routes() http.Handler {
 			"health": healthVersion,
 			"move":   moveVersion,
 			"sec":    secVersion,
+			"take":   pendingTake(h.dataDir),
+			"taken":  takeResult,
 		})
 	})
 	api("/api/foto/start", func(w http.ResponseWriter, r *http.Request) {
@@ -334,6 +346,7 @@ func (h *Hub) routes() http.Handler {
 	h.masterRoutes(api)
 	h.filesRoutes(api)
 	dataRoutes(api, h.exit)
+	placeRoutes(api)
 	h.netRoutes(api)
 	h.healthRoutes(api)
 	h.moveRoutes(api)
@@ -351,8 +364,8 @@ func (h *Hub) hOptStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ps1 := h.optPath()
-	if _, err := os.Stat(ps1); err != nil {
-		hubErr(w, "Не найдена папка «Оптимизатор» рядом с программой.")
+	if err := checkScript(ps1); err != nil {
+		hubErr(w, err.Error())
 		return
 	}
 	h.optFile = filepath.Join(h.dataDir, "opt-url.txt")

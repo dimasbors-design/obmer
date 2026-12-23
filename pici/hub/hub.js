@@ -462,6 +462,25 @@ async function ping() {
   document.body.insertAdjacentHTML('beforeend', '<div class="byebox" id="lost"><b>Связь с программой потеряна</b><span>Закройте это окно и запустите «Чистка PiCi» ещё раз. Настройки и списки сохранены.</span></div>');
 }
 
+// ---------- новая папка программы: взять данные прежней ----------
+async function takeData(what) {
+  try {
+    const r = await api('/api/data/take', { what });
+    $('#take')?.remove();
+    if (!r.restart) return;
+    toast('Беру данные из ' + r.path + '. Перезапускаю программу…');
+    setTimeout(() => api('/api/data/restart', {}).catch(e => toast(e.message)), 1200);
+  } catch (e) { toast(e.message); }
+}
+function askTake(from) {
+  document.body.insertAdjacentHTML('beforeend', `<div class="modal" id="take"><div class="mbox"><h3>Нашлись данные прежней «Чистки PiCi»</h3>
+    <p>Программа запущена из новой папки, здесь пока пусто. Настройки, список «Моих файлов» и история лежат тут:</p><p><code>${esc(from)}</code></p>
+    <p>Взять их сюда? Прежняя папка останется как была.</p>
+    <div class="tbtns"><button class="btn or big" id="takeYes">Взять данные</button><button class="btn big" id="takeNo">Начать заново</button></div></div></div>`);
+  $('#takeYes').onclick = () => takeData('yes');
+  $('#takeNo').onclick = () => takeData('no');
+}
+
 // ---------- старт ----------
 (async () => {
   renderTabs(); renderTiles();
@@ -472,6 +491,8 @@ async function ping() {
   langBtn();
   if (INFO.hub) $('#hver').textContent = 'версия ' + INFO.hub;
   renderTabs(); renderTiles();
+  if (INFO.take) askTake(INFO.take);
+  if (INFO.taken) toast(INFO.taken);
   setInterval(ping, 5000);
   ping();
 })();
