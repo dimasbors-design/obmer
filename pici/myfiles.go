@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-const myFilesVersion = "1.0"
+const myFilesVersion = "1.1"
 const oldDirName = "_Старые версии"
 
 type MFTarget struct {

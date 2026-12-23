@@ -27,7 +27,7 @@ import (
 //go:embed hub
 var hubFS embed.FS
 
-const hubVersion = "1.19"
+const hubVersion = "1.20"
 const hubPort = 47800
 
 type Hub struct {

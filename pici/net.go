@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-const netVersion = "0.3"
+const netVersion = "0.4"
 
 // ---------- сведения о сети ----------
 

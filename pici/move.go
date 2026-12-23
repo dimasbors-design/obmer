@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-const moveVersion = "0.1"
+const moveVersion = "0.2"
 
 // ---------- установщик ----------
 

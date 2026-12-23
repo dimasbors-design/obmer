@@ -19,7 +19,7 @@ import (
 //go:embed web
 var webFS embed.FS
 
-const appVersion = "0.4"
+const appVersion = "0.5"
 
 type App struct {
 	dataDir  string
