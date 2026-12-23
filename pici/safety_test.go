@@ -409,3 +409,69 @@ func TestSleepDoesNotCloseProgram(t *testing.T) {
 		t.Fatal("закрылись посреди «Переезда»")
 	}
 }
+
+// ---------- пункт 7: копия браузера ----------
+
+func TestBrowserBackupHasKey(t *testing.T) {
+	d := t.TempDir()
+	writeText(t, d+"/Chrome/Local State", "ключ")
+	writeText(t, d+"/Chrome/Default/Login Data", "пароли")
+	writeText(t, d+"/Chrome/Default/Bookmarks", "закладки")
+	writeText(t, d+"/Opera/Local State", "ключ оперы") // у Opera профиль и корень — одна папка
+	writeText(t, d+"/Opera/Bookmarks", "закладки")
+	writeText(t, d+"/FF/abc.default/key4.db", "ключ")
+	defs := []browserDef{{Name: "Chrome", Dir: d + "/Chrome"}, {Name: "Opera", Dir: d + "/Opera"}, {Name: "Firefox", Dir: d + "/FF", Firefox: true}}
+	out := d + "/копия"
+	must(t, backupBrowsersTo(out, defs))
+	wantText(t, out+"/Chrome/Local State", "ключ")
+	wantText(t, out+"/Chrome/Default/Login Data", "пароли")
+	wantText(t, out+"/Opera/Local State", "ключ оперы")
+	wantText(t, out+"/Firefox/abc.default/key4.db", "ключ")
+	if b, _ := os.ReadFile(out + "/ЧТО ЭТО.txt"); !strings.Contains(string(b), "НЕ откроются") {
+		t.Fatal("в пояснении нет честного предупреждения")
+	}
+	if backupBrowsersTo(d+"/пусто", []browserDef{{Name: "Нет", Dir: d + "/нет"}}) == nil {
+		t.Fatal("нет браузеров, а ошибки нет")
+	}
+}
+
+// ---------- пункт 8: «Фото» не удаляет последнюю копию ----------
+
+func TestDupesKeepLastCopy(t *testing.T) {
+	d := t.TempDir()
+	mk := func(name string) string {
+		p := filepath.Join(d, name)
+		writeText(t, p, "снимок")
+		return p
+	}
+	res := &DupeResult{Recs: map[string]*Rec{}}
+	group := func(names ...string) *Group {
+		g := &Group{}
+		for _, n := range names {
+			p := mk(n)
+			st, _ := os.Stat(p)
+			res.Recs[p] = &Rec{Path: p, Size: st.Size(), MTime: st.ModTime().UnixNano()}
+			g.Paths = append(g.Paths, p)
+		}
+		return g
+	}
+	res.Exact = []*Group{group("a1", "a2"), group("b1", "b2"), group("c1", "c2", "c3"), group("d1", "d2"), group("e1", "e2")}
+	res.Similar = []*Group{group("s1", "s2"), group("t1", "t2")}
+	p := func(n string) string { return filepath.Join(d, n) }
+	must(t, os.Remove(p("b1")))                                    // остающийся пропал
+	must(t, os.Remove(p("c1")))                                    // один пропал, другой остающийся на месте
+	must(t, os.WriteFile(p("d1"), []byte("другое фото"), 0o644))   // остающийся изменили
+	must(t, os.WriteFile(p("s1"), []byte("подправленное"), 0o644)) // похожий может отличаться
+	must(t, os.Remove(p("t1")))                                    // похожий пропал
+	marks := map[string]bool{p("a2"): true, p("b2"): true, p("c3"): true, p("d2"): true, p("e1"): true, p("e2"): true, p("s2"): true, p("t2"): true}
+	got := res.lastCopies(marks)
+	want := map[string]bool{p("b2"): true, p("d2"): true, p("t2"): true}
+	if len(got) != len(want) {
+		t.Fatalf("не трогаю %v, а надо %v", got, want)
+	}
+	for k := range want {
+		if !got[k] {
+			t.Fatalf("удалил бы последнюю копию %s", k)
+		}
+	}
+}

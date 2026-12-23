@@ -370,9 +370,9 @@ const Files = {
         for (const t of f.targets || []) {
           const bad = t.status === 'conflict' || t.status === 'err';
           const msg = t.status === 'ok' ? ('Свежая · ' + (t.ago || 'обновлена')) : t.msg;
-          h += `<div class="trow"><span class="dot ${t.status}"></span><div class="tmain"><div class="tdir">${esc(t.dir)}${t.common ? '<span class="tag">общая</span>' : ''}</div>
+          h += `<div class="trow"><span class="dot ${t.status}"></span><div class="tmain"><div class="tdir">${esc(t.dir)}${t.sub ? '\\' + esc(t.sub) : ''}${t.common ? '<span class="tag">общая</span>' : ''}</div>
             <div class="tmsg ${bad ? 'bad' : ''}">${esc(msg)}</div>
-            <div class="tbtns"><button class="btn small" data-f="opencopy" data-id="${f.id}" data-dir="${esc(t.dir)}">Открыть копию</button>${t.status === 'conflict' ? `<button class="btn small red" data-f="replace" data-id="${f.id}" data-dir="${esc(t.dir)}">Заменить копию оригиналом</button>` : ''}</div></div>
+            <div class="tbtns"><button class="btn small" data-f="opencopy" data-id="${f.id}" data-dir="${esc(t.dir)}">Открыть копию</button>${t.status === 'conflict' ? `<button class="btn small red" data-f="replace" data-id="${f.id}" data-dir="${esc(t.dir)}">Заменить копию оригиналом</button>` : ''}${t.other ? `<button class="btn small or" data-f="adopt" data-id="${f.id}" data-dir="${esc(t.dir)}" title="Нажимайте, только если вы сами заменили флешку или диск на новый">Это моя новая флешка</button>` : ''}</div></div>
             <button class="ibtn" title="Открыть папку с копией" data-f="copyfolder" data-id="${f.id}" data-dir="${esc(t.dir)}">📁</button>
             ${t.common ? '' : `<button class="ibtn" title="Больше не копировать сюда (сама копия останется)" data-f="rmtarget" data-id="${f.id}" data-dir="${esc(t.dir)}">✕</button>`}</div>`;
         }
@@ -391,8 +391,8 @@ const Files = {
     <div class="sect"><h3>Общие папки для копий</h3><p class="note">Сюда попадает копия <b>каждого</b> файла из списка. Удобно для одного «архивного» места, например <code>D:\\Архив</code> или флешки.</p>`;
     for (const c of d.common || []) h += `<div class="srow"><span class="dot ok"></span><span>${esc(c)}</span><span class="sp"></span><button class="ibtn" data-f="rmcommon" data-dir="${esc(c)}" title="Убрать">✕</button></div>`;
     h += `<button class="link" data-f="addcommon">+ Добавить общую папку</button></div>
-    <div class="sect"><h3>Старые версии</h3><p class="note">Перед тем как обновить копию, прежний её вариант откладывается в папку <code>_Старые версии</code> рядом с копией. Можно вернуться, если что-то испортили.</p>
-      <div class="srow"><span>Хранить версий у каждой копии</span><span class="sp"></span><select id="keepSel">${[1, 2, 3, 5, 10, 20].map(n => `<option ${n === d.keep ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>
+    <div class="sect"><h3>Старые версии</h3><p class="note">Перед тем как обновить копию, прежний её вариант откладывается в папку <code>_Старые версии</code> рядом с копией. Можно вернуться, если что-то испортили. Кроме последних версий хранится ещё по одной за каждый день, целый месяц (для файлов больше 100 МБ — только последние).</p>
+      <div class="srow"><span>Хранить последних версий у каждой копии</span><span class="sp"></span><select id="keepSel">${[1, 2, 3, 5, 10, 20].map(n => `<option ${n === d.keep ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>
     <div class="sect"><h3>Работа</h3>
       <div class="srow"><span>Пауза копирования</span><span class="sp"></span><label class="sw"><input type="checkbox" id="swPause" ${d.pause ? 'checked' : ''}><span></span></label></div>
       <div class="srow"><span>Копировать в фоне, даже когда Чистка PiCi закрыта (раз в 10 минут)</span><span class="sp"></span><label class="sw"><input type="checkbox" id="swBg" ${d.bg ? 'checked' : ''}><span></span></label></div></div>
@@ -440,6 +440,7 @@ document.addEventListener('click', e => {
     case 'addtarget': Files.act('/api/files/addtarget', { id }); break;
     case 'rmtarget': Files.act('/api/files/rmtarget', { id, dir }); break;
     case 'remove': Files.act('/api/files/remove', { id }); break;
+    case 'adopt': Files.act('/api/files/adopt', { id, dir }); break;
     case 'replace': Files.act('/api/files/replace', { id, dir }); break;
     case 'opencopy': Files.act('/api/files/open', { id, dir }); break;
     case 'copyfolder': Files.act('/api/files/open', { id, dir, what: 'folder' }); break;
@@ -451,6 +452,16 @@ document.addEventListener('click', e => {
   }
 });
 
+// ---------- связь с программой ----------
+let pingMiss = 0;
+async function ping() {
+  try { await api('/api/ping', {}); pingMiss = 0; } catch (e) { pingMiss++; }
+  const box = $('#lost');
+  if (pingMiss < 3) { if (box) box.remove(); return; }
+  if (box || $('.byebox')) return;
+  document.body.insertAdjacentHTML('beforeend', '<div class="byebox" id="lost"><b>Связь с программой потеряна</b><span>Закройте это окно и запустите «Чистка PiCi» ещё раз. Настройки и списки сохранены.</span></div>');
+}
+
 // ---------- старт ----------
 (async () => {
   renderTabs(); renderTiles();
@@ -461,8 +472,8 @@ document.addEventListener('click', e => {
   langBtn();
   if (INFO.hub) $('#hver').textContent = 'версия ' + INFO.hub;
   renderTabs(); renderTiles();
-  setInterval(() => api('/api/ping', {}).catch(() => { }), 5000);
-  api('/api/ping', {}).catch(() => { });
+  setInterval(ping, 5000);
+  ping();
 })();
 
 // окно программы загрузилось во вкладке: язык и тема как у комплекса
@@ -507,7 +518,8 @@ $('#lang').addEventListener('click', () => {
 
 // кнопка «Выход»: закрывает программу, Оптимизатор и ФОТО-укладчик
 document.getElementById('quit').addEventListener('click', async () => {
-  try { await api('/api/quit', {}); } catch (e) {}
+  // отказ программы (идёт «Переезд») показываем; если она просто не ответила — значит, уже закрыта
+  try { await api('/api/quit', {}); } catch (e) { if (!(e instanceof TypeError)) { toast(e.message); return; } }
   document.body.insertAdjacentHTML('beforeend', '<div class="byebox"><b>Чистка PiCi закрыта</b><span>Окно можно закрыть.</span></div>');
   setTimeout(() => window.close(), 300);
 });

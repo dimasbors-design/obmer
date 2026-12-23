@@ -44,7 +44,7 @@ const Net = {
     const i = this.info;
     let h = pageHead('Интернет и браузер', `<button class="btn" data-n="refresh">⟳ Проверить заново</button>`);
     if (i.err) { h += `<div class="sect"><p class="tmsg bad">${esc(i.err)}</p></div>`; $('#page').innerHTML = h; return; }
-    const pingCls = v => v < 0 ? 'bad' : v < 15 ? 'ok' : v < 60 ? 'wait' : 'bad';
+    const pingCls = (v, ok, wait) => v < 0 ? 'bad' : v < ok ? 'ok' : v < wait ? 'wait' : 'bad';
     const pingTxt = v => v < 0 ? 'нет ответа' : v.toFixed(0) + ' мс';
     const sig = i.signal, sigCls = sig >= 60 ? 'ok' : sig >= 35 ? 'wait' : 'bad';
     h += `<div class="netcols"><div class="netside">
@@ -54,8 +54,8 @@ const Net = {
         <div class="kv"><span>Диапазон / канал</span><b>${esc(i.band || '—')} · ${esc(i.channel || '—')}</b></div><div class="kv"><span>Скорость связи с роутером</span><b>${esc(i.rate || '—')}</b></div>` : ''}
         <div class="kv"><span>Адрес компьютера</span><b>${esc(i.ip)}</b></div></div>
       <div class="sect"><h3>📡 Роутер и интернет</h3>
-        <div class="kv"><span>Роутер ${esc(i.gateway || '')}</span><b>${lamp(pingCls(i.pingGw), pingTxt(i.pingGw))}</b></div>
-        <div class="kv"><span>Интернет</span><b>${lamp(pingCls(i.pingNet), pingTxt(i.pingNet))}</b></div>
+        <div class="kv"><span>Роутер ${esc(i.gateway || '')}</span><b>${lamp(pingCls(i.pingGw, 15, 60), pingTxt(i.pingGw))}</b></div>
+        <div class="kv"><span>Интернет</span><b>${lamp(pingCls(i.pingNet, 50, 150), pingTxt(i.pingNet))}</b></div>
         <div class="kv"><span>Имена сайтов (DNS)</span><b>${lamp(i.dnsOK ? 'ok' : 'bad', i.dnsOK ? 'работает' : 'не работает')}</b></div>
         ${i.routerUI ? `<p><button class="btn small" data-n="router">Открыть настройки роутера</button></p>` : ''}</div>
       <div class="sect"><h3>🚀 Скорость интернета</h3>
@@ -87,7 +87,7 @@ const Net = {
     // браузеры
     const br = this.br || [];
     h += `<div class="sect"><h3>🧭 Браузеры: вкладки, закладки, пароли</h3>
-      <p class="note">Сохраните открытые вкладки списком ссылок, сделайте копию закладок и паролей перед переустановкой или чисткой.</p>
+      <p class="note">Сохраните открытые вкладки списком ссылок, сделайте копию закладок и паролей перед чисткой. После переустановки Windows пароли из копии откроются только в Firefox, поэтому перед ней выгрузите пароли в файл.</p>
       <div class="tbtns"><button class="btn or" data-n="savetabs">Сохранить все вкладки</button><button class="btn" data-n="backup">Копия закладок и паролей</button></div>`;
     if (br.length) {
       h += `<table class="tbl" style="margin-top:12px"><tr><th>Браузер</th><th>Открыто вкладок</th><th></th></tr>`;
@@ -261,7 +261,7 @@ document.addEventListener('click', async e => {
 
 // ================= 7. Переезд и установка =================
 const Move = {
-  apps: null, mv: null, sel: {}, keys: { desktop: true, docs: true, pics: true, browsers: true, apps: true, wifi: true },
+  apps: null, mv: null, sel: {}, keys: { desktop: true, docs: true, pics: true, browsers: true, saves: true, apps: true, wifi: true },
   async render() {
     $('#page').innerHTML = pageHead('Переезд и установка') + '<div class="empty">Загружаю…</div>';
     this.refresh();
@@ -284,6 +284,7 @@ const Move = {
     if (m.running || m.result) {
       const pct = m.total ? Math.min(100, 100 * m.done / m.total) : (m.running ? 5 : 100);
       h += `<div class="job"><div class="meter big"><i class="ok" style="width:${pct}%"></i></div><div class="note">${esc(m.text || '')} ${m.total ? '· ' + fmtSize(m.done) + ' из ' + fmtSize(m.total) : ''}</div>
+        ${m.running ? `<div class="tbtns"><button class="btn" data-m="stop" title="Уже скопированное останется. Потом можно продолжить с того же места">■ Остановить</button></div>` : ''}
         ${m.result && !m.running ? `<p>${lamp('ok', 'Готово')} <span class="note">${esc(m.result)}</span></p>` : ''}${m.err ? `<p class="tmsg bad">${esc(m.err)}</p>` : ''}</div>`;
     }
     let total = 0;
@@ -331,6 +332,7 @@ document.addEventListener('click', async e => {
   switch (b.dataset.m) {
     case 'collect': act('/api/move/collect', { keys: Object.keys(Move.keys).filter(k => Move.keys[k]) }); break;
     case 'restore': act('/api/move/restore', {}); break;
+    case 'stop': await act('/api/move/stop', {}); Move.refresh(); break;
     case 'install': if (await act('/api/apps/install', { ids: Object.keys(Move.sel).filter(k => Move.sel[k]) }, 'Открылось окно установки. Можно продолжать работать.')) { Move.sel = {}; } break;
     case 'upgrade': act('/api/apps/upgrade', { all: false }); break;
     case 'upgradeall': act('/api/apps/upgrade', { all: true }, 'Открылось окно обновления всех программ.'); break;

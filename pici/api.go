@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -514,17 +515,24 @@ func (a *App) hDupesDelete(w http.ResponseWriter, r *http.Request) {
 	a.mu.Lock()
 	d := a.dupes
 	var paths []string
+	var alone map[string]bool
 	if d != nil {
 		for p := range a.marks {
 			if d.Recs[p] != nil {
 				paths = append(paths, p)
 			}
 		}
+		alone = d.lastCopies(a.marks)
 	}
 	root := a.settings.Archive
 	a.mu.Unlock()
 	if len(paths) == 0 {
 		writeErr(w, "ничего не отмечено")
+		return
+	}
+	paths = slices.DeleteFunc(paths, func(p string) bool { return alone[p] })
+	if len(paths) == 0 {
+		writeErr(w, "Ничего не удалено: файлов, которые должны были остаться, на диске уже нет. Запустите поиск дубликатов заново.")
 		return
 	}
 	sort.Strings(paths)
@@ -584,6 +592,12 @@ func (a *App) hDupesDelete(w http.ResponseWriter, r *http.Request) {
 		msg := fmt.Sprintf("В корзину отправлено: %d файлов.", len(deleted))
 		if len(failed) > 0 {
 			msg += fmt.Sprintf(" Не удалось: %d (подробности в журнале).", len(failed))
+		}
+		if len(alone) > 0 {
+			for p := range alone {
+				logLine("ПРОПУСК", "не удаляю, остающегося файла уже нет или он изменился: "+p)
+			}
+			msg += fmt.Sprintf(" Не тронуто: %d — файл, который должен был остаться, пропал или изменился. Запустите поиск дубликатов заново.", len(alone))
 		}
 		return msg, nil
 	})

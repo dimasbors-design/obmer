@@ -697,18 +697,38 @@ func saveTabs() (string, int, error) {
 	return f, total, os.WriteFile(f, []byte(sb.String()), 0o644)
 }
 
+const browserBackupNote = "Копия закладок, вкладок и паролей браузеров (сделана программой «Чистка PiCi»).\r\n\r\n" +
+	"Закладки и вкладки можно вернуть на любом компьютере.\r\n\r\n" +
+	"Пароли Chrome, Edge, Opera, Brave и Яндекса зашифрованы ключом этой Windows.\r\n" +
+	"Копия поможет, если испортился сам браузер: на этом же компьютере, у этого же пользователя.\r\n" +
+	"После переустановки Windows и на другом компьютере эти пароли из копии НЕ откроются.\r\n" +
+	"Для переезда и переустановки выгрузите пароли кнопкой «Выгрузить пароли» (файл CSV) или включите синхронизацию в браузере.\r\n\r\n" +
+	"Пароли Firefox, наоборот, откроются на любом компьютере, если в Firefox не задан основной пароль.\r\n" +
+	"Поэтому храните эту папку как пароль: не отправляйте и не оставляйте на чужих компьютерах.\r\n\r\n" +
+	"Как вернуть: закройте браузер полностью и положите файлы на прежние места в папку браузера.\r\n" +
+	"Файл «Local State» лежит на уровень выше папки профиля (Default). Он и файл паролей («Login Data» или «Ya Passman Data») нужны вместе.\r\n"
+
 // backupBrowsers копирует закладки, сессии и файлы паролей всех браузеров в одну папку.
 func backupBrowsers() (string, error) {
 	dir := filepath.Join(picDocs(), "Копии браузеров", time.Now().Format("2006-01-02 15-04"))
+	return dir, backupBrowsersTo(dir, browserDefs())
+}
+
+func backupBrowsersTo(dir string, defs []browserDef) error {
 	n := 0
-	for _, b := range browserDefs() {
-		for _, p := range b.profiles() {
+	for _, b := range defs {
+		profs := b.profiles()
+		// «Local State» — в нём ключ от паролей. Без него файл паролей не откроет даже сам браузер.
+		if !b.Firefox && len(profs) > 0 && copyPlain(filepath.Join(b.Dir, "Local State"), filepath.Join(dir, b.Name, "Local State")) == nil {
+			n++
+		}
+		for _, p := range profs {
 			dst := filepath.Join(dir, b.Name, filepath.Base(p))
 			var items []string
 			if b.Firefox {
 				items = []string{"places.sqlite", "favicons.sqlite", "logins.json", "key4.db", "sessionstore.jsonlz4", "sessionstore-backups"}
 			} else {
-				items = []string{"Bookmarks", "Login Data", "Login Data For Account", "Sessions", "Preferences"}
+				items = []string{"Bookmarks", "Login Data", "Login Data For Account", "Ya Passman Data", "Sessions", "Preferences"} // Ya Passman Data — пароли Яндекс Браузера
 			}
 			for _, it := range items {
 				src := filepath.Join(p, it)
@@ -728,13 +748,9 @@ func backupBrowsers() (string, error) {
 		}
 	}
 	if n == 0 {
-		return "", fmt.Errorf("Не нашёл данных браузеров.")
+		return fmt.Errorf("Не нашёл данных браузеров.")
 	}
-	os.WriteFile(filepath.Join(dir, "ЧТО ЭТО.txt"), []byte("Копия закладок, вкладок и паролей браузеров (сделана программой «Чистка PiCi»).\r\n\r\n"+
-		"Закладки и вкладки можно вернуть на любом компьютере.\r\n"+
-		"Пароли зашифрованы Windows: эта копия откроется только на этом же компьютере у этого же пользователя.\r\n"+
-		"Для переезда на другой ПК сохраните пароли через кнопку «Выгрузить пароли» (файл CSV) или включите синхронизацию в браузере.\r\n"), 0o644)
-	return dir, nil
+	return os.WriteFile(filepath.Join(dir, "ЧТО ЭТО.txt"), []byte("\uFEFF"+browserBackupNote), 0o644)
 }
 
 func copyPlain(src, dst string) error {

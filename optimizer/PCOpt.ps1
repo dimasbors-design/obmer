@@ -8,7 +8,7 @@
 param([string]$Embed = '', [int]$HubPid = 0)  # запуск из комплекса «Чистка PiCi»: адрес пишется в файл, окно не открывается
 $ErrorActionPreference = 'SilentlyContinue'
 $ProgressPreference = 'SilentlyContinue'
-$VER = '0.8'
+$VER = '0.9'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 if (-not $here) { $here = (Get-Location).Path }
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -36,6 +36,41 @@ function PatternSize($p, $pat) {
   $s = (Get-ChildItem -LiteralPath $p -Filter $pat -Force -File -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum
   if ($null -eq $s) { $s = 0 }
   return [int64]$s
+}
+# Временные папки: убираем только то, что старше двух дней (по дате изменения и по дате появления на диске).
+# Вложенная папка — одно целое: если внутри есть хоть что-то свежее, ссылка на другую папку или нет доступа, она остаётся вся.
+# Папку, которой пользуется программа, Windows не даёт переименовать — это и есть проверка «не занята».
+function OldTemp($root, $delete) {
+  if (-not $root -or -not (Test-Path -LiteralPath $root)) { return $null }
+  $limit = (Get-Date).AddHours(-48); $sum = [double]0
+  $fresh = { param($x) ($x.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $x.LastWriteTime -ge $limit -or $x.CreationTime -ge $limit }
+  foreach ($e in @(Get-ChildItem -LiteralPath $root -Force -ErrorAction SilentlyContinue)) {
+    if (& $fresh $e) { continue }
+    if (-not $e.PSIsContainer) {
+      if ($delete) { Remove-Item -LiteralPath $e.FullName -Force -ErrorAction SilentlyContinue }
+      $sum += $e.Length
+      continue
+    }
+    $ok = $true; $size = [double]0
+    $stack = New-Object System.Collections.Stack
+    $stack.Push($e.FullName)
+    while ($ok -and $stack.Count -gt 0) {
+      try {
+        foreach ($c in @(Get-ChildItem -LiteralPath $stack.Pop() -Force -ErrorAction Stop)) {
+          if (& $fresh $c) { $ok = $false; break }
+          if ($c.PSIsContainer) { $stack.Push($c.FullName) } else { $size += $c.Length }
+        }
+      } catch { $ok = $false }
+    }
+    if (-not $ok) { continue }
+    if ($delete) {
+      $gone = $e.FullName + '.del'
+      try { [IO.Directory]::Move($e.FullName, $gone) } catch { continue }
+      Remove-Item -LiteralPath $gone -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    $sum += $size
+  }
+  return [int64]$sum
 }
 function RecycleSize() {
   $rb = [int64]0
@@ -364,7 +399,7 @@ $ScanQuick = {
   $pfSum = (Get-CimInstance Win32_PageFileUsage | Measure-Object AllocatedBaseSize -Sum).Sum
   $hibOn = Test-Path "$env:SystemDrive\hiberfil.sys"
   $hibSize = if ($hibOn) { (Get-Item "$env:SystemDrive\hiberfil.sys" -Force).Length } else { 0 }
-  $highPerf = $planName -match 'Высок|High|Макс|Ultimate'
+  $highPerf = ($plan -match '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c|e9a42b02-d5df-448d-aa00-03f14749eb61') -or ($planName -match 'Высок|Висок|High|Макс|Ultimate')  # по коду схемы: название зависит от языка Windows
   $SETS = @(
     [pscustomobject]@{ Id = 'power'; Name = 'Схема питания'; Now = $planName; Good = $highPerf; Lbl = 'Высокая производительность'; Lvl = 'mid'; Why = 'Процессор не сбрасывает частоту — меньше подтормаживаний в играх (ноутбук быстрее разряжается).' },
     [pscustomobject]@{ Id = 'gamemode'; Name = 'Игровой режим Windows'; Now = $(if ($gm -eq 0) { 'выключен' } else { 'включён' }); Good = ($gm -ne 0); Lbl = 'Включить'; Lvl = 'mid'; Why = 'Отдаёт игре приоритет над фоновыми задачами.' },
@@ -398,18 +433,18 @@ $ScanSpace = {
   $RECS = @()
   $L = $env:LOCALAPPDATA; $W = $env:windir
   $defs = @(
-    @('Временные файлы пользователя', $env:TEMP, 'safe', 'folder', ''),
-    @('Временные файлы Windows', "$W\Temp", 'safe', 'folder', ''),
+    @('Временные файлы пользователя старше двух дней', $env:TEMP, 'safe', 'temp', ''),
+    @('Временные файлы Windows старше двух дней', "$W\Temp", 'safe', 'temp', ''),
     @('Загруженные обновления Windows', "$W\SoftwareDistribution\Download", 'safe', 'wu', ''),
     @('Кэш оптимизации доставки', "$W\ServiceProfiles\NetworkService\AppData\Local\Microsoft\Windows\DeliveryOptimization\Cache", 'safe', 'do', ''),
     @('Отчёты об ошибках', "$env:ProgramData\Microsoft\Windows\WER", 'safe', 'folder', ''),
     @('Дампы памяти (crash dumps)', "$L\CrashDumps", 'safe', 'folder', ''),
     @('Малые дампы памяти системы', "$W\Minidump", 'safe', 'folder', ''),
     @('Кэш миниатюр', "$L\Microsoft\Windows\Explorer", 'safe', 'pattern', 'thumbcache_*.db'),
-    @('Кэш шейдеров DirectX', "$L\D3DSCache", 'safe', 'folder', ''),
-    @('Кэш шейдеров NVIDIA', "$L\NVIDIA\DXCache", 'safe', 'folder', ''),
-    @('Кэш шейдеров NVIDIA (GL)', "$L\NVIDIA\GLCache", 'safe', 'folder', ''),
-    @('Кэш шейдеров AMD', "$L\AMD\DxCache", 'safe', 'folder', ''),
+    @('Кэш шейдеров DirectX', "$L\D3DSCache", 'shader', 'folder', ''),
+    @('Кэш шейдеров NVIDIA', "$L\NVIDIA\DXCache", 'shader', 'folder', ''),
+    @('Кэш шейдеров NVIDIA (GL)', "$L\NVIDIA\GLCache", 'shader', 'folder', ''),
+    @('Кэш шейдеров AMD', "$L\AMD\DxCache", 'shader', 'folder', ''),
     @('Кэш Chrome', "$L\Google\Chrome\User Data\Default\Cache", 'safe', 'folder', ''),
     @('Кэш кода Chrome', "$L\Google\Chrome\User Data\Default\Code Cache", 'safe', 'folder', ''),
     @('Кэш Edge', "$L\Microsoft\Edge\User Data\Default\Cache", 'safe', 'folder', ''),
@@ -422,16 +457,16 @@ $ScanSpace = {
   $new = @(); $i = 0
   foreach ($d in $defs) {
     $ST.detail = $d[1]; Pump
-    $s = if ($d[3] -eq 'pattern') { PatternSize $d[1] $d[4] } else { FolderSize $d[1] }
+    $s = if ($d[3] -eq 'pattern') { PatternSize $d[1] $d[4] } elseif ($d[3] -eq 'temp') { OldTemp $d[1] $false } else { FolderSize $d[1] }
     if ($null -eq $s -or $s -lt 1MB) { continue }
     $i++
     $new += [pscustomobject]@{ Id = "cl$i"; Name = $d[0]; Path = $d[1]; Kind = $d[2]; Mode = $d[3]; Pat = $d[4]; Size = $s; Freed = [int64]0; Done = $false }
   }
   $rb = RecycleSize
-  if ($rb -gt 1MB) { $new += [pscustomobject]@{ Id = 'clrb'; Name = 'Корзина'; Path = ''; Kind = 'safe'; Mode = 'rb'; Pat = ''; Size = $rb; Freed = [int64]0; Done = $false } }
+  if ($rb -gt 1MB) { $new += [pscustomobject]@{ Id = 'clrb'; Name = 'Корзина'; Path = ''; Kind = 'bin'; Mode = 'rb'; Pat = ''; Size = $rb; Freed = [int64]0; Done = $false } }
   $CLEAN = $new
   $safeTotal = [int64](($CLEAN | Where-Object { $_.Kind -eq 'safe' } | Measure-Object Size -Sum).Sum)
-  if ($safeTotal -gt 300MB) { $RECS += NewRec 'mid' 'Место' ("Можно безопасно освободить около {0} (временные файлы, кэши, обновления, корзина)." -f (SizeStr $safeTotal)) 'почистит одной кнопкой' 'cleanall' }
+  if ($safeTotal -gt 300MB) { $RECS += NewRec 'mid' 'Место' ("Можно безопасно освободить около {0} (временные файлы, кэши, обновления)." -f (SizeStr $safeTotal)) 'почистит одной кнопкой' 'cleanall' }
 }
 
 # --- кто нагружает ---
@@ -508,6 +543,7 @@ function Do-Clean($it) {
   try {
   switch ($it.Mode) {
     'folder' { Clear-Folder $it.Path }
+    'temp' { [void](OldTemp $it.Path $true) }
     'pattern' { Get-ChildItem -LiteralPath $it.Path -Filter $it.Pat -Force -File | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue } }
     'rb' { Clear-RecycleBin -Force -ErrorAction SilentlyContinue }
     'wu' { Stop-Service wuauserv -Force -ErrorAction SilentlyContinue; Stop-Service bits -Force -ErrorAction SilentlyContinue; Clear-Folder $it.Path; Start-Service bits -ErrorAction SilentlyContinue; Start-Service wuauserv -ErrorAction SilentlyContinue }
@@ -515,7 +551,7 @@ function Do-Clean($it) {
     default { return [int64]0 }
   }
   } catch { ErrLog $_ }
-  $after = switch ($it.Mode) { 'rb' { RecycleSize } 'pattern' { PatternSize $it.Path $it.Pat } default { FolderSize $it.Path } }
+  $after = switch ($it.Mode) { 'rb' { RecycleSize } 'pattern' { PatternSize $it.Path $it.Pat } 'temp' { OldTemp $it.Path $false } default { FolderSize $it.Path } }
   if ($null -eq $after) { $after = 0 }
   $fr = [int64]($before - $after); if ($fr -lt 0) { $fr = 0 }
   $it.Freed += $fr; $it.Size = $after; $it.Done = $true
@@ -1028,6 +1064,7 @@ document.addEventListener('click',function(ev){
   var b=ev.target.closest('button.b'); if(!b) return;
   var id=b.getAttribute('data-id'); if(!id) return;
   if(id.indexOf('goto:')===0){ document.getElementById(id.substring(5)).scrollIntoView({behavior:'smooth'}); return; }
+  if(id==='clean:clrb' && !b.sure){ var was=b.textContent; b.sure=true; b.classList.add('r'); b.textContent='Точно очистить? Вернуть нельзя'; setTimeout(function(){ if(b.disabled) return; b.sure=false; b.classList.remove('r'); b.textContent=was; },6000); return; }
   if(id==='quit'){ var bye=function(){ document.title='Оптимизатор закрыт'; document.body.innerHTML="<div style='display:flex;align-items:center;justify-content:center;height:100vh;flex-direction:column;font:700 28px Segoe UI,sans-serif;color:#f5a623;text-align:center'>Оптимизатор закрыт<div style='font-size:16px;color:#aaa;margin-top:12px;font-weight:400'>Окно программы закрылось само. Эту вкладку можно закрыть.</div></div>"; try{window.open('','_self');window.close();}catch(e){} }; fetch('act?id=quit').then(bye,bye); return; }
   var all=document.querySelectorAll('button.b'); for(var i=0;i<all.length;i++) all[i].disabled=true;
   var old=b.textContent; b.textContent='Выполняю...';
@@ -1240,7 +1277,7 @@ function ReportPage {
   $todo = @($SETS | Where-Object { -not $_.Good -and @('power', 'gamemode', 'dvr', 'bgapps', 'mouse', 'trim', 'pagefile') -contains $_.Id })
   if ($todo.Count -eq 0 -and $safeLeft -lt 50MB) { $o += "<div class='hero'><div class='tx'><b>Настроить для игр.</b> Компьютер уже настроен. Можно проверить автозагрузку и место на дисках ниже.</div><span class='done'>✓ готово</span></div>" }
   else {
-    $heroTx = "Одной кнопкой: создать точку восстановления, применить $($todo.Count) настроек (" + (($todo | ForEach-Object { $_.Name.ToLower() }) -join ', ') + ") и удалить мусор ($(SizeStr $safeLeft)). Каждое изменение можно отменить в журнале внизу."
+    $heroTx = "Одной кнопкой: создать точку восстановления, применить $($todo.Count) настроек (" + (($todo | ForEach-Object { $_.Name.ToLower() }) -join ', ') + ") и удалить мусор ($(SizeStr $safeLeft)). Каждую настройку можно вернуть в журнале внизу, удалённый мусор — нет. Корзину и кэш шейдеров эта кнопка не трогает."
     $o += "<div class='hero'><div class='tx'><b>Настроить для игр.</b> $(HE $heroTx)</div>$(Btn 'game' 'Настроить для игр' 'big')</div>"
   }
 
@@ -1271,7 +1308,7 @@ function ReportPage {
   $o += "<h2>Место: что можно почистить</h2><div class='note'>Безопасно можно освободить ещё <b>$(SizeStr $safeLeft)</b>. " + $(if ($safeLeft -gt 1MB) { Btn 'cleanall' 'Почистить всё безопасное' 'g' } else { '' }) + "</div>" + (Legend 'до 100 МБ' '100 МБ – 1 ГБ' 'больше 1 ГБ')
   $o += "<table><tr><th>Что</th><th style='width:32%'>Размер</th><th>Можно ли удалить</th><th></th></tr>"
   foreach ($c in $CLEAN) {
-    $kindTx = switch ($c.Kind) { 'safe' { 'безопасно' } 'check' { 'если откат Windows не нужен' } default { 'смотреть вручную' } }
+    $kindTx = switch ($c.Kind) { 'safe' { 'безопасно' } 'check' { 'если откат Windows не нужен' } 'shader' { 'можно, но игры первое время будут подтормаживать' } 'bin' { 'посмотрите сначала сами: вернуть будет нельзя' } default { 'смотреть вручную' } }
     $act = switch ($c.Mode) { 'cleanmgr' { Btn "clean:$($c.Id)" 'Очистка диска' 'gray' } 'open' { Btn "clean:$($c.Id)" 'Открыть папку' 'gray' } default { Btn "clean:$($c.Id)" 'Удалить' 'g' } }
     if ($c.Done -and $c.Size -lt 1MB) { $act = "<span class='done'>✓ освобождено $(SizeStr $c.Freed)</span>" }
     elseif ($c.Done) { $act = "<span class='done'>✓ $(SizeStr $c.Freed)</span> " + $act }

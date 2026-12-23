@@ -4,7 +4,7 @@
 
 param([string]$Dock = '', [string]$Ready = '', [int]$HubPid = 0)  # -Dock: встроить окно во вкладку комплекса «Чистка PiCi»
 $ErrorActionPreference = 'Continue'
-$AppVersion = '2.3'
+$AppVersion = '2.4'
 
 # ---------- Права администратора ----------
 $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
@@ -191,6 +191,48 @@ $CleanPathsSb = {
     'OK'
 }
 
+# Временные папки: убираем только то, что старше двух дней (по дате изменения и по дате появления на диске).
+# Вложенная папка — одно целое: если внутри есть хоть что-то свежее, ссылка на другую папку или нет доступа, она остаётся вся.
+# Папку, которой пользуется программа, Windows не даёт переименовать — это и есть проверка «не занята».
+$TempHours = 48
+$OldTempSb = {
+    param($paths, $hours, $delete)
+    $limit = (Get-Date).AddHours(-$hours)
+    $fresh = { param($x) ($x.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $x.LastWriteTime -ge $limit -or $x.CreationTime -ge $limit }
+    foreach ($root in $paths) {
+        $sum = [double]0
+        if ($root -and (Test-Path -LiteralPath $root)) {
+            foreach ($e in @(Get-ChildItem -LiteralPath $root -Force -ErrorAction SilentlyContinue)) {
+                if (& $fresh $e) { continue }
+                if (-not $e.PSIsContainer) {
+                    if ($delete) { Remove-Item -LiteralPath $e.FullName -Force -ErrorAction SilentlyContinue }
+                    $sum += $e.Length
+                    continue
+                }
+                $ok = $true; $size = [double]0
+                $stack = New-Object System.Collections.Stack
+                $stack.Push($e.FullName)
+                while ($ok -and $stack.Count -gt 0) {
+                    try {
+                        foreach ($c in @(Get-ChildItem -LiteralPath $stack.Pop() -Force -ErrorAction Stop)) {
+                            if (& $fresh $c) { $ok = $false; break }
+                            if ($c.PSIsContainer) { $stack.Push($c.FullName) } else { $size += $c.Length }
+                        }
+                    } catch { $ok = $false }
+                }
+                if (-not $ok) { continue }
+                if ($delete) {
+                    $gone = $e.FullName + '.del'
+                    try { [IO.Directory]::Move($e.FullName, $gone) } catch { continue }
+                    Remove-Item -LiteralPath $gone -Recurse -Force -ErrorAction SilentlyContinue
+                }
+                $sum += $size
+            }
+        }
+        [pscustomobject]@{ Path = $root; Size = $sum }
+    }
+}
+
 # ---------- Сведения о компьютере ----------
 function Get-SysInfo {
     $i = @{}
@@ -271,24 +313,25 @@ function Get-BrowserCachePaths {
 
 $CleanItems = @(
     @{ Id = 'restore';  Level = 'safe';   Default = $true;  Paths = @(); Name = 'Создать точку восстановления (чтобы можно было откатить всё назад)' },
-    @{ Id = 'recycle';  Level = 'safe';   Default = $true;  Paths = (Get-RecycleBins); Name = 'Очистить Корзину на всех дисках' },
-    @{ Id = 'usertemp'; Level = 'safe';   Default = $true;  Paths = @($env:TEMP); Name = 'Временные файлы программ (%TEMP%)' },
-    @{ Id = 'wintemp';  Level = 'safe';   Default = $true;  Paths = @("$env:windir\Temp"); Name = 'Временные файлы Windows (Windows\Temp)' },
+    @{ Id = 'usertemp'; Level = 'safe';   Default = $true;  Old = $true; Paths = @($env:TEMP); Name = 'Временные файлы программ старше двух дней (%TEMP%)' },
+    @{ Id = 'wintemp';  Level = 'safe';   Default = $true;  Old = $true; Paths = @("$env:windir\Temp"); Name = 'Временные файлы Windows старше двух дней (Windows\Temp)' },
     @{ Id = 'wu';       Level = 'safe';   Default = $true;  Paths = @("$env:windir\SoftwareDistribution\Download"); Name = 'Скачанные файлы обновлений Windows (кэш Windows Update)' },
     @{ Id = 'do';       Level = 'safe';   Default = $true;  Paths = @("$env:windir\ServiceProfiles\NetworkService\AppData\Local\Microsoft\Windows\DeliveryOptimization\Cache"); Name = 'Кэш оптимизации доставки обновлений' },
     @{ Id = 'wer';      Level = 'safe';   Default = $true;  Paths = @("$env:ProgramData\Microsoft\Windows\WER\ReportArchive", "$env:ProgramData\Microsoft\Windows\WER\ReportQueue", "$env:LOCALAPPDATA\Microsoft\Windows\WER"); Name = 'Отчёты об ошибках Windows' },
     @{ Id = 'logs';     Level = 'safe';   Default = $true;  Paths = @("$env:windir\Logs\CBS", "$env:windir\Logs\DISM", "$env:windir\Logs\WindowsUpdate", "$env:windir\Logs\MoSetup"); Name = 'Журналы Windows (CBS, DISM, обновления) — занятые файлы пропускаются' },
     @{ Id = 'cleanmgr'; Level = 'safe';   Default = $true;  Paths = @(); Name = 'Очистка диска Windows с системными файлами (cleanmgr, папку Загрузки не трогает)' },
     @{ Id = 'dism';     Level = 'safe';   Default = $true;  Paths = @(); Name = 'Удалить старые версии системных компонентов (DISM, 5–30 минут)' },
+    @{ Id = 'recycle';  Level = 'decide'; Default = $false; Paths = (Get-RecycleBins); Name = 'Очистить Корзину на всех дисках (вернуть файлы будет нельзя)' },
     @{ Id = 'browser';  Level = 'decide'; Default = $false; Paths = (Get-BrowserCachePaths); Name = 'Кэш браузеров (пароли, вкладки, история и входы на сайты остаются)' },
     @{ Id = 'winold';   Level = 'decide'; Default = $false; Paths = @("$SysDrive\Windows.old"); Name = 'Папка Windows.old — старая Windows (после удаления откат на прошлую версию невозможен)' }
 )
 
 function Update-CleanSizes {
     $all = @()
-    foreach ($it in $CleanItems) { $all += $it.Paths }
+    $tmp = @()
+    foreach ($it in $CleanItems) { if ($it.Old) { $tmp += $it.Paths } else { $all += $it.Paths } }
     $all = @($all | Where-Object { $_ })
-    $res = Invoke-Bg $SizeSb (, $all) 'Считаю, сколько места занимает мусор'
+    $res = @(Invoke-Bg $SizeSb (, $all) 'Считаю, сколько места занимает мусор') + @(Invoke-Bg $OldTempSb @($tmp, $TempHours, $false) 'Считаю, сколько места занимает мусор')
     $map = @{}
     foreach ($r in $res) { if ($r -and $r.Path) { $map[$r.Path] = $r.Size } }
     $total = 0
@@ -313,7 +356,8 @@ function Invoke-Cleanmgr([bool]$main, [bool]$winold) {
     $base = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches'
     # Никогда не трогаем: папку Загрузки, файлы для «Вернуть компьютер в исходное состояние»
     # «История файлов пользователя» не трогаем: удаляет резервные версии файлов и часто зависает на других дисках
-    $never = @('DownloadsFolder', 'Windows ESD installation files', 'User file versions', 'BranchCache')
+    # Корзину чистим только отдельной галочкой с вопросом; кэш шейдеров не трогаем: без него игры первое время подтормаживают
+    $never = @('DownloadsFolder', 'Windows ESD installation files', 'User file versions', 'BranchCache', 'Recycle Bin', 'D3D Shader Cache')
     $oldWin = @('Previous Installations', 'Windows Upgrade Log Files')
     $set = @()
     Get-ChildItem -LiteralPath $base -ErrorAction SilentlyContinue | ForEach-Object {
@@ -338,6 +382,9 @@ function Invoke-SafeClean {
     }
     if ($ids -contains 'winold') {
         if (-not (Ask 'Удалить Windows.old? После этого вернуться к предыдущей версии Windows будет нельзя. Если компьютер работает нормально уже неделю-две — удалять можно.')) { return }
+    }
+    if ($ids -contains 'recycle') {
+        if (-not (Ask 'Очистить Корзину на всех дисках? Вернуть файлы будет нельзя.')) { return }
     }
     Set-Busy $true
     $before = Get-FreeBytes
@@ -366,6 +413,8 @@ function Invoke-SafeClean {
             $it = $CleanItems | Where-Object { $_.Id -eq $id }
             if ($id -eq 'recycle') {
                 Invoke-Bg { Clear-RecycleBin -Force -ErrorAction SilentlyContinue; 'OK' } $null 'Очищаю Корзину' | Out-Null
+            } elseif ($it.Old) {
+                Invoke-Bg $OldTempSb @($it.Paths, $TempHours, $true) ('Удаляю: ' + $it.Name) | Out-Null
             } else {
                 Invoke-Bg $CleanPathsSb (, $it.Paths) ('Удаляю: ' + $it.Name) | Out-Null
             }
@@ -995,7 +1044,7 @@ function Build-Welcome($p) {
     $W.StepsCap = New-Label 'Что будет дальше:' 520 230 300 26 $FontBigB
     $W.Steps = @()
     foreach ($t in @(
-        '2 · Безопасная очистка — Корзина, временные файлы, кэши, журналы',
+        '2 · Безопасная очистка — временные файлы, кэши, журналы',
         '3 · Крупные файлы — большие и забытые файлы в вашей папке',
         '4 · Место, программы, драйверы — WizTree, удаление программ, старые драйверы',
         '5 · Автозагрузка и скорость — что стартует с Windows, питание, SSD',
