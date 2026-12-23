@@ -69,10 +69,10 @@ Object.keys(first).forEach(q => { const r = C.search(q), top = r.slice(0, 3).map
 ok('поиск бессмыслицы пуст', !C.search('ъъщщ').length && !C.search('').length);
 
 // линии схем: на телефоне и ПК не проходят сквозь чужие детали и не выходят за край
-[344, 390, 700, 860].forEach(W => {
+[[344], [390], [700], [460, 500], [546, 580], [589, 500], [628, 620], [707, 580], [820, 810]].forEach(([W, room]) => { // со вторым числом: компьютер, место по высоте
   const er = [];
   V.views.forEach(v => {
-    const g = C.geom(v, W), ids = Object.keys(v.at);
+    const g = C.geom(v, W, room), ids = Object.keys(v.at);
     V.links.forEach(l => { const k = l[0] + '>' + l[1]; if (v.at[l[0]] && v.at[l[1]] && !v.way[k] && !(v.skip || []).includes(k)) er.push(v.id + ' нет линии ' + k); });
     Object.keys(v.way).forEach(k => {
       const pts = C.route(v, g, k), ab = k.split('>');
@@ -84,9 +84,10 @@ ok('поиск бессмыслицы пуст', !C.search('ъъщщ').length &&
           if (Math.max(p.x, q.x) > b.x + m && Math.min(p.x, q.x) < b.x + b.w - m && Math.max(p.y, q.y) > b.y + m && Math.min(p.y, q.y) < b.y + b.h - m) er.push(v.id + ' ' + k + ' сквозь ' + n); });
       });
     });
+    if (room && !v.box && g.H > room) er.push(v.id + ' не помещается по высоте на ' + Math.round(g.H - room));
     ids.forEach((a, i) => ids.slice(i + 1).forEach(b => { const p = C.box(v, g, a), q = C.box(v, g, b); if (p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h) er.push(v.id + ' ' + a + ' на ' + b); }));
   });
-  ok('линии схем при ширине ' + W, [...new Set(er)]);
+  ok('линии схем при ширине ' + W + (room ? ' на компьютере' : ''), [...new Set(er)]);
 });
 
 // файлы: всё для работы без сети перечислено в sw.js, обращений к чужим сайтам при загрузке нет

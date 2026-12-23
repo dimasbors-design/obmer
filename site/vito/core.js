@@ -176,12 +176,22 @@ var CORE = (function () {
   // ---------- геометрия схемы: сетка в 3 колонки, размеры коробок зависят от ширины экрана
   function geom(view, W, room) { // room: сколько места по высоте; на компьютере схема сжимается, чтобы поместиться целиком
     var pad = 8, colW = (W - pad * 2) / 3, wide = W > 720;
+    if (room) return compact(view, W, room, pad, colW);
     var fit = room ? (room - 12) / view.rows : 999, rowH = !wide ? (view.low ? 84 : 112) : view.low ? Math.max(48, Math.min(76, fit)) : Math.max(88, Math.min(126, fit));
     var h = !wide ? rowH - (view.low ? 18 : 26) : view.low ? rowH - 10 : rowH - 26;
     return {W: W, H: view.rows * rowH + 12, colW: colW, rowH: rowH, w: wide ? Math.min(colW - 56, 240) : colW - 18, h: h, wide: wide,
       x: function (n) { return pad + (n + .5) * colW; }, y: function (n) { return 6 + (n + .5) * rowH; }};
   }
+  // компьютер: рамка почти впритык к рисунку и названию, вся схема помещается по высоте, остальная ширина окна отдана карточке
+  function compact(view, W, room, pad, colW) {
+    var low = !!view.low, rowH = Math.max(low ? 34 : 72, Math.min(low ? 60 : 126, (room - 8) / view.rows)), h = rowH - (low ? 5 : 13), mid = Math.min(120, W * .2), side = Math.min(240, (W - pad * 2 - mid) / 2 - 30);
+    var w = low ? side : Math.max(Math.min(colW - 30, 122), Math.min(colW - 34, (h - 15) * 96 / 56 + 8));
+    return {W: W, H: view.rows * rowH + 8, colW: colW, rowH: rowH, w: w, h: h, pc: true, wide: false, mid: low ? mid : 0,
+      x: function (n) { return low ? W / 2 + (n - 1) * (mid / 2 + 30 + side / 2) : pad + (n + .5) * colW; }, 
+      y: function (n) { var k = Math.floor(n); return 4 + (k + 1) * rowH + Math.min((n - k - .5) * rowH, 4); }}; // промежуток между рядами 13 точек: второй провод в нём идёт не дальше 4 от середины
+  }
   function box(view, g, id) {
+    if (g.mid && view.at[id][0] === 1) { var c = view.at[id], t = g.y(c[1]) - g.h / 2; return {x: g.x(1) - g.mid / 2, y: t, w: g.mid, h: g.y(c[2] === undefined ? c[1] : c[2]) + g.h / 2 - t}; }
     var a = view.at[id], y1 = g.y(a[1]) - g.h / 2, y2 = g.y(a[2] === undefined ? a[1] : a[2]) + g.h / 2;
     return {x: g.x(a[0]) - g.w / 2, y: y1, w: g.w, h: y2 - y1};
   }

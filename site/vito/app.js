@@ -99,10 +99,10 @@
   function drawMap() {
     var v = view(), m = $('map'); if (!m) return;
     if (v.box) return drawBox(v, m);
-    var g = C.geom(v, m.clientWidth, wide() ? $('main').getBoundingClientRect().bottom - m.getBoundingClientRect().top - $('main').scrollTop - $('info').offsetHeight - 4 : 0), k = g.wide ? 1 : 0, used = {}, w = '';
-    m.className = (v.low ? 'low ' : '') + (g.wide ? 'wide ' : ''); m.style.height = g.H + 'px';
+    var g = C.geom(v, m.clientWidth, wide() ? $('main').getBoundingClientRect().bottom - m.getBoundingClientRect().top - $('main').scrollTop - $('foot').offsetHeight - 2 : 0), k = g.wide ? 1 : 0, used = {}, w = '';
+    m.className = (v.low ? 'low ' : '') + (g.wide ? 'wide ' : '') + (g.pc ? 'pc ' : ''); m.style.height = g.H + 'px';
     // самое длинное слово «Предохранители» должно помещаться в коробку
-    m.style.setProperty('--fs', (g.wide ? Math.min(14.5, (g.w * .66 - 28) / 8.1) : Math.min(12.5, (g.w - 6) / 8.2)).toFixed(2) + 'px');
+    m.style.setProperty('--fs', (g.wide ? Math.min(14.5, (g.w * .66 - 28) / 8.1) : g.pc && v.low ? Math.min(12.5, (g.w - 58) / 7.7) : Math.min(g.pc ? 14 : 12.5, (g.w - 6) / 8.2)).toFixed(2) + 'px');
     V.links.forEach(function (l) {
       var key = l[0] + '>' + l[1]; if (!v.way[key]) return; used[l[2]] = 1;
       var pts = C.route(v, g, key), W = WIDTH[l[2]][k], a = k ? 9 : 7, d = C.path(pts, a, l[4] ? a : 0);
@@ -148,7 +148,7 @@
     m.querySelectorAll('.nd').forEach(function (b) { b.classList.toggle('on', !!on[b.dataset.id]); b.classList.toggle('sel', b.dataset.id === (st.node || id)); });
     m.querySelectorAll('.wires g').forEach(function (g) { var p = g.dataset.k.split('>'); g.classList.toggle('on', !!id && (p[0] === id || p[1] === id)); });
     var o = id ? C.linksOf(id).filter(function (l) { return !v.way[l.key]; }) : [];
-    $('info').innerHTML = !id ? (wide() ? 'Наведите на провод: здесь будет написано, что по нему идёт.' : 'Нажмите на деталь или на провод.') :
+    $('info').innerHTML = !id ? (wide() ? '<b>' + v.d + '.</b> Наведите на деталь или на провод.' : 'Нажмите на деталь или на провод.') :
       '<b>' + esc(V.nodes[id].n) + '.</b> Здесь подсвечено связей: ' + C.linksOf(id).filter(function (l) { return v.way[l.key]; }).length + (o.length ? ', ещё ' + o.length + ' на других схемах, они есть в карточке.' : '.');
   }
   function wire(key) {
@@ -157,10 +157,12 @@
   }
 
   // ---------- разделы
+  function tabs() {
+    return '<div class="views" role="tablist">' + V.views.filter(function (v, i, a) { return !v.sub || a[i - 1].t !== v.t; }).map(function (v) { var on = v.t === view().t; return '<button data-' + (v.sub ? 'grp' : 'view') + '="' + v.id + '" role="tab" aria-selected="' + on + '" class="' + (on ? 'on' : '') + '">' + v.t + '</button>'; }).join('') + '</div>';
+  }
   function pageMap() {
-    return '<div class="board"><div class="tabs"><div class="views" role="tablist">' + V.views.filter(function (v, i, a) { return !v.sub || a[i - 1].t !== v.t; }).map(function (v) { var on = v.t === view().t; return '<button data-' + (v.sub ? 'grp' : 'view') + '="' + v.id + '" role="tab" aria-selected="' + on + '" class="' + (on ? 'on' : '') + '">' + v.t + '</button>'; }).join('') + '</div>' +
-      (view().sub ? '<div class="subs">' + V.views.filter(function (v) { return v.t === view().t; }).map(function (v) { return '<button data-view="' + v.id + '" class="' + (v.id === st.view ? 'on' : '') + '">' + v.sub + '</button>'; }).join('') + '</div>' : '') + '</div>' +
-      '<div class="lead"><b>' + view().d + '</b><span class="legend" id="legend"></span></div><div id="map"></div><div id="info" aria-live="polite"></div></div>';
+    return '<div class="board">' + (view().sub ? '<div class="subs">' + V.views.filter(function (v) { return v.t === view().t; }).map(function (v) { return '<button data-view="' + v.id + '" class="' + (v.id === st.view ? 'on' : '') + '">' + v.sub + '</button>'; }).join('') + '</div>' : '') +
+      '<div class="lead"><b>' + view().d + '</b><span class="legend" id="legend"></span></div><div id="map"></div><div id="foot"><div id="info" aria-live="polite"></div></div></div>';
   }
   function pageSym() {
     var s = V.symptoms.filter(function (x) { return x.id === st.sym; })[0];
@@ -206,10 +208,11 @@
   function render(keep) {
     var m = $('main'), y = keep ? (wide() ? m.scrollTop : scrollY) : 0, find = st.q.trim();
     m.className = !find && st.tab === 'map' ? 'dark' : '';
+    $('tabs').innerHTML = !find && st.tab === 'map' ? tabs() : '';
     m.innerHTML = find ? pageFind() : st.tab === 'map' ? pageMap() : st.tab === 'sym' ? pageSym() : pageList();
     document.querySelectorAll('#nav button').forEach(function (b) { var on = !find && b.dataset.tab === st.tab; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     $('clr').hidden = !st.q;
-    if (!find && st.tab === 'map') { drawMap(); var on = m.querySelector('.views .on'); if (on) on.parentNode.scrollLeft = on.offsetLeft - 60; }
+    if (!find && st.tab === 'map') { drawMap(); var on = document.querySelector('.views .on'); if (on) on.parentNode.scrollLeft = on.offsetLeft - 60; }
     drawCard();
     if (wide()) m.scrollTop = y; else scrollTo(0, y);
   }

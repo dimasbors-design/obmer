@@ -26,6 +26,7 @@ const fit = () => {
   const pc = await b.newContext({viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true}), p = watch(await pc.newPage());
   await p.goto(U);
   ok('открывается на схеме «Топливо», 12 деталей', await p.locator('.nd').count() === 12);
+  ok('подсказка на телефоне видна сразу, над кнопками', await p.evaluate(() => Math.abs(document.getElementById('info').getBoundingClientRect().bottom - document.querySelector('nav').getBoundingClientRect().top) < 3));
   await p.tap('[data-id=y74]'); await p.waitForSelector('#card.on'); await p.waitForTimeout(500);
   ok('карточка регулятора открыта', /Регулятор давления топлива/.test(await p.textContent('#card')));
   ok('горят его соседи и только они', (await p.$$eval('.nd.on', a => a.map(x => x.dataset.id).sort().join())) === 'a53,b30,rail,y74');
@@ -93,7 +94,15 @@ const fit = () => {
   await d.click('[data-view=elec]'); await d.waitForSelector('.views .on[data-view=elec]');
   await d.evaluate(() => { const t = document.querySelector('.wires g[data-k="batt>starter"] .tap'); t.dispatchEvent(new PointerEvent('pointerover', {bubbles: true, pointerType: 'mouse'})); });
   ok('наведение на провод объясняет его', /Аккумулятор → Стартер.*клемму 30/.test(await d.textContent('#info')), await d.textContent('#info'));
-  ok('схема помещается на экран компьютера', await d.evaluate(() => { const m = document.querySelector('main'); return m.scrollHeight <= m.clientHeight + 2; }));
+  for (const [w, h] of [[1024, 700], [1188, 731], [1366, 768], [1920, 1080]]) {
+    await d.setViewportSize({width: w, height: h}); const e = [];
+    for (const v of VIEWS) {
+      if (v === 'fseat') await d.click('[data-grp=fseat]'); else await d.click('[data-view=' + v + ']'); await d.waitForSelector('.on[data-view=' + v + ']');
+      const over = await d.evaluate(() => { const m = document.querySelector('main'); return m.scrollHeight - m.clientHeight; }); if (over > 1) e.push(v + ' не помещается на ' + over);
+    }
+    const part = await d.evaluate(() => document.querySelector('#card').offsetWidth / innerWidth); if (part < .5) e.push('описанию отдано только ' + Math.round(part * 100) + '%');
+    ok('схемы целиком на экране, описанию половина окна, ' + w + '×' + h, !e.length, e);
+  }
   ok('ошибок на странице нет', !errs.length, errs);
   await b.close(); process.exit(bad ? 1 : 0);
 })();
