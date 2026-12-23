@@ -4,7 +4,7 @@ const {spawn, spawnSync} = require('child_process');
 const fs = require('fs'), os = require('os'), path = require('path');
 const ROOT = path.join(__dirname, '..');
 const ONLY = process.argv[2];
-const SUITES = [['features.js'], ['fixes.js'], ['kitchen1.js', 'kitchen2.js'], ['improve.js'], ['scan.js'], ['razbor.js'], ['veshi-core.js', 'veshi.js'], ['obmer-phrases.js', 'obmer.js'], ['mozg-core.js', 'mozg.js']].filter(s => !ONLY || s.indexOf(ONLY) >= 0);   // в одном наборе скрипты идут на общем сервере
+const SUITES = [['features.js'], ['fixes.js'], ['kitchen1.js', 'kitchen2.js'], ['improve.js'], ['scan.js'], ['razbor.js'], ['veshi-core.js', 'veshi.js'], ['obmer-phrases.js', 'obmer.js'], ['mozg-core.js', 'mozg.js'], ['relay.py'], ['light.js']].filter(s => !ONLY || s.indexOf(ONLY) >= 0);   // в одном наборе скрипты идут на общем сервере
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function runSuite(suite) {
   let good = true;
@@ -15,7 +15,7 @@ async function runSuite(suite) {
   await sleep(1500);
   for (const f of suite) {
     console.log('== ' + f);
-    const r = spawnSync('node', [path.join(__dirname, f)], {env, encoding: 'utf8', timeout: 240000});
+    const r = spawnSync(/\.py$/.test(f) ? 'python3' : 'node', [path.join(__dirname, f)], {env, encoding: 'utf8', timeout: 240000});
     const out = (r.stdout || '') + (r.stderr || '');
     console.log(out.split('\n').filter(l => !/^PASS /.test(l)).join('\n').trim());
     const pass = (out.match(/^PASS /gm) || []).length, fail = (out.match(/^FAIL /gm) || []).length;
