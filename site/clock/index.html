@@ -127,6 +127,7 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
 }
 /* ---- свет (график отключений) и второй экран ---- */
 #inv.na{color:#888;} .night #inv.na{color:#4a5262;} #inv{font-size:3.2vw;margin-top:0.6vw;color:#9fd49f;font-weight:300;cursor:pointer;} #inv.mid{color:#f2c200;} #inv.low{color:#ff6a5a;} #inv .lf{white-space:nowrap;} #inv small{display:block;font-size:0.72em;color:#aaa;margin-top:0.2vw;}
+#inv .vd{white-space:nowrap;} #inv .vd.ok{color:#7fd6a0;} #inv .vd.no{color:#ff6a5a;} .night #inv .vd{color:#4a6282;}
 .night #inv{color:#4a6282;} .night #inv.low{color:#8a3a30;}
 #power{font-size:4.2vw;margin-top:1vw;color:#f0b060;font-weight:300;line-height:1.15;cursor:pointer;}
 #power.off{color:#ff6a5a;font-weight:400;}
@@ -168,6 +169,22 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
   /* вертикально блоки идут друг под другом, чтобы не наезжали при любой длине текста */
   #aside,#pnow,#ppow{position:static;width:auto;margin-bottom:2vh;} .pst{font-size:8vw;} .prow{font-size:3.2vw;margin-bottom:0.3vh;}
   #ppow{overflow:hidden;} #pg2 .hint{position:static;margin-top:1vh;} #alarm{top:80vh;font-size:13vw;padding-top:1.6vh;} }
+#pnote{clear:both;padding-top:1vh;}
+/* ---- справка ---- */
+#hb{position:absolute;top:8vh;left:0.6vw;width:3.6vw;height:3.6vw;line-height:3.6vw;font-size:2.4vw;text-align:center;color:#8cc8ff;border:2px solid #357;
+  border-radius:50%;z-index:2;cursor:pointer;}
+.night #hb{color:#2a3646;border-color:#1a222e;}
+#hlp{display:none;position:absolute;top:0;left:0;right:0;bottom:0;background:#000;z-index:13;padding:2vh 3vw;overflow:hidden;cursor:pointer;
+  -webkit-box-sizing:border-box;box-sizing:border-box;}
+#hlp.on{display:block;}
+#hlp h2{margin:0 0 1vh;font-size:3vw;font-weight:300;color:#8cc8ff;}
+#hlp h3{margin:1.4vh 0 0.4vh;font-size:2.2vw;font-weight:400;color:#ffb84d;}
+#hlp p{margin:0 0 0.5vh;font-size:1.9vw;line-height:1.3;color:#ddd;font-weight:300;}
+#hlp b{font-weight:500;color:#fff;} #hlp .g{color:#9fd49f;} #hlp .y{color:#f2c200;} #hlp .r{color:#ff6a5a;}
+#hlp .hc{float:left;width:48%;margin-right:2%;}
+#hlp .hint{position:absolute;bottom:1vh;left:3vw;right:3vw;font-size:1.6vw;color:#666;text-align:center;}
+@media (orientation:portrait){ #hb{top:14vh;left:1.5vw;width:7vw;height:7vw;line-height:7vw;font-size:4.6vw;}
+  #hlp{padding:1.2vh 3vw;} #hlp h2{font-size:4.4vw;margin:0;} #hlp h3{font-size:3.8vw;margin:1vh 0 0.2vh;} #hlp p{font-size:3.1vw;margin:0 0 0.35vh;line-height:1.25;} #hlp .hc{float:none;width:auto;margin:0;} #hlp .hint{font-size:2.4vw;} }
 /* ---- третий экран: расписание уроков (смахнуть вправо) ---- */
 #pg3{display:none;position:absolute;top:0;left:0;right:0;bottom:0;background:#000;z-index:9;padding:2vh 2vw;
   -webkit-box-sizing:border-box;box-sizing:border-box;}
@@ -212,7 +229,7 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
   #date{font-size:6vw;} #weather{font-size:5.2vw;margin-top:0.6vw;} #weather small{margin-left:0;} #mon{font-size:6vw;}
   /* слева: день, свет, погода; справа только инвертор, крупнее */
   #power{font-size:4vw !important;margin-top:0.6vh !important;} #weather{margin-top:0.8vh;}
-  #inv{font-size:5.2vw !important;margin-top:1vh;} #inv small{font-size:0.75em;color:#ccc;margin-top:1vh;line-height:1.3;} #inv .sep{display:none;} #inv .lf{display:block;}
+  #inv{font-size:5.2vw !important;margin-top:1vh;} #inv small{font-size:0.75em;color:#ccc;margin-top:1vh;line-height:1.3;} #inv .sep{display:none;} #inv .lf,#inv .vd{display:block;} #inv .vd{white-space:normal;font-size:0.85em;line-height:1.15;}
   td,th{width:12.5vw;height:7vw;font-size:5.2vw;} th{font-size:4vw;height:5.5vw;}
   td.today span{width:7.2vw;height:7.2vw;line-height:7.2vw;}
   #bottom{font-size:6.4vw;}
@@ -223,6 +240,7 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
 <body>
 <div id="wrap">
   <div id="ver">версия<br><span id="verV">dev</span></div>
+  <div id="hb">?</div>
   <div id="left">
     <div><span id="time">--:--</span><span id="sec">--</span></div>
     <div id="lc"><div id="dow"></div>
@@ -251,13 +269,36 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
     <div id="ppow">
       <h2>Свет, очередь <span id="pq"></span><small id="pupd"></small></h2>
       <div id="pdays"></div>
+      <div id="pnote" class="asm"></div>
     </div>
-    <div class="hint">смахните или нажмите, чтобы вернуться к часам · данные: siren.pp.ua, Світлобот</div>
+    <div class="hint">смахните или нажмите, чтобы вернуться к часам · данные: siren.pp.ua, е‑Світло, Світлобот</div>
   </div>
   <div id="pg3">
     <h2>Розклад уроків<span id="linfo"></span></h2>
     <table id="ltab"></table>
     <div class="hint">смахните или нажмите, чтобы вернуться к часам</div>
+  </div>
+  <div id="hlp">
+    <h2>Справка по часам</h2>
+    <div class="hc">
+    <h3>Что нажимать</h3>
+    <p><b>Смахнуть влево</b>: свет и тревоги. <b>Вправо</b>: расписание уроков.</p>
+    <p><b>Время</b> или «Таймер»: кухонный таймер, до трёх сразу. Убрать: нажать на него дважды.</p>
+    <p><b>Число</b> в календаре: что в этот день. Стрелки меняют месяц.</p>
+    <p><b>«Слушать»</b>: радио и новости. <b>«Купить»</b>: в общий список покупок. <b>Книга</b>: рецепт с телефона.</p>
+    <h3>Свет</h3>
+    <p>Есть ли свет, часы узнают от инвертора, время берут из графика. <b>«Хотя по графику…»</b>: они не совпали, верьте началу строки.</p>
+    </div><div class="hc">
+    <h3>Батарея</h3>
+    <p><span class="g">Зелёная</span> больше 40 %, <span class="y">жёлтая</span> 21–40 %, <span class="r">красная</span> 20 % и меньше: инвертор скоро отключится.</p>
+    <p><b>«Хватит на»</b>: сколько дом проработает без света при таком расходе, до 20 % заряда.</p>
+    <p><b>«До включения хватит, запас…»</b>: батарея дотянет до времени из графика.</p>
+    <h3>Тревога</h3>
+    <p><span class="r">Красная полоса</span>: вся область. <span class="y">Жёлтая</span>: Винницкий район.</p>
+    <h3>Если «нет данных инвертора»</h3>
+    <p>1. iPad должен быть в Wi‑Fi «mac». 2. Посмотрите, горит ли модуль в подвале. 3. Подождите минуту. Сервер для этого не нужен.</p>
+    </div>
+    <div class="hint">нажмите, чтобы вернуться к часам</div>
   </div>
   <div id="rov">
     <h3 id="rovt">Что включить?</h3>
@@ -757,9 +798,10 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
 
 
   // ===== Свет: график отключений Винницаоблэнерго =====
-  // Файл power.json обновляет GitHub каждые полчаса (из открытых данных Світлобот).
-  // Другая очередь: в файле лежат данные одной очереди, менять в .github/workflows/pages.yml
-  var PW = null;
+  // Главный источник — домашний ноутбук (/power.png): он берёт очередь и часы из кабинета е‑Світло раз в 10 минут.
+  // Ноутбук молчит больше 20 минут — берём файл той же очереди с сайта (его примерно раз в час обновляет GitHub).
+  // Есть ли свет сейчас, знает инвертор; график даёт только время.
+  var PW = null, pwRl = 0, pwAsk = 0;
   function ymd(d){ return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate()); }
   function hm(m){ return p2(Math.floor(m/60)%24)+':'+p2(m%60); }
   function pwDay(d){
@@ -782,13 +824,33 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
     }
     return r;
   }
+  // true — свет есть, false — нет, null — свежих данных инвертора нет
+  function gridNow(){ return INV && new Date().getTime()-INV.t<90*1000 ? !!INV.grid : null; }
+  // что сейчас по графику: {off: нет света?, end: до какой минуты от начала сегодня или null, last: дальше перемен нет}
+  function plan(){
+    var now=new Date(), nm=now.getHours()*60+now.getMinutes(), tdy=pwDay(now), tmr=pwDay(new Date(now.getFullYear(),now.getMonth(),now.getDate()+1));
+    if(!tdy) return null;
+    var all=runs(tdy), mg=[], i;
+    if(tmr){ var r2=runs(tmr); for(i=0;i<r2.length;i++) all.push([r2[i][0]+1440, r2[i][1]+1440, r2[i][2]]); }
+    // склеить одинаковые соседние отрезки (через полночь)
+    for(i=0;i<all.length;i++){ var L=mg[mg.length-1]; if(L && L[2]===all[i][2] && L[1]===all[i][0]) L[1]=all[i][1]; else mg.push(all[i].slice(0)); }
+    for(i=0;i<mg.length;i++) if(nm>=mg[i][0] && nm<mg[i][1])
+      return {off:mg[i][2], end:mg[i+1]?mg[i][1]:null, nm:nm, tmr:!!tmr};
+    return null;
+  }
+  // хватит ли батареи до включения: ['ok'|'no', текст] или null (свет есть, время включения или расход неизвестны)
+  function verdict(){
+    var p=plan(); if(gridNow()!==false || !p || !p.off || p.end===null || INV.mins===null || INV.mins===undefined) return null;
+    var m=INV.mins-(p.end-p.nm);
+    return m>=0 ? ['ok','до включения хватит, запас '+dur(m)] : ['no','до включения не хватит '+dur(-m)];
+  }
   function drawPower(){
-    var el=$('power'), now=new Date(), sl=pwDay(now);
-    if(!sl){ el.innerHTML=''; el.className=''; drawPg2(); return; }
-    var nm=now.getHours()*60+now.getMinutes(), sp=spans(sl), s='', off=false;
+    var el=$('power'), now=new Date(), sl=pwDay(now), real=gridNow();
+    if(!sl){ el.innerHTML = real===false ? '💡 Света нет' : ''; el.className = real===false ? 'off' : ''; drawPg2(); return; }
+    var nm=now.getHours()*60+now.getMinutes(), sp=spans(sl), s='', off=false, end=0;
     for(var i=0;i<sp.length;i++){
       if(nm>=sp[i][0] && nm<sp[i][1]){ off=true;
-        var end=sp[i][1];
+        end=sp[i][1];
         if(end===1440){ var t=pwDay(new Date(now.getFullYear(),now.getMonth(),now.getDate()+1)); if(t){ var ts=spans(t); if(ts.length&&ts[0][0]===0) end=1440+ts[0][1]; } }
         s='Света нет до '+hm(end); break; }
       if(sp[i][0]>nm){ s='Свет выключат в '+hm(sp[i][0])+' до '+hm(sp[i][1]); break; }
@@ -796,6 +858,8 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
     if(!s){ var tm=pwDay(new Date(now.getFullYear(),now.getMonth(),now.getDate()+1));
       if(tm){ var t2=spans(tm); s = t2.length ? 'Завтра без света с '+hm(t2[0][0]) : 'Завтра без отключений'; }
       else s = sp.length ? 'Сегодня отключений больше нет' : 'Сегодня без отключений'; }
+    if(real===true && off){ off=false; s='Свет есть, хотя по графику нет до '+hm(end); }
+    else if(real===false && !off){ off=true; s='Света нет, хотя по графику есть'; }
     el.innerHTML='💡 '+s; el.className=off?'off':'';
     drawPg2();
   }
@@ -807,27 +871,21 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
   }
   function dur(m){ var h=Math.floor(m/60), mm=m%60; return (h?h+' ч ':'')+(h&&!mm?'':mm+' мин'); }
   function drawPg2(){
-    $('pq').innerHTML = (PW&&PW.group)||'4.2';
+    $('pq').innerHTML = (PW&&PW.group)||'';
     var u=PW&&PW.source_updated_at||PW&&PW.updated_at||'', m=/T(\d+:\d+)/.exec(u), dm=/^\d+-(\d+)-(\d+)/.exec(u);
-    $('pupd').innerHTML = m ? 'данные от '+dm[2]+'.'+dm[1]+' '+m[1] : '';
+    $('pupd').innerHTML = m ? 'данные от '+dm[2]+'.'+dm[1]+' '+m[1]+(PW.source?', '+PW.source:'') : '';
+    $('pnote').innerHTML = (PW&&PW.note)||'';
     var now=new Date(), nm=now.getHours()*60+now.getMinutes(), h='';
     var tdy=pwDay(now), tmr=pwDay(new Date(now.getFullYear(),now.getMonth(),now.getDate()+1));
     // крупно: что сейчас и сколько ждать
-    var st='';
-    if(tdy){
-      var r=runs(tdy), all=r.slice(0);
-      if(tmr){ var r2=runs(tmr); for(var q=0;q<r2.length;q++) all.push([r2[q][0]+1440, r2[q][1]+1440, r2[q][2]]); }
-      // склеить одинаковые соседние отрезки (через полночь)
-      var mg=[]; for(var q2=0;q2<all.length;q2++){ var L=mg[mg.length-1]; if(L && L[2]===all[q2][2] && L[1]===all[q2][0]) L[1]=all[q2][1]; else mg.push(all[q2].slice(0)); }
-      for(var k=0;k<mg.length;k++) if(nm>=mg[k][0] && nm<mg[k][1]){
-        var cur=mg[k], nx=mg[k+1];
-        var t2 = cur[1]>=1440 ? (cur[1]===2880 && !nx ? '' : 'завтра в '+hm(cur[1]-1440)) : 'в '+hm(cur[1]);
-        if(cur[1]===1440 && !tmr) t2='';
-        if(cur[2]) st='<div class="pst off">Света нет<small>'+(t2?'Включат '+t2+' · через '+dur(cur[1]-nm):'Когда включат, пока неизвестно')+'</small></div>';
-        else st='<div class="pst">Свет есть<small>'+(t2 && nx?'Выключат '+t2+' · через '+dur(cur[1]-nm):'Отключений больше нет'+(tmr?'':' сегодня'))+'</small></div>';
-        break;
-      }
-    }
+    var st='', pl=plan(), real=gridNow(), vd=verdict();
+    if(pl){
+      var t2 = pl.end===null ? '' : pl.end>=1440 ? 'завтра в '+hm(pl.end-1440) : 'в '+hm(pl.end), wait = pl.end===null ? '' : ' · через '+dur(pl.end-pl.nm);
+      if(real===true && pl.off) st='<div class="pst">Свет есть<small>Не по графику: по нему света нет'+(pl.end===null?'':' до '+hm(pl.end))+'</small></div>';
+      else if(real===false && !pl.off) st='<div class="pst off">Света нет<small>Не по графику: по нему свет есть</small></div>';
+      else if(pl.off) st='<div class="pst off">Света нет<small>'+(t2?'Включат '+t2+wait:'Когда включат, пока неизвестно')+(vd?'<br>Батареи '+vd[1]:'')+'</small></div>';
+      else st='<div class="pst">Свет есть<small>'+(t2?'Выключат '+t2+wait:'Отключений больше нет'+(pl.tmr?'':' сегодня'))+'</small></div>';
+    } else if(real!==null) st='<div class="pst'+(real?'">Свет есть':' off">Света нет')+'<small>Графика на сегодня нет</small></div>';
     $('pnow').innerHTML = st || '<div class="pst" style="color:#888">Графика нет<small>данные о свете не загрузились</small></div>';
     // список на сегодня и завтра
     for(var d=0;d<2;d++){
@@ -843,18 +901,33 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
     }
     $('pdays').innerHTML=h;
   }
-  function loadPower(){
-    var x=new XMLHttpRequest();
-    x.open('GET','/obmer/clock/power.json?t='+new Date().getTime(),true);
+  function pwRlFresh(){ return new Date().getTime()-pwRl < 20*60*1000; }
+  function myQueue(){ var q=null; try{ q=localStorage.getItem('clockQueue'); }catch(e){} return /^\d+\.\d+$/.test(q||'') ? q : ''; }
+  function loadPower(plain){
+    if(pwRlFresh()) return;
+    var x=new XMLHttpRequest(), q=plain===true ? '' : myQueue();
+    x.open('GET','/obmer/clock/power'+(q?'/'+q:'')+'.json?t='+new Date().getTime(),true);
     x.onreadystatechange=function(){
-      if(x.readyState!==4) return;
+      if(x.readyState!==4 || pwRlFresh()) return;
       if(x.status===200){ try{ PW=JSON.parse(x.responseText); localStorage.setItem('clockPower',x.responseText); }catch(e){} }
+      else if(q && x.status===404){ loadPower(true); return; }
       else if(!PW){ try{ PW=JSON.parse(localStorage.getItem('clockPower')); }catch(e){} } // без интернета: последний график
       drawPower();
     };
     x.send();
   }
-  loadPower(); setInterval(loadPower, 10*60*1000); setInterval(drawPower, 60*1000);
+  // график с ноутбука: вызывается, когда ноутбук ответил на опрос тревог, не чаще раза в 3 минуты
+  function loadPowerRl(base){
+    var t=new Date().getTime(); if(t-pwAsk < 3*60*1000) return; pwAsk=t;
+    readPng(base.replace(/\/+$/,'')+'/power.png', function(str){
+      var d=null; try{ if(str) d=JSON.parse(str); }catch(e){}
+      if(!d || !d.days) return;
+      PW=d; pwRl=new Date().getTime();
+      try{ localStorage.setItem('clockPower',str); if(d.group) localStorage.setItem('clockQueue',d.group); }catch(e){}
+      drawPower(); drawInv();
+    });
+  }
+  loadPower(); setInterval(loadPower, 10*60*1000); setInterval(drawPower, 30*1000);
 
   // ===== Офлайн (offline.appcache): страница хранится на iPad и открывается без интернета.
   // Когда на сайте новая версия, iPad скачивает её сам и перезагружается, если ничего не идёт.
@@ -898,10 +971,15 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
     if(pgT){ clearTimeout(pgT); pgT=null; }
     if(on){ drawPg2(); drawAlerts(); pgT=setTimeout(function(){ showPg2(false); }, ms || 2*60*1000); }
   }
+  // ===== Справка =====
+  var hpT=null;
+  function showHelp(on){ $('hlp').className=on?'on':''; if(hpT){ clearTimeout(hpT); hpT=null; } if(on) hpT=setTimeout(function(){ showHelp(false); }, 3*60*1000); }
+  $('hb').addEventListener('click', function(e){ e.stopPropagation(); showHelp(true); }, false);
+  $('hlp').addEventListener('click', function(){ showHelp(false); }, false);
   document.addEventListener('touchstart', function(e){ var t=e.touches[0]; tx=t.clientX; ty=t.clientY; }, false);
   document.addEventListener('touchend', function(e){
     var t=e.changedTouches[0], dx=t.clientX-tx, dy=t.clientY-ty;
-    if(!(Math.abs(dx)>60 && Math.abs(dx)>Math.abs(dy)*1.5 && $('ov').className.indexOf('on')<0 && $('rov').className!=='on' && $('sov').className!=='on' && $('kov').className!=='on')) return;
+    if(!(Math.abs(dx)>60 && Math.abs(dx)>Math.abs(dy)*1.5 && $('ov').className.indexOf('on')<0 && $('hlp').className!=='on' && $('rov').className!=='on' && $('sov').className!=='on' && $('kov').className!=='on')) return;
     // часы: влево — свет и тревоги, вправо — уроки; с любого экрана смахивание возвращает к часам
     if(pg2.className==='on') showPg2(false);
     else if(pg3.className==='on') showPg3(false);
@@ -916,8 +994,8 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
     1: {3:'9-Ж', 4:'9-Є', 5:'9-В', 12:'6-Е', 13:'6-Е'},
     2: {1:'9-Г', 2:'9-Д', 3:'9-Є', 5:'9-Е', 6:'9-Е', 7:'6-Д'},
     3: {1:'9-Д', 2:'9-Є', 4:'9-Б', 5:'9-Ж', 6:'9-Б', 7:'Г.С.'},
-    4: {2:'9-Г', 5:'9-В', 6:'9-Д', 7:'6-Д', 8:'Кравчук', 9:'Мушіманський', 10:'6-Є', 11:'6-Є', 12:'6-Д'},
-    5: {1:'9-Г', 2:'9-Е', 3:'9-Ж', 5:'9-Б', 6:'9-В', 7:'Олійник', 10:'6-Є', 11:'6-Е'}
+    4: {2:'9-Г', 5:'9-В', 6:'9-Д', 7:'6-Д', 8:'К.', 9:'М.', 10:'6-Є', 11:'6-Є', 12:'6-Д'},
+    5: {1:'9-Г', 2:'9-Е', 3:'9-Ж', 5:'9-Б', 6:'9-В', 7:'О.', 10:'6-Є', 11:'6-Е'}
   };
   var LDAYS=['Пн','Вт','Ср','Чт','Пт'];
   var pg3=$('pg3'), pg3T=null;
@@ -1152,26 +1230,27 @@ td.today span{display:inline-block;width:5.2vw;height:5.2vw;line-height:5.2vw;
       if(done) return; done=true; clearTimeout(to);
       var w=im.naturalWidth||im.width, h=im.naturalHeight||im.height, t=new Date().getTime();
       RL={w:w, start:t-(h-1)*60000, t:t}; drawAlerts();
-      rlTried=true; rlOkAt=t; pollInv(base);
+      rlTried=true; rlOkAt=t; pollInv(base); loadPowerRl(base);
     };
     im.onerror=function(){ if(done) return; done=true; clearTimeout(to); relayFail(); };
     im.src=base.replace(/\/+$/,'')+'/s.bmp?t='+new Date().getTime();
   }
   // инвертор: ноутбук читает Home Assistant и отдаёт /p.bmp (ширина 10+заряд%, +200 если есть сеть; высота 1+расход/10 Вт)
-  var INV=null, rlOkAt=0, rlTried=false;
+  var INV=null, invGrid=null, rlOkAt=0, rlTried=false;
   function drawInv(){
     var el=$('inv'), now=new Date().getTime(), ok=INV && now-INV.t<90*1000;
     if(!ok){
-      // сервер (ноутбук) не отвечает дольше 40 с — так и пишем; отвечает, но инвертора нет — «нет данных»
       if(!RELAY || !rlTried){ el.innerHTML=''; el.className=''; return; }   // (модуль инвертора, если отвечает, сюда не попадает)
       var down = now-rlOkAt>40*1000;
-      el.innerHTML='\ud83d\udd0b '+(down?'сервер не работает':'нет данных инвертора')+'<small>'+(down?'заряд и время работы неизвестны':'сервер работает, инвертор не отвечает')+'</small>';
+      el.innerHTML='\ud83d\udd0b нет данных инвертора<small>'+(down?'не отвечают ни модуль, ни сервер':'сервер работает, инвертор не отвечает')+'</small>';
       el.className='na'; return;
     }
-    var left='';
+    var left='', vd=verdict();
     if(INV.mins!=null){ var hh=Math.floor(INV.mins/60), mm=INV.mins%60; left='<span class="sep"> \u00b7 </span><span class="lf">хватит на '+(hh?hh+' ч ':'')+(hh>=10?'':mm+' мин')+'</span>'; }
-    el.innerHTML='\ud83d\udd0b '+INV.pct+'% \u00b7 '+INV.load+' Вт<small>'+(INV.grid?'от сети':'от аккумулятора')+left+'</small>';
-    el.className = INV.pct<20 ? 'low' : INV.pct<50 ? 'mid' : '';
+    if(vd) left+='<span class="sep"> \u00b7 </span><span class="vd '+vd[0]+'">'+vd[1]+'</span>';
+    el.innerHTML='\ud83d\udd0b '+INV.pct+'% \u00b7 '+INV.load+' Вт<small>'+(INV.grid?'свет есть':'от батареи')+left+'</small>';
+    el.className = INV.pct<=20 ? 'low' : INV.pct<=40 ? 'mid' : '';
+    if(invGrid!==INV.grid){ invGrid=INV.grid; drawPower(); }   // свет пропал или появился: сразу поправить надпись
   }
   // src: 'esp' — сам модуль инвертора (работает и без сервера), 'rl' — ноутбук. Модуль главнее.
   function espFresh(){ return INV && INV.src==='esp' && new Date().getTime()-INV.t<30*1000; }
