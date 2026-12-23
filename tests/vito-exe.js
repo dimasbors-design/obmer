@@ -5,12 +5,14 @@ const EXE = path.join(__dirname, '..', 'vito-win', 'Вито 638.exe');
 let bad = 0; const ok = (n, c, x) => { if (!c) bad++; console.log((c ? 'PASS ' : 'FAIL ') + n + (c || x === undefined ? '' : ': ' + JSON.stringify(x))); };
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const ps = s => execFileSync('powershell', ['-NoProfile', '-Command', '[Console]::OutputEncoding=[Text.Encoding]::UTF8;' + s], {encoding: 'utf8'}).trim();
+const desktop = () => ps(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing;$s=[Windows.Forms.Screen]::PrimaryScreen.Bounds;$i=New-Object Drawing.Bitmap $s.Width,$s.Height;[Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size);$i.Save('${path.join(__dirname, 'exe-desktop.png')}')`);
 (async () => {
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'vito-'));
   const app = spawn(EXE, [], {env: {...process.env, WEBVIEW2_USER_DATA_FOLDER: data, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9333'}, stdio: 'inherit'});
   let code = null; app.on('exit', c => { code = c; });
   let b;
   for (let i = 0; i < 40 && !b && code === null; i++) { await wait(500); b = await chromium.connectOverCDP('http://127.0.0.1:9333').catch(() => null); }
+  if (!b) { desktop(); console.log(ps(`Get-Process -Id ${app.pid} | Format-List Name,MainWindowTitle,Responding; Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Select-Object -First 3 -ExpandProperty CommandLine`)); }
   ok('программа запустилась', !!b, code); if (!b) process.exit(1);
   const c = b.contexts()[0]; let p; for (let i = 0; i < 20 && !p; i++) { p = c.pages().find(x => /\/vito\//.test(x.url())); await wait(250); }
   const errs = []; p.on('pageerror', e => errs.push(e.message));
@@ -24,7 +26,7 @@ const ps = s => execFileSync('powershell', ['-NoProfile', '-Command', '[Console]
   await p.evaluate(() => { location.hash = 'n-abs'; }); await wait(400);
   ok('карточка открывается', await p.evaluate(() => document.body.innerText.includes('Блок ABS') && document.body.innerText.includes('Контакты и провода')));
   await p.screenshot({path: 'exe-page.png'});
-  ps(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing;$s=[Windows.Forms.Screen]::PrimaryScreen.Bounds;$i=New-Object Drawing.Bitmap $s.Width,$s.Height;[Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size);$i.Save('${path.join(__dirname, 'exe-desktop.png')}')`);
+  desktop();
 
   // ссылка на источник: программа остаётся на месте, второго своего окна не открывает
   const seen = await p.evaluate(() => { const f = window.openInBrowser; window.__u = []; window.openInBrowser = u => { window.__u.push(u); return f(u); }; return typeof f; });
