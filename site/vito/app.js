@@ -68,14 +68,14 @@
     h += u.f ? '<p><b>' + (u.r ? 'За что отвечает: ' : 'Что питает: ') + '</b>' + esc(u.f.join('; ')) + '.</p>' : '<p>В вашей версии это место ничего не питает.</p>';
     if (u.na) h += '<p>У вас это не используется: ' + esc(u.na) + '.</p>';
     if (u.now > 0 && u.now !== u.a) h += '<div class="box warn"><b>На машине стоит ' + amp(u.now) + ', а по книге нужно ' + amp(u.a) + '.</b> По фото от 23.12.2026.</div>';
-    else if (u.now > 0) h += '<p>На машине стоит ' + amp(u.now) + ', совпадает с книгой (фото от 23.12.2026).</p>';
+    else if (u.now > 0) h += '<p>На машине стоит ' + amp(u.now) + ', совпадает ' + (u.by || 'с книгой') + ' (фото от 23.12.2026).</p>';
     else if (u.now === 0 && !u.na && u.f) h += '<p>На машине это место пустое (фото от 23.12.2026). Обычно так бывает, когда такого оборудования нет. Если оно есть и не работает, поставьте предохранитель ' + amp(u.a) + '.</p>';
     if (u.note) h += '<p>' + esc(u.note) + '</p>';
     if (u.c) h += '<h3>Когда есть ток</h3><p>' + (V.circ[u.c][0].toUpperCase() + V.circ[u.c].slice(1)) + ' (цепь ' + u.c + ').</p>';
     if (u.a2) h += '<div class="box chk"><b>Сверить на машине.</b> ' + (u.a ? 'В другой таблице той же книги здесь ' + amp(u.a2) + '.' : 'По одной таблице книги место пустое, по другой здесь ' + amp(u.a2) + '.') + ' Верьте наклейке на крышке блока.</div>';
     if (u.to) h += '<h3>С чем связан</h3><div class="chips">' + u.to.map(function (n) { return '<button class="chip" data-n="' + n + '">' + esc(V.nodes[n] ? V.nodes[n].s : C.slotName(n) + ', ' + V.slots[n].s.toLowerCase()) + '</button>'; }).join('') + '</div>';
     if (u.f) {
-      if (u.r) h += '<h3>Контакты</h3>' + pinsHtml(V.slotPins[id] || [V.relayPins]);
+      if (u.r || V.slotPins[id]) h += '<h3>' + (u.r ? 'Контакты' : 'Провода у гнезда') + '</h3>' + pinsHtml(V.slotPins[id] || [V.relayPins]);
       h += '<h3>Проверка тестером</h3>' + testsHtml(u.r ? V.relayTest : V.fuseTest) + '<div class="chips"><button class="chip" data-g="meter">Как мерить тестером</button></div>';
     }
     if (u.f) h += '<h3>Что ломается</h3>' + (u.r ? ['rel'] : ['fone', 'fagain']).map(function (f) { return faultHtml(f, false, 0); }).join('');

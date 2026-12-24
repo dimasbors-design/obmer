@@ -62,7 +62,7 @@ const fit = () => {
   await p.tap('#cls'); await p.tap('[data-tab=list]'); await p.waitForSelector('.res');
   ok('в списке все узлы', await p.locator('.res[data-n]').count() === await p.evaluate(() => Object.keys(VITO.nodes).length));
   await p.tap('[data-g=colors]'); await p.waitForSelector('[data-w=ge]'); await p.tap('[data-w=ge]');
-  ok('цвета проводов: 11 образцов и список, где есть жёлтый', await p.locator('.cw button').count() === 11 && await p.locator('.wl[data-n=lpas]').count() === 1);
+  ok('цвета проводов: 12 образцов и список, где есть жёлтый', await p.locator('.cw button').count() === 12 && await p.locator('.wl[data-n=lpas]').count() === 1);
   await p.tap('.wl[data-n=lpas]'); await p.waitForSelector('#card.on'); await p.tap('#big');
   ok('у замка пассажира есть контакты с цветом и проверка тестером', await p.evaluate(() => { const t = document.querySelector('#card').innerText; return /X55\/1/.test(t) && /жёлтый с чёрной полосой, ge\/sw/.test(t) && /Проверка тестером/.test(t) && document.querySelectorAll('#card .wr').length === 4; }));
   await p.tap('[data-j=t]'); await p.waitForTimeout(700); ok('кнопка «Проверка» листает карточку к проверке', await p.evaluate(() => { const a = document.getElementById('j-t').getBoundingClientRect().top - document.querySelector('#card .pb').getBoundingClientRect().top; return a >= 0 && a < 120; }));
@@ -76,7 +76,7 @@ const fit = () => {
   await p.tap('[data-tab=map]'); await p.tap('[data-grp=fseat]'); await p.waitForSelector('.on[data-view=fseat]');
   ok('блок под сиденьем: 36 мест и два больших', await p.locator('.sl').count() === 38);
   await p.tap('.subs [data-view=fdash]'); await p.waitForSelector('.on[data-view=fdash]'); await p.tap('[data-id=dash4]'); await p.waitForSelector('#card.on'); await p.waitForTimeout(600);
-  ok('карточка предохранителя замка: стоит 15, нужно 25', /стоит 15\sА, а по книге нужно 25\sА/.test(await p.textContent('#card')));
+  ok('карточка предохранителя замка: 15 А совпадает с заводским листом, виден цвет провода', /15\sА, совпадает с заводским листом/.test(await p.textContent('#card')) && /красный с белой полосой, rt\/ws/.test(await p.textContent('#card')));
   ok('выбранный предохранитель виден над карточкой', await p.evaluate(() => document.querySelector('.sl.sel').getBoundingClientRect().bottom <= document.querySelector('#card').getBoundingClientRect().top + 1));
   await p.screenshot({path: SHOTS + '/vito-fuse.png'});
   await p.tap('#card .chip[data-n=lock]'); await p.waitForSelector('.views .on[data-view=lock]');
