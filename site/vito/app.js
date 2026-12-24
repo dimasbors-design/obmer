@@ -2,9 +2,9 @@
 (function () {
   var V = VITO, C = CORE, $ = function (i) { return document.getElementById(i); };
   var DRIVE = {no: 'Ехать нельзя', care: 'Осторожно, до гаража', ok: 'Ехать можно'};
-  var GROUPS = [['fuel', 'Топливо'], ['air', 'Воздух и выхлоп'], ['vac', 'Вакуум'], ['sens', 'Датчики'], ['elec', 'Электрика и блоки'], ['light', 'Свет и повороты'], ['lock', 'Центральный замок'], ['comf', 'Стёкла, дворники, печка, кондиционер'], ['susp', 'Подвеска'], ['steer', 'Рулевое'], ['brk', 'Тормоза и ручник'], ['abs', 'ABS'], ['mech', 'Механика']];
+  var GROUPS = [['fuel', 'Топливо'], ['air', 'Воздух и выхлоп'], ['vac', 'Вакуум'], ['sens', 'Датчики'], ['elec', 'Электрика и блоки'], ['light', 'Свет и повороты'], ['lock', 'Центральный замок'], ['comf', 'Стёкла, дворники, печка, кондиционер'], ['susp', 'Подвеска'], ['steer', 'Рулевое'], ['brk', 'Тормоза и ручник'], ['abs', 'ABS'], ['tran', 'Сцепление и коробка'], ['body', 'Кузов и двери'], ['mech', 'Двигатель']];
   // ширина провода по виду связи: телефон, компьютер
-  var WIDTH = {fuel: [4, 6], air: [6, 11], vac: [2.4, 3.4], sig: [2.2, 3], pow: [3.6, 5], can: [2.6, 4], mech: [4, 6], wat: [5, 8], frz: [4, 6.5], hyd: [4, 6.5]};
+  var WIDTH = {fuel: [4, 6], air: [6, 11], vac: [2.4, 3.4], sig: [2.2, 3], pow: [3.6, 5], can: [2.6, 4], mech: [4, 6], wat: [5, 8], frz: [4, 6.5], hyd: [4, 6.5], oil: [4, 6.5], eoil: [4, 6.5], rain: [4, 6.5]};
   var st = {tab: 'map', view: 'fuel', node: null, hov: null, sym: null, trail: [], q: '', say: '', full: false, guide: null, wire: null};
   var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]; }); };
   var wide = function () { return matchMedia('(min-width:960px)').matches; };
@@ -68,14 +68,14 @@
     h += u.f ? '<p><b>' + (u.r ? 'За что отвечает: ' : 'Что питает: ') + '</b>' + esc(u.f.join('; ')) + '.</p>' : '<p>В вашей версии это место ничего не питает.</p>';
     if (u.na) h += '<p>У вас это не используется: ' + esc(u.na) + '.</p>';
     if (u.now > 0 && u.now !== u.a) h += '<div class="box warn"><b>На машине стоит ' + amp(u.now) + ', а по книге нужно ' + amp(u.a) + '.</b> По фото от 23.12.2026.</div>';
-    else if (u.now > 0) h += '<p>На машине стоит ' + amp(u.now) + ', совпадает с книгой (фото от 23.12.2026).</p>';
+    else if (u.now > 0) h += '<p>На машине стоит ' + amp(u.now) + ', совпадает ' + (u.by || 'с книгой') + ' (фото от 23.12.2026).</p>';
     else if (u.now === 0 && !u.na && u.f) h += '<p>На машине это место пустое (фото от 23.12.2026). Обычно так бывает, когда такого оборудования нет. Если оно есть и не работает, поставьте предохранитель ' + amp(u.a) + '.</p>';
     if (u.note) h += '<p>' + esc(u.note) + '</p>';
     if (u.c) h += '<h3>Когда есть ток</h3><p>' + (V.circ[u.c][0].toUpperCase() + V.circ[u.c].slice(1)) + ' (цепь ' + u.c + ').</p>';
     if (u.a2) h += '<div class="box chk"><b>Сверить на машине.</b> ' + (u.a ? 'В другой таблице той же книги здесь ' + amp(u.a2) + '.' : 'По одной таблице книги место пустое, по другой здесь ' + amp(u.a2) + '.') + ' Верьте наклейке на крышке блока.</div>';
     if (u.to) h += '<h3>С чем связан</h3><div class="chips">' + u.to.map(function (n) { return '<button class="chip" data-n="' + n + '">' + esc(V.nodes[n] ? V.nodes[n].s : C.slotName(n) + ', ' + V.slots[n].s.toLowerCase()) + '</button>'; }).join('') + '</div>';
     if (u.f) {
-      if (u.r) h += '<h3>Контакты</h3>' + pinsHtml(V.slotPins[id] || [V.relayPins]);
+      if (u.r || V.slotPins[id]) h += '<h3>' + (u.r ? 'Контакты' : 'Провода у гнезда') + '</h3>' + pinsHtml(V.slotPins[id] || [V.relayPins]);
       h += '<h3>Проверка тестером</h3>' + testsHtml(u.r ? V.relayTest : V.fuseTest) + '<div class="chips"><button class="chip" data-g="meter">Как мерить тестером</button></div>';
     }
     if (u.f) h += '<h3>Что ломается</h3>' + (u.r ? ['rel'] : ['fone', 'fagain']).map(function (f) { return faultHtml(f, false, 0); }).join('');
@@ -231,7 +231,7 @@
   }
   function pageList() {
     if (st.guide) return pageGuide();
-    return '<div class="page">' + PART.html() + '<h2>Справочные таблицы</h2>' + V.guides.map(guideRow).join('') + '<h2 style="margin-top:26px">Все узлы</h2><p>Двигатель, топливо, электрика, свет, замок, стёкла, дворники, печка, кондиционер, подвеска, руль, тормоза и ABS. Сцепление, коробка и кузов появятся после проверки этих разделов.</p>' + GROUPS.map(function (g) {
+    return '<div class="page">' + PART.html() + '<h2>Справочные таблицы</h2>' + V.guides.map(guideRow).join('') + '<h2 style="margin-top:26px">Все узлы</h2><p>Двигатель, топливо, электрика, свет, замок, стёкла, дворники, печка, кондиционер, подвеска, руль, тормоза, ABS, сцепление, коробка и кузов.</p>' + GROUPS.map(function (g) {
       return '<h3>' + g[1] + '</h3>' + Object.keys(V.nodes).filter(function (k) { return V.nodes[k].g === g[0]; }).map(function (k) { return resRow('n', k, (V.nodes[k].c ? V.nodes[k].c[0] + '. ' : '') + esc(V.nodes[k].p.split('. ')[0]).replace(/\.$/, '') + '.'); }).join('');
     }).join('') + '</div>';
   }

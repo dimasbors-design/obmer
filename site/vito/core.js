@@ -1,6 +1,6 @@
 // «Вито 638»: расчёты без браузера — связи узла, поиск, источники, геометрия схемы. Проверка: tests/vito-core.js
 var CORE = (function () {
-  var V = typeof VITO !== 'undefined' ? VITO : require('./chassis.js');
+  var V = typeof VITO !== 'undefined' ? VITO : require('./cabin.js');
 
   // ---------- связи узла: что входит, что выходит
   function linksOf(id) {
@@ -117,7 +117,7 @@ var CORE = (function () {
   // корни слов, которые в описании поломки значат одно и то же
   var ROOTS = [/^(завод|завож|заве[дслт]|запус|пуск)/, /^(закры|закро|запир|запер|запр[уеоё])/, /^(откры|откро|отпир|отпер)/, /^(замо?к|цз$)/, /^(глох|заглох|глуш)/, /^(дым|чад|копт)/, /^(тяг|тян|туп|разг[оа]н|вял)/, /^(тро[ия]т|тря[сш][её]?т?$|вибр|дрож)/,
     /^(пах|запах|вон[яь])/, /^(сол[яо]р|диз|топлив)/, /^(ак+ум|акб|батаре)/, /^(предохран|пробк)/, /^(сгор|перегор|выбив|выбил|горел)/, /^(чек|check|лампочк|индикатор)/, /^(мороз|холод|зим|утр)/, /^(горяч|прогре|нагре|жар)/, /^(шип|свист)/, /^(провод|жгут)/, /^двер/, /^(боков|сдвиж)/,
-    /^(брел|пульт)/, /^(вод(а|ы|у|ой)$|сыр|мокр|дожд|мойк|влаг|влаж)/, /^(дворник|стеклоочист|щ[её]тк)/, /^(печ[кь]|отоп|обогрев)/, /^(перет[ёе]р|обрыв|порва|облом)/, /^(крут|прокруч|вращ)/, /^(работ|включ)/, /^(стекл|окн)/, /^(ст[ау]ч|стук|цок|гремит|тарахт)/, /^(теч|тек|потек|капа|подтек|луж)/, /^(едет|ехать|езд|движен)/, /^(мига|морга)/, /^(разря|посад|сади|сажа|сел$|села$|высос)/, /^(фар[аыу]?$|фарам)/, /^(сам$|сами$|сама$|само$|самопроизв)/];
+    /^(брел|пульт)/, /^(вод(а|ы|у|ой)$|сыр|мокр|влаг|влаж)/, /^(дворник|стеклоочист|щ[её]тк)/, /^(печ[кь]|отоп|обогрев)/, /^(перет[ёе]р|обрыв|порва|облом)/, /^(крут|прокруч|вращ)/, /^(работ|включ)/, /^(стекл|окн)/, /^(ст[ау]ч|стук|цок|гремит|тарахт)/, /^(теч|тек|потек|капа|подтек|луж)/, /^(едет|ехать|езд|движен)/, /^(мига|морга)/, /^(разря|посад|сади|сажа|сел$|села$|высос)/, /^(фар[аыу]?$|фарам)/, /^(сам$|сами$|сама$|само$|самопроизв)/, /^(дожд|ливн|ливен|мойк)/];
   // слова, которые есть почти в любом рассказе и ничего не говорят о поломке
   var LESS = /^(приход|приш[ёле]|снова|вновь|опять|одн|минут|секунд|когда|если|потом|сразу|только|очень|или|но|бы|же|е[её]|его|она|он|они|оно|есть|надо|нужно|мож|возможно|просто|почему|дела|авто|автомоб|машин|маш|бус|к|до|для|после|начал|начина|стал|стан|как|почти|все|всё|мне|меня|мо[ейюя]|я|мы|чтобы|так|там|тут|уже|еще|про|вс[её]|чуть|немного|нормальн|хорошо|во|со|об|о|быва|случа|происход|проблем|полом|неиспр)$|^(машин|автомоб|приход|начина|нормальн|быва|проблем|неиспр)/;
   function mean(text, ask) { // слова в смыслы: {смысл: слово}. «Не крутит» и «крутит» это разные смыслы, «нет тяги» и «не тянет» один
@@ -138,12 +138,12 @@ var CORE = (function () {
   var docs = null, rare = {}, words = {};
   function study() {
     docs = [];
-    function doc(kind, id, strong, weak) {
-      var d = {kind: kind, id: id, s: mean(strong), w: mean(weak)}, all = {}; docs.push(d);
+    function doc(kind, id, strong, weak, name) {
+      var d = {kind: kind, id: id, s: mean(strong), w: mean(weak), n: mean(name || '')}, all = {}; docs.push(d);
       [d.s, d.w].forEach(function (m) { Object.keys(m).forEach(function (k) { all[k.replace('!', '')] = 1; }); });
       Object.keys(all).forEach(function (k) { rare[k] = (rare[k] || 0) + 1; });
     }
-    Object.keys(V.faults).forEach(function (k) { var f = V.faults[k]; doc('f', k, f.n + ' ' + (f.kw || '') + ' ' + f.signs, f.chk.join(' ')); });
+    Object.keys(V.faults).forEach(function (k) { var f = V.faults[k]; doc('f', k, f.n + ' ' + (f.kw || '') + ' ' + f.signs, f.chk.join(' '), f.n); });
     V.symptoms.forEach(function (s) { doc('s', s.id, s.n + ' ' + s.kw, Object.keys(s.steps).map(function (k) { var q = s.steps[k]; return q.q ? q.q + ' ' + q.o.map(function (o) { return o[0]; }).join(' ') : ''; }).join(' ')); });
     Object.keys(V.slots).forEach(function (k) { var u = V.slots[k]; if (u.f && !u.na) doc('u', k, u.s + ' ' + u.f.join(' ') + ' ' + (u.kw || ''), ''); });
   }
@@ -152,7 +152,7 @@ var CORE = (function () {
     var b = k.replace('!', '');
     return m[k] ? 1 : m[k === b ? '!' + b : b] ? .35 : 0;
   }
-  function describe(text) { // f — поломки по порядку, s — симптомы с вопросами, u — предохранители и реле; hits — понятые слова
+  function describe(text) { // f — поломки по порядку, s — симптомы с вопросами, u — предохранители и реле; hits — понятые слова, при равенстве первым тот, у кого слова в названии
     if (!docs) study();
     if (!/[а-яё]/i.test(text)) text = relayout(text);
     var q = mean(text, 1), ks = Object.keys(q), out = {f: [], s: [], u: []};
@@ -164,9 +164,9 @@ var CORE = (function () {
         var v = Math.max(same(d.s, k), same(d.w, k) * .45); if (v) { sc += v * value(k.replace('!', '')); if (v >= .35) hits.push(q[k]); }
       });
       var part = sc / total; // какую долю описания это объясняет
-      if (hits.some(function (w) { return !/^(работ|включ)/.test(w); }) && part >= (d.kind === 'u' ? .55 : .3) && (hits.length > 1 || ks.length < 3)) out[d.kind].push({id: d.id, part: part, hits: hits});
+      if (hits.some(function (w) { return !/^(работ|включ)/.test(w); }) && part >= (d.kind === 'u' ? .55 : .3) && (hits.length > 1 || ks.length < 3)) out[d.kind].push({id: d.id, part: part, hits: hits, name: ks.filter(function (k) { return d.n[k]; }).length});
     });
-    ['f', 's', 'u'].forEach(function (k) { out[k].sort(function (a, b) { return b.part - a.part; }); });
+    ['f', 's', 'u'].forEach(function (k) { out[k].sort(function (a, b) { return b.part - a.part || b.name - a.name; }); });
     out.f = out.f.filter(function (x) { return x.part >= out.f[0].part * .6; }).slice(0, 5); out.s = out.s.slice(0, 2); out.u = out.u.slice(0, 3);
     return out;
   }
