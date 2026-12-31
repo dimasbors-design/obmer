@@ -104,7 +104,7 @@ const fit = () => {
   await p.fill('#q', 'P1187'); ok('поиск по коду ошибки', await p.locator('.fl').count() >= 2);
   await p.fill('#q', 'A6387300335'); ok('номер детали в общем поиске', await p.locator('.shops a').count() === 6);
   await p.fill('#q', 'ъъъ'); ok('ничего не нашлось: подсказка', /Попробуйте одно слово/.test(await p.textContent('#main')));
-  await p.tap('#clr'); await p.tap('[data-tab=map]'); await p.tap('#help'); ok('справка открывается', /Откуда данные/.test(await p.textContent('#ov'))); await p.tap('#ovc');
+  await p.tap('#clr'); await p.tap('[data-tab=map]'); await p.tap('#help'); ok('справка открывается', /Откуда данные/.test(await p.textContent('#ov'))); ok('в справке видна версия', /Версия \d+ от \d\d\.\d\d\.\d{4}/.test(await p.innerText('#ovb p')) && await p.locator('#ovb p').first().evaluate(e => e.getBoundingClientRect().top >= 0)); await p.tap('#ovc');
 
   // без сети
   await p.waitForFunction(() => navigator.serviceWorker.controller, null, {timeout: 8000}); await pc.setOffline(true); await p.reload();

@@ -127,6 +127,7 @@ ok('поиск бессмыслицы пуст', !C.search('ъъщщ').length &&
 
 // файлы: всё для работы без сети перечислено в sw.js, обращений к чужим сайтам при загрузке нет
 const dir = path.join(__dirname, '../site/vito'), sw = fs.readFileSync(dir + '/sw.js', 'utf8'), html = fs.readFileSync(dir + '/index.html', 'utf8');
+ok('номер версии в окне «?» тот же, что у кэша', (/var VER = \[(\d+)/.exec(fs.readFileSync(dir + '/app.js', 'utf8')) || [])[1] === /vito-v(\d+)/.exec(sw)[1]);
 ok('скрипты страницы есть в кэше', [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]).filter(f => !sw.includes("'" + f + "'") || !fs.existsSync(path.join(dir, f))));
 ok('страница не грузит ничего с чужих сайтов', !/(src|href)="https?:/.test(html));
 process.exit(bad ? 1 : 0);
