@@ -63,16 +63,17 @@
     return '<button class="lk" data-n="' + id + '"><span class="pic">' + slotPic(id) + '</span><span><b>' + esc(C.slotName(id)) + '. ' + esc(slotTitle(id)) + '</b><span>' + V.boxes[C.boxOf(id)].t + '</span></span></button>';
   }
   function slotCard(id) {
-    var u = V.slots[id], b = V.boxes[C.boxOf(id)], z = V.zones[b.z], vw = C.slotView(id);
+    var u = V.slots[id], b = V.boxes[C.boxOf(id)], z = V.zones[b.z], vw = C.slotView(id), day = u.day || '23.12.2026';
     var h = '<div class="ph"><div class="pic">' + slotPic(id) + '</div><div class="t"><h2>' + esc(C.slotName(id)) + '. ' + esc(slotTitle(id)) + '</h2><small>' + b.t + '</small></div>' + tools() + '</div><div class="pb">';
     h += u.f ? '<p><b>' + (u.r ? 'За что отвечает: ' : 'Что питает: ') + '</b>' + esc(u.f.join('; ')) + '.</p>' : '<p>В вашей версии это место ничего не питает.</p>';
     if (u.na) h += '<p>У вас это не используется: ' + esc(u.na) + '.</p>';
-    if (u.now > 0 && u.now !== u.a) h += '<div class="box warn"><b>На машине стоит ' + amp(u.now) + ', а по книге нужно ' + amp(u.a) + '.</b> По фото от 23.12.2026.</div>';
-    else if (u.now > 0) h += '<p>На машине стоит ' + amp(u.now) + ', совпадает ' + (u.by || 'с книгой') + ' (фото от 23.12.2026).</p>';
-    else if (u.now === 0 && !u.na && u.f) h += '<p>На машине это место пустое (фото от 23.12.2026). Обычно так бывает, когда такого оборудования нет. Если оно есть и не работает, поставьте предохранитель ' + amp(u.a) + '.</p>';
+    if (u.now > 0 && u.now === u.a2) h += '<div class="box chk"><b>На машине стоит ' + amp(u.now) + ' (фото от ' + day + ').</b> Столько же в таблице на стр. 27 книги. На стр. 156–157 и на заводском листе вашей модели здесь ' + amp(u.a) + '. Верьте наклейке на крышке блока. Наклейки нет: ставьте ' + amp(u.a) + ', так провод защищён лучше.</div>';
+    else if (u.now > 0 && u.now !== u.a) h += '<div class="box warn"><b>На машине стоит ' + amp(u.now) + ', а по книге нужно ' + amp(u.a) + '.</b> По фото от ' + day + '.</div>';
+    else if (u.now > 0) h += '<p>На машине стоит ' + amp(u.now) + ', совпадает ' + (u.by || 'с книгой') + ' (фото от ' + day + ').</p>';
+    else if (u.now === 0 && !u.na && u.f) h += '<p>На машине это место пустое (фото от ' + day + '). Обычно так бывает, когда такого оборудования нет. Если оно есть и не работает, поставьте предохранитель ' + amp(u.a) + '.</p>';
     if (u.note) h += '<p>' + esc(u.note) + '</p>';
     if (u.c) h += '<h3>Когда есть ток</h3><p>' + (V.circ[u.c][0].toUpperCase() + V.circ[u.c].slice(1)) + ' (цепь ' + u.c + ').</p>';
-    if (u.a2) h += '<div class="box chk"><b>Сверить на машине.</b> ' + (u.a ? 'В другой таблице той же книги здесь ' + amp(u.a2) + '.' : 'По одной таблице книги место пустое, по другой здесь ' + amp(u.a2) + '.') + ' Верьте наклейке на крышке блока.</div>';
+    if (u.a2 && u.now !== u.a2) h += '<div class="box chk"><b>Сверить на машине.</b> ' + (u.a ? 'В другой таблице той же книги здесь ' + amp(u.a2) + '.' : 'По одной таблице книги место пустое, по другой здесь ' + amp(u.a2) + '.') + ' Верьте наклейке на крышке блока.</div>';
     if (u.to) h += '<h3>С чем связан</h3><div class="chips">' + u.to.map(function (n) { return '<button class="chip" data-n="' + n + '">' + esc(V.nodes[n] ? V.nodes[n].s : C.slotName(n) + ', ' + V.slots[n].s.toLowerCase()) + '</button>'; }).join('') + '</div>';
     if (u.f) {
       if (u.r || V.slotPins[id]) h += '<h3>' + (u.r ? 'Контакты' : 'Провода у гнезда') + '</h3>' + pinsHtml(V.slotPins[id] || [V.relayPins]);
@@ -152,7 +153,7 @@
     m.className = 'boxed ' + v.box; m.style.height = '';
     if (b.grid) m.innerHTML = '<div class="grid3">' + b.grid.map(function (row) { return row.map(function (c) { return '<div>' + c.map(function (k) { return slot('r' + k); }).join('') + '</div>'; }).join(''); }).join('') + '</div>';
     else m.innerHTML = (b.big ? '<div class="bigs">' + b.big.map(function (k) { return slot(v.box + k); }).join('') + '</div>' : '') + '<div class="cols' + (few ? ' few' : '') + '">' + b.cols.map(function (c, i) { return '<h4>' + b.names[i] + '</h4>' + c.map(function (n) { return slot(v.box + n); }).join(''); }).join('') + '</div>';
-    $('legend').innerHTML = b.grid ? '<span>Верх рисунка совпадает с верхом блока</span>' : '<span>Цвет показывает амперы</span>' + (v.box === 'col' ? '' : '<span><i class="mk bad"></i>стоит другой</span><span><i class="mk emp"></i>на машине пусто</span>') + '<span><i class="mk off"></i>у вас не используется</span>';
+    $('legend').innerHTML = b.grid ? '<span>Верх рисунка совпадает с верхом блока</span>' : '<span>Цвет показывает амперы</span>' + '<span><i class="mk bad"></i>стоит другой</span>' + (v.box === 'col' ? '' : '<span><i class="mk emp"></i>на машине пусто</span>') + '<span><i class="mk off"></i>у вас не используется</span>';
     light();
   }
   function arrow(a, b, n, W) {
