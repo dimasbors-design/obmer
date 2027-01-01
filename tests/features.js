@@ -10,11 +10,11 @@ const api=(p,o={})=>fetch(B+p,{...o,headers:{'X-Key':'k1',...(o.headers||{})}});
  // F1 starter
  await A.click('#tabs button[data-v="v-rec"]'); await A.click('#segBook'); await A.click('#btnRecStart'); await A.waitForTimeout(600);
  const chips=await A.$$eval('#stSec .chip',l=>l.map(x=>x.textContent)); ok(chips.length===10,'sections '+chips.join(', '));
- ok((await A.textContent('#stOk')).includes('250'),'add all = '+await A.textContent('#stOk'));
- await A.click('#stSec .chip[data-s="soup"]'); ok((await A.textContent('#stOk')).includes('222'),'deselect soups -> '+await A.textContent('#stOk'));
+ ok((await A.textContent('#stOk')).includes('300'),'add all = '+await A.textContent('#stOk'));
+ await A.click('#stSec .chip[data-s="soup"]'); ok((await A.textContent('#stOk')).includes('267'),'deselect soups -> '+await A.textContent('#stOk'));
  await A.click('#stOk'); await A.waitForTimeout(600);
- ok((await A.$$('#bookList li.link')).length===222,'book has 222');
- await A.click('#btnRecStart'); await A.waitForTimeout(500); ok((await A.textContent('#stOk')).includes('28'),'second time only soups left: '+await A.textContent('#stOk'));
+ ok((await A.$$('#bookList li.link')).length===267,'book has 267');
+ await A.click('#btnRecStart'); await A.waitForTimeout(500); ok((await A.textContent('#stOk')).includes('33'),'second time only soups left: '+await A.textContent('#stOk'));
  await A.click('#stOk'); await A.waitForTimeout(500); await A.click('#btnRecStart'); await A.waitForTimeout(500);
  ok((await A.textContent('#toast')).includes('уже'),'third time: '+await A.textContent('#toast'));
  // connect server
@@ -32,7 +32,7 @@ const api=(p,o={})=>fetch(B+p,{...o,headers:{'X-Key':'k1',...(o.headers||{})}});
  await C.click('#btnSrvBkGet'); await C.waitForTimeout(600); ok((await C.textContent('#bkL')).includes('другое'),'list shows other device');
  await C.click('#bkL li'); await C.waitForTimeout(1200);
  await C.click('#v-set [data-back]'); await C.click('#tabs button[data-v="v-rec"]'); await C.click('#segBook'); await C.waitForTimeout(400);
- ok((await C.$$('#bookList li.link')).length===250,'restored 250 recipes on clean phone');
+ ok((await C.$$('#bookList li.link')).length===300,'restored 300 recipes on clean phone');
  // F2 pairing
  await A.click('#btnSrvPair'); await A.waitForTimeout(600);
  const code=(await A.textContent('#sheetBox')).match(/\d{6}/)[0]; ok(!!code,'code shown '+code);
