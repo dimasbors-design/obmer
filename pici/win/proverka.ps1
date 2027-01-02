@@ -100,8 +100,14 @@ foreach ($w in 1500, 1100, 800) {
   $p.Dispose()
 }
 Write-Host 'Мастерская, шаг 7: отчёт, когда освободилось больше 2 ГБ'
-$old = ''; try { [void][math]::Max(0, [double]3697868800) } catch { $old = $_.Exception.Message }
-Check "прежняя запись падала так же, как у пользователя: $old" ($old -match 'Int32')
+# Прежняя запись «Max(0, дробное)»: как её понимает PowerShell, зависит от версии и от того, что вызывалось раньше
+function Old-Max($v) { try { $r = [math]::Max(0, $v - 0); "$r ($($r.GetType().Name))" } catch { 'ОШИБКА: ' + $_.Exception.Message } }
+foreach ($v in [double]0, [double]5, [double]3697868800, [double]-5, [double]3697868800, [double]1.5) { Write-Host "  прежняя запись, $v -> $(Old-Max $v)" }
+function Old-Max2($v) { try { $r = [math]::Max(0, $v - $script:z); "$r ($($r.GetType().Name))" } catch { 'ОШИБКА: ' + $_.Exception.Message } }
+$script:z = [double]100GB
+foreach ($v in 3697868800, 0, 3697868800) { Write-Host "  прежняя запись, разность $v -> $(Old-Max2 ([double]100GB + $v))" }
+foreach ($v in [uint64]3697868800, [uint32]3697868800, [decimal]3697868800, [int64]3697868800) { $r = try { [math]::Max(0, $v) } catch { 'ОШИБКА: ' + $_.Exception.Message }; Write-Host "  прежняя запись, $($v.GetType().Name) -> $r" }
+Write-Host "  .NET $((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full').Release)"
 foreach ($x in $master.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -match '^(Build-Report|Format-Size)$' }, $false)) { . ([scriptblock]::Create($x.Extent.Text)) }
 $SysDrive = 'C:'; $LogFile = 'журнал.txt'; $script:Done = @('проба'); $script:StartupEnabledCount = 0; $script:NeedEmptyBin = $false
 function Get-SysInfo { [pscustomobject]@{ Total = [double]500GB; Free = [double]100GB; IsSsd = $true; DiskType = 'SSD'; RamGB = 16; Wear = 5; DiskHealth = 'исправен'; UptimeDays = 1; WinOld = $false; IsLaptop = $false; Hiber = [int64]6GB } }
