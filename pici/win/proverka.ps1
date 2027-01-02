@@ -99,6 +99,14 @@ foreach ($w in 1500, 1100, 800) {
   }
   $p.Dispose()
 }
+Write-Host 'Мастерская: подпись под списком шагов помещается'
+$x = $master.Find({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $n.Extent.Text -like 'New-Label ''Ничего не разбираем*' }, $true)
+$ny = 0; $l = & ([scriptblock]::Create($x.Extent.Text))
+$uk = (Get-Content "$repo\masterskaya\uk.txt" -Encoding UTF8 | Where-Object { $_.StartsWith($l.Text + "`t") }) -split "`t"
+foreach ($t in $l.Text, $uk[1]) {
+  $l.Text = $t; $need = $l.GetPreferredSize((New-Object Drawing.Size($l.Width, 0))).Height
+  Check "нужно $need, есть $($l.Height): $t" ($t -and $need -le $l.Height)
+}
 Write-Host 'Мастерская, шаг 7: отчёт, когда освободилось больше 2 ГБ'
 # Прежняя запись «Max(0, дробное)»: как её понимает PowerShell, зависит от версии и от того, что вызывалось раньше
 function Old-Max($v) { try { $r = [math]::Max(0, $v - 0); "$r ($($r.GetType().Name))" } catch { 'ОШИБКА: ' + $_.Exception.Message } }

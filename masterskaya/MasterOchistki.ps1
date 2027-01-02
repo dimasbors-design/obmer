@@ -1472,7 +1472,7 @@ for ($i = 0; $i -lt $Steps.Count; $i++) {
     $script:NavLabels += $l
     $ny += 46
 }
-$nav.Controls.Add((New-Label 'Ничего не разбираем без вашей отметки. Перед работой — точка восстановления.' 14 ($ny + 8) 222 60 $null ([Drawing.Color]::FromArgb(139, 145, 152))))
+$nav.Controls.Add((New-Label 'Ничего не разбираем без вашей отметки. Перед работой — точка восстановления.' 14 ($ny + 8) 222 110 $null ([Drawing.Color]::FromArgb(139, 145, 152))))
 
 $bottom = New-Object Windows.Forms.Panel
 $bottom.Dock = 'Bottom'; $bottom.Height = 190; $bottom.BackColor = [Drawing.Color]::FromArgb(36, 39, 43)
