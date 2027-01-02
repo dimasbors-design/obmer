@@ -825,7 +825,7 @@ function Build-Report {
     $L = New-Object System.Collections.ArrayList
     [void]$L.Add('ОТЧЁТ МАСТЕРА ОЧИСТКИ  ' + (Get-Date -Format 'dd.MM.yyyy HH:mm') + '   (' + $env:COMPUTERNAME + ')')
     [void]$L.Add('')
-    [void]$L.Add('Свободно на диске ' + $SysDrive + ': было ' + (Format-Size $script:FreeAtStart) + ', стало ' + (Format-Size $now) + '  (разница ' + (Format-Size ([math]::Max(0, $now - $script:FreeAtStart))) + ')')
+    [void]$L.Add('Свободно на диске ' + $SysDrive + ': было ' + (Format-Size $script:FreeAtStart) + ', стало ' + (Format-Size $now) + '  (разница ' + (Format-Size ([math]::Max([double]0, [double]($now - $script:FreeAtStart)))) + ')')
     [void]$L.Add('')
     [void]$L.Add('ЧТО СДЕЛАНО:')
     if ($script:Done.Count -eq 0) { [void]$L.Add('  — пока ничего') } else { foreach ($d in $script:Done) { [void]$L.Add('  • ' + $d) } }
