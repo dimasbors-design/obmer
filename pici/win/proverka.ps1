@@ -100,13 +100,14 @@ foreach ($w in 1500, 1100, 800) {
   $p.Dispose()
 }
 Write-Host 'Мастерская, шаг 7: отчёт, когда освободилось больше 2 ГБ'
-try { [void][math]::Max(0, [int64]3697868800); Write-Host '  прежняя запись здесь не падает' } catch { Write-Host "  прежняя запись падает: $($_.Exception.Message)" }
+$old = ''; try { [void][math]::Max(0, [double]3697868800) } catch { $old = $_.Exception.Message }
+Check "прежняя запись падала так же, как у пользователя: $old" ($old -match 'Int32')
 foreach ($x in $master.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -match '^(Build-Report|Format-Size)$' }, $false)) { . ([scriptblock]::Create($x.Extent.Text)) }
 $SysDrive = 'C:'; $LogFile = 'журнал.txt'; $script:Done = @('проба'); $script:StartupEnabledCount = 0; $script:NeedEmptyBin = $false
-function Get-SysInfo { [pscustomobject]@{ Total = [int64]500GB; Free = [int64]100GB; IsSsd = $true; DiskType = 'SSD'; RamGB = 16; Wear = 5; DiskHealth = 'исправен'; UptimeDays = 1; WinOld = $false; IsLaptop = $false; Hiber = [int64]6GB } }
-function Get-FreeBytes { [int64]$script:FreeNow }
+function Get-SysInfo { [pscustomobject]@{ Total = [double]500GB; Free = [double]100GB; IsSsd = $true; DiskType = 'SSD'; RamGB = 16; Wear = 5; DiskHealth = 'исправен'; UptimeDays = 1; WinOld = $false; IsLaptop = $false; Hiber = [int64]6GB } }
+function Get-FreeBytes { [double]$script:FreeNow }   # как в самой Мастерской: дробное число
 foreach ($c in @(3697868800, 'разница 3[.,]4 ГБ'), @(900GB, 'разница 900[.,]0 ГБ'), @(5MB, 'разница 5 МБ'), @(0, 'разница пусто'), @(-3697868800, 'разница пусто')) {
-  $script:FreeAtStart = [int64]100GB; $script:FreeNow = [int64]100GB + [int64]$c[0]; $t = ''
+  $script:FreeAtStart = [double]100GB; $script:FreeNow = [double]100GB + [double]$c[0]; $t = ''
   try { $t = Build-Report } catch { $t = $_.Exception.Message }
   Check "изменение на $($c[0]) байт: отчёт построен" ($t -match $c[1] -and $t -match 'РЕКОМЕНДАЦИИ')
 }
